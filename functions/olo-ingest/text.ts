@@ -20,10 +20,12 @@ export function clean(s: unknown): string {
  * often returns the same description twice (Delpher newspaper records carry
  * it once per metadata copy), which doubled the text of most archive_org
  * atoms. A single string that is one block written twice in a row is
- * collapsed the same way.
+ * collapsed the same way. Each part loses the Archive's scan-quality notice
+ * first (withoutScanNotice), and a part left without a word is dropped.
  */
 export function joinParts(v: unknown): string {
-  const parts = (Array.isArray(v) ? v : [v]).map(clean).filter(Boolean);
+  // A part with no word in it (the bare "31" or "39" the University of Toronto scans carry as their last part) says nothing.
+  const parts = (Array.isArray(v) ? v : [v]).map(x => clean(withoutScanNotice(x))).filter(p => words(p).length > 0);
   const seen = new Set<string>();
   const kept: string[] = [];
   for (const p of parts) { const k = p.toLowerCase(); if (!seen.has(k)) { seen.add(k); kept.push(p); } }
@@ -31,6 +33,24 @@ export function joinParts(v: unknown): string {
   const h = Math.floor((s.length - 1) / 2);
   if (s.length > 40 && s[h] === ' ' && s.slice(0, h) === s.slice(h + 1)) return s.slice(0, h);
   return s;
+}
+
+/**
+ * The Internet Archive's scan-quality notice: "User reported error: book is
+ * missing 79 pages", "User Reported Error: pages 382-383 missing". The
+ * Archive's staff append it to a description part, after whatever the part
+ * said, and it runs to the end of that part (sometimes the whole part, with
+ * the missing pages listed one per line). It is about the scan, not the
+ * work, so it is cut from each part before the parts are joined. Three of the
+ * 39 archive_org atoms stored on 28 and 29 November 2026 carried one; two of
+ * the four stored in all had nothing else in their body and were served as
+ * verified.
+ */
+export const SCAN_NOTICE_RE = /\s*\buser[- ]reported errors?\s*:[\s\S]*$/i;
+
+/** A description part with the Archive's scan-quality notice cut off; a part without one comes back unchanged. */
+export function withoutScanNotice(part: unknown): string {
+  return String(part ?? '').replace(SCAN_NOTICE_RE, '');
 }
 
 /** Words of two or more letters in any script, lower case; digits and punctuation are not words. */

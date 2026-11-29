@@ -1,6 +1,6 @@
 // deno test tests/
 import { assert, assertEquals } from './_assert.ts';
-import { clean, delatex, distinctWords, hasEmailAddress, isCatalogueRecord, isCourtRecord, isFileRecord, isItemRecord, isLibraryRecord, isLinkNotice, isRightsNotice, isShelfMark, isStub, joinParts, oncely, withoutPhysicalDescription, words } from '../functions/olo-ingest/text.ts';
+import { clean, delatex, distinctWords, hasEmailAddress, isCatalogueRecord, isCourtRecord, isFileRecord, isItemRecord, isLibraryRecord, isLinkNotice, isRightsNotice, isShelfMark, isStub, joinParts, oncely, SCAN_NOTICE_RE, withoutPhysicalDescription, withoutScanNotice, words } from '../functions/olo-ingest/text.ts';
 
 Deno.test('clean strips tags, decodes entities and collapses whitespace', () => {
   assertEquals(clean('<p>Tom &amp; Jerry</p>\n\n  <b>run</b>'), 'Tom & Jerry run');
@@ -57,6 +57,24 @@ Deno.test('joinParts drops repeated parts and collapses a string written twice',
   assertEquals(joinParts(['Same.', '<b>same.</b>', 'Other.']), 'Same. Other.');
   assertEquals(joinParts('Short ok. Short ok.'), 'Short ok. Short ok.');
   assertEquals(joinParts(undefined), '');
+});
+
+Deno.test('joinParts cuts the Archive scan-quality notice from each part and drops a part with no word in it', () => {
+  // The description arrays of three University of Toronto scans, read from archive.org/metadata on 29 November 2026.
+  const hymnal = ['User reported error: book is missing 79 pages', 'Includes indexes', 'Contains: No. 562, "O God of earth and altar", by G. K. Chesterton', '31'];
+  assertEquals(joinParts(hymnal), 'Includes indexes Contains: No. 562, "O God of earth and altar", by G. K. Chesterton');
+  const garner = ['Includes bibliographical references.\n\nUser Reported Error: pages 382-383 missing', 'Imprint varies: v. 2-7, Birmingham, E. Arber. --v. 8, Westminster, A. Constable', '39'];
+  assertEquals(joinParts(garner), 'Includes bibliographical references. Imprint varies: v. 2-7, Birmingham, E. Arber. --v. 8, Westminster, A. Constable');
+  const lee = ['User Reported Error: Book is missing the following pages:<br />\n1. The facing pair of pages 94 and 95.<br />\n2. The facing pair of pages 280 and 281 (at the end of Book IV, Chapter XIV).<br />', '"Based on a series of six lectures ... delivered before the University of Oxford during the summer term of 1909."', '39'];
+  assertEquals(joinParts(lee), '"Based on a series of six lectures ... delivered before the University of Oxford during the summer term of 1909."');
+  // A part that is only the notice, or only a number, leaves nothing; the essay collection stored as verified on 28 November 2026 was exactly that.
+  assertEquals(joinParts(['User reported error: This book has at least 40 missing pages, a lot of pages have been scanned twice.', '31']), '');
+  // The words "error" and "reported" in a description are not the notice.
+  const prose = 'The first edition reported an error in table 3, corrected here; users reported it within a week.';
+  assertEquals(withoutScanNotice(prose), prose);
+  assertEquals(SCAN_NOTICE_RE.test(prose), false);
+  assertEquals(withoutScanNotice(undefined), '');
+  assertEquals(joinParts(['Vol. 2', '1901']), 'Vol. 2', 'a part with a word stays, a bare year goes');
 });
 
 /* ---------- isStub: the quality gate every candidate passes before it is embedded ---------- */
