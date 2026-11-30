@@ -117,3 +117,39 @@ def test_eval_rule_matches_build_dataset():
         assert vg.eval_atom(a) == (bd.stable_split(a, vg.EVAL_SHARE) == "eval")
     src = open(os.path.join(os.path.dirname(__file__), "..", "build_dataset.py"), encoding="utf-8").read()
     assert f'"--eval-share", type=float, default={vg.EVAL_SHARE})' in src
+
+
+def swapped(ex):
+    """The same example with its passages in the other order (evidence then in the second passage)."""
+    out = json.loads(json.dumps(ex))
+    out["passages"] = list(reversed(out["passages"]))
+    return out
+
+
+def test_first_passage_share_counts_only_lines_with_evidence():
+    exs = [good(), good("contradicted"), swapped(good()), good("not_covered")]
+    assert vg.first_passage_share(exs) == (3, 2)
+    assert vg.first_passage_share([]) == (0, 0)
+
+
+def test_position_rule_applies_to_dated_files_from_the_cutover_only():
+    mostly_first = [good()] * 4 + [swapped(good())]
+    assert vg.position_problem("gold-2026-11-30.jsonl", mostly_first) is not None
+    assert vg.position_problem("gold-2027-01-02b.jsonl", mostly_first) is not None
+    assert vg.position_problem("gold-2026-11-29.jsonl", mostly_first) is None, "older files stay as written"
+    assert vg.position_problem("extra.jsonl", mostly_first) is None, "a name without a date is not dated"
+    assert vg.position_problem("gold-2026-11-30.jsonl", mostly_first[:4]) is None, "under five lines with evidence"
+    balanced = [good()] * 3 + [swapped(good())] * 2
+    assert vg.position_problem("gold-2026-11-30.jsonl", balanced) is None, "60 percent is allowed"
+    assert vg.position_problem("gold-2026-11-30.jsonl", [good()] * 3 + [good("not_covered")] * 9) is None, "not_covered lines do not count"
+
+
+def test_check_file_refuses_a_new_file_that_leans_on_the_first_passage(tmp_path):
+    p = tmp_path / "gold-2026-12-01.jsonl"
+    p.write_text("\n".join(json.dumps(dict(good(), claim=f"Claim number {i} about the library.")) for i in range(6)) + "\n", encoding="utf-8")
+    n_ok, problems = vg.check_file(str(p))
+    assert n_ok == 6
+    assert len(problems) == 1 and problems[0].startswith("file: the first quote is in the first passage in 6 of 6")
+    old = tmp_path / "gold-2026-10-24.jsonl"
+    old.write_text(p.read_text(encoding="utf-8"), encoding="utf-8")
+    assert vg.check_file(str(old)) == (6, [])
