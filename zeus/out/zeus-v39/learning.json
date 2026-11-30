@@ -1,0 +1,16 @@
+{
+  "probe_n": 800,
+  "probe_accuracy": 0.938,
+  "mistakes": 50,
+  "mistakes_by_kind_of_error": {
+    "contradicted->not_covered": 23,
+    "contradicted->supported": 8,
+    "not_covered->contradicted": 2,
+    "not_covered->supported": 1,
+    "supported->contradicted": 3,
+    "supported->not_covered": 13
+  },
+  "pool_rows_trained": 564,
+  "pool_rows_in_probe": 9,
+  "note": "a sample of this version's own training rows, never a held-out row; the wrong ones are trained again by the next version"
+}
