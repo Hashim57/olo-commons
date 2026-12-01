@@ -1252,6 +1252,65 @@ def drop_malformed_name_edits(rows):
     return kept, len(rows) - len(kept), dict(sorted(by_reason.items()))
 
 
+# Project Gutenberg's catalogue summaries end with this note (the marc520 field gutendex and the RDF record both
+# carry); it is stored as the last words of the atom and so of its last sentence, which SENT_RE never splits off
+# because the note opens with a bracket, not a capital. A passage cut at 600 or 900 characters can end inside it.
+SOURCE_NOTICE = "(This is an automatically generated summary.)"
+SOURCE_NOTICE_RE = re.compile(r"\s*\(This is an automatically generated summary\.\)")
+# The negation rule applied to the note itself gives a "contradiction" whose only edit is in the note.
+SOURCE_NOTICE_EDITED_RE = re.compile(r"\(This is not an automatically generated summ")
+
+
+def _without_trailing_notice(text):
+    """`text` without the note, or a cut-off start of it, at its end; unchanged when it does not end so."""
+    at = text.rfind("(This")
+    if at < 0:
+        return text
+    tail = text[at:].rstrip()
+    if tail and SOURCE_NOTICE.startswith(tail):
+        return text[:at].rstrip()
+    return text
+
+
+def strip_source_notices(rows):
+    """The train rows with the Gutenberg source notice taken out of claims and evidence quotes, and the counts.
+    A claim is a sentence someone might assert, and nobody asserts "(This is an automatically generated summary.)";
+    an evidence quote that ends with it quotes the catalogue's note as if it were part of the fact. Passages keep
+    the note, because the live Commons serves it and Zeus must read past it there. Train only: the frozen eval
+    files keep theirs so their scores stay comparable (on 2026-12-01, 170 train claims and 67 quotes carried it or a
+    cut-off start of it, against 3 claims in eval.jsonl, 6 in eval2 and 3 in eval3). A quote with the note in its middle is left alone,
+    since it must stay an exact substring of its passage. Dropped: a claim that is nothing but the note, and a
+    rule-made contradiction whose edit is in the note ("This is not an automatically generated summary", 17 rows
+    on 2026-12-01), which taught a contradiction that is not about the book."""
+    kept, claims, quotes, dropped, edited = [], 0, 0, 0, 0
+    for ex in rows:
+        claim = ex.get("claim", "")
+        if SOURCE_NOTICE_EDITED_RE.search(claim):
+            edited += 1
+            continue
+        cleaned = _without_trailing_notice(re.sub(r"\s+", " ", SOURCE_NOTICE_RE.sub("", claim)).strip())
+        if cleaned != claim:
+            if not cleaned:
+                dropped += 1
+                continue
+            ex = dict(ex, claim=cleaned)
+            claims += 1
+        evidence, changed = [], False
+        for q in ex.get("evidence") or []:
+            quote = q.get("quote", "") if isinstance(q, dict) else ""
+            cut = _without_trailing_notice(quote)
+            if cut != quote and cut:
+                evidence.append(dict(q, quote=cut))
+                quotes += 1
+                changed = True
+            else:
+                evidence.append(q)
+        if changed:
+            ex = dict(ex, evidence=evidence)
+        kept.append(ex)
+    return kept, {"claims": claims, "quotes": quotes, "dropped": dropped, "dropped_edited_notice": edited}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--supabase-url", default=os.environ.get("SUPABASE_URL", "https://bfldflbkebyapfagsxnr.supabase.co"))
@@ -1298,6 +1357,7 @@ def main():
     name_dropped, name_reasons = 0, {}
     if not args.keep_malformed_names:
         data["train"], name_dropped, name_reasons = drop_malformed_name_edits(data["train"])
+    data["train"], notice_counts = strip_source_notices(data["train"])
     os.makedirs(args.out, exist_ok=True)
     for split in ("train", "eval", "eval2"):
         with open(os.path.join(args.out, f"{split}.jsonl"), "w") as f:
@@ -1329,8 +1389,9 @@ def main():
     meta["train_generators"] = meta["train_generators"] + ([] if args.no_bound else [bound.BOUND_VERSION])
     meta["train_bounded_by_kind"] = {k: sum(1 for ex in bounded if ex["kind"] == k) for k in sorted({ex["kind"] for ex in bounded})}
     meta["train_restated_by_kind"] = {k: sum(1 for ex in restated if ex["kind"] == k) for k in sorted({ex["kind"] for ex in restated})}
-    meta["train_filters"] = [] if args.keep_malformed_names else ["name-check-v1"]
+    meta["train_filters"] = ([] if args.keep_malformed_names else ["name-check-v1"]) + ["notice-v1"]
     meta["train_dropped_malformed_name"] = {"rows": name_dropped, "by_reason": name_reasons}
+    meta["train_notice_stripped"] = notice_counts
     meta["train_hard_by_kind"] = {k: sum(1 for ex in hard if ex["kind"] == k) for k in sorted({ex["kind"] for ex in hard})}
     meta["train_composed_by_kind"] = {k: sum(1 for ex in composed if ex["kind"] == k) for k in sorted({ex["kind"] for ex in composed})}
     meta["train_longdoc_by_kind"] = {k: sum(1 for ex in longdocs if ex["kind"] == k) for k in sorted({ex["kind"] for ex in longdocs})}
