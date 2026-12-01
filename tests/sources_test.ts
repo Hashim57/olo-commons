@@ -1,6 +1,6 @@
 // deno test tests/
 import { assert, assertEquals } from './_assert.ts';
-import { ARXIV_GAP_MS, DEFAULT_TIMEOUT_MS, SLOW_TIMEOUT_MS, archiveCandidates, arxivCandidates, fetchTimeoutMs, gutenbergCandidates, marcTitle, pubmedCandidates, pubmedSearchIds, searchUrl, wikiCandidate, wikidataCandidates, wikidataHousekeeping, wikidataSearchIds, wikiSearchTitles, waitBefore } from '../functions/olo-ingest/sources.ts';
+import { ARXIV_GAP_MS, DEFAULT_TIMEOUT_MS, GUTENDEX_PAGES, GUTENDEX_TRIES, GUTENDEX_TRY_TIMEOUT_MS, SLOW_TIMEOUT_MS, archiveCandidates, arxivCandidates, fetchTimeoutMs, gutenbergCandidates, gutendexPages, marcTitle, pubmedCandidates, pubmedSearchIds, searchUrl, wikiCandidate, wikidataCandidates, wikidataHousekeeping, wikidataSearchIds, wikiSearchTitles, waitBefore } from '../functions/olo-ingest/sources.ts';
 
 const EXTRACT = 'Project Gutenberg is a volunteer effort to digitize and archive cultural works, as well as to encourage the creation and distribution of eBooks. It was founded in 1971 by American writer Michael S. Hart and is the oldest digital library.';
 
@@ -124,11 +124,28 @@ Deno.test('searchUrl builds one URL per searchable source and none for the rest'
   assertEquals(searchUrl('wikipedia', '   ', 4), null);
 });
 
-Deno.test('slow sources get the long timeout, every other source the default', () => {
+Deno.test('arXiv gets the long timeout, gutendex the per-page one, every other source the default', () => {
   assertEquals(fetchTimeoutMs('arxiv'), SLOW_TIMEOUT_MS);
-  assertEquals(fetchTimeoutMs('gutenberg'), SLOW_TIMEOUT_MS);
+  assertEquals(fetchTimeoutMs('gutenberg'), GUTENDEX_TRY_TIMEOUT_MS);
   for (const slug of ['wikipedia', 'pubmed', 'openalex', 'data_gov', 'archive_org', '']) assertEquals(fetchTimeoutMs(slug), DEFAULT_TIMEOUT_MS, slug);
   assert(SLOW_TIMEOUT_MS > DEFAULT_TIMEOUT_MS && SLOW_TIMEOUT_MS <= 20000, 'a slow source still cannot eat the forty-second run');
+  assert(GUTENDEX_TRIES * GUTENDEX_TRY_TIMEOUT_MS <= SLOW_TIMEOUT_MS, 'three gutendex tries cost no more than the one long call they replace');
+});
+
+Deno.test('gutendexPages draws distinct pages in range, in the order drawn, and never loops forever', () => {
+  const seq = [0.0, 0.0, 0.5, 0.999, 0.5, 0.25];
+  let i = 0;
+  const pages = gutendexPages(() => seq[i++ % seq.length]);
+  assertEquals(pages, [1, 51, 100], 'a repeated draw is skipped, the next distinct one taken');
+  assertEquals(pages.length, GUTENDEX_TRIES);
+  for (let k = 0; k < 200; k++) {
+    const p = gutendexPages();
+    assertEquals(new Set(p).size, p.length, 'distinct');
+    for (const x of p) assert(Number.isInteger(x) && x >= 1 && x <= GUTENDEX_PAGES, `page ${x} in range`);
+  }
+  assertEquals(gutendexPages(() => 0.5, 5, 2), [2], 'a random that keeps drawing the same page stops after a bounded number of draws');
+  assertEquals(gutendexPages(() => 1, 1), [GUTENDEX_PAGES], 'a random of exactly 1 stays in range');
+  assertEquals(gutendexPages(Math.random, 0), []);
 });
 
 Deno.test('waitBefore paces arXiv calls three seconds apart and never waits longer than the gap', () => {

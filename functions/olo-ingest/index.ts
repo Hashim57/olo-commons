@@ -26,7 +26,7 @@ import { dataGovApiBase, dataGovCandidates, dataGovSearchPlan, dataGovSearchUrl 
 import { doajCandidates, doajSearchUrl, DOAJ_API, DOAJ_TOPICS } from './doaj.ts';
 import { europeanaCandidates, europeanaSearchUrl, redactKey, EUROPEANA_API, EUROPEANA_DEMO_KEY, EUROPEANA_TOPICS } from './europeana.ts';
 import { composeNote, restingNote, restingSources, type RunError } from './runlog.ts';
-import { archiveCandidates, archiveSearchUrl, arxivCandidates, fetchTimeoutMs, gutenbergCandidates, openalexCandidates, pubmedCandidates, pubmedSearchIds, searchUrl, wikiCandidate, wikidataCandidates, wikidataClaimsUrl, wikidataEntitiesUrl, wikidataFacts, wikidataLabels, wikidataLabelsUrl, wikidataRandomUrl, wikidataSearchIds, wikidataValueIds, wikinewsCandidates, wikiSearchTitles, waitBefore, type Candidate } from './sources.ts';
+import { archiveCandidates, archiveSearchUrl, arxivCandidates, fetchTimeoutMs, gutenbergCandidates, gutendexPages, openalexCandidates, pubmedCandidates, pubmedSearchIds, searchUrl, wikiCandidate, wikidataCandidates, wikidataClaimsUrl, wikidataEntitiesUrl, wikidataFacts, wikidataLabels, wikidataLabelsUrl, wikidataRandomUrl, wikidataSearchIds, wikidataValueIds, wikinewsCandidates, wikiSearchTitles, waitBefore, type Candidate } from './sources.ts';
 import { isNotFound, permalink, planRecheck, retireUpdate, wikidataEntityState, wikiPageState, wikiPageStateUrl, wikiSummaryUrl } from './recheck.ts';
 import { bodyOf, decide, NEAR_EMBED, normDoi, normKey, normPmid, type DedupExisting } from './dedup.ts';
 import { openLibraryCandidates, openLibrarySearchUrl, openLibrarySubjectUrl, OPENLIBRARY_SUBJECTS } from './openlibrary.ts';
@@ -152,11 +152,20 @@ const discover: Record<string, (n: number, src: Source) => Promise<Candidate[]>>
     const xml: string = await getArxiv(`https://export.arxiv.org/api/query?search_query=cat:${cat}&sortBy=submittedDate&sortOrder=descending&start=${Math.floor(Math.random() * 50)}&max_results=${n}`);
     return arxivCandidates(xml);
   },
-  // gutendex is a volunteer-run service and slow on deep pages: every call timed out at 8 s on 26 October 2026
-  // (issue #17). Canonical URL (no /books -> /books/ redirect), shallower pages, and 20 s for this source (sources.ts).
+  // gutendex is volunteer-run: a page it has cached answers in under half a second, an uncached one in 15 s or
+  // never (issues #17 and #113, timed 30 November 2026). Up to three distinct random pages in 1 to 100, 6 s each,
+  // the first that answers wins (sources.ts, gutendexPages); a page that timed out is usually cached by the time
+  // it is drawn again. Three misses throw, so the run log and the rest rule count the failure as before.
+  // Canonical URL (no /books -> /books/ redirect).
   async gutenberg(n) {
-    const r: any = await get(`https://gutendex.com/books/?page=${1 + Math.floor(Math.random() * 30)}`, 'application/json', fetchTimeoutMs('gutenberg'));
-    return pick(gutenbergCandidates(r.results || []), n);
+    let last: unknown = new Error('gutendex: no page asked');
+    for (const page of gutendexPages()) {
+      try {
+        const r: any = await get(`https://gutendex.com/books/?page=${page}`, 'application/json', fetchTimeoutMs('gutenberg'));
+        return pick(gutenbergCandidates(r.results || []), n);
+      } catch (e) { last = e; }
+    }
+    throw last;
   },
   // Wikinews: random articles in the main namespace, with the intro and the page's latest revision id.
   async wikinews(n) {

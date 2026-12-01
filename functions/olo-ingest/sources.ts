@@ -523,12 +523,39 @@ export const DEFAULT_TIMEOUT_MS = 8000;
 export const SLOW_TIMEOUT_MS = 20000;
 
 /**
- * How long a call to this source may take. gutendex is volunteer-run and slow on deep pages (issue #17), and
- * arXiv's export API often takes longer than 8 s to answer a sorted query: on 13 November 2026 it timed out in
- * 5 of 12 runs while every other source answered. Both get 20 s; the rest keep 8 s so a dead source cannot eat the run.
+ * gutendex pages: 32 books a page in popularity order, so `GUTENDEX_PAGES` pages hold the 3,200 most downloaded
+ * books. Timed from the sandbox on 29 and 30 November 2026 (issue #113): a page gutendex has cached answers in
+ * under half a second whatever its depth (pages 1, 3, 12, 25, 30, 31, 40, 50, 60, 80 and 100 all did), and an
+ * uncached one takes 15 s or does not answer at all (pages 7, 18 and 35), then is usually cached by the next ask.
+ * So one long call bought nothing: the connector asks up to `GUTENDEX_TRIES` distinct random pages for
+ * `GUTENDEX_TRY_TIMEOUT_MS` each and keeps the first that answers. The old walk, pages 1 to 30 at 20 s, had
+ * stored 820 of its 960 books by 30 November and timed out in a third of the runs.
+ */
+export const GUTENDEX_PAGES = 100;
+export const GUTENDEX_TRIES = 3;
+export const GUTENDEX_TRY_TIMEOUT_MS = 6000;
+
+/** The distinct random gutendex pages one run tries, in order, each in 1 to `pages`. */
+export function gutendexPages(random: () => number = Math.random, tries = GUTENDEX_TRIES, pages = GUTENDEX_PAGES): number[] {
+  const out: number[] = [];
+  const want = Math.max(0, Math.min(tries, pages));
+  for (let draws = 0; out.length < want && draws < want * 10; draws++) {
+    const p = Math.min(pages, Math.max(1, 1 + Math.floor(random() * pages)));
+    if (!out.includes(p)) out.push(p);
+  }
+  return out;
+}
+
+/**
+ * How long a call to this source may take. arXiv's export API often takes longer than 8 s to answer a sorted
+ * query: on 13 November 2026 it timed out in 5 of 12 runs while every other source answered, so it gets 20 s.
+ * gutendex gets `GUTENDEX_TRY_TIMEOUT_MS` a page, three pages at most, which is under the 20 s it had before
+ * (see `gutendexPages`). The rest keep 8 s so a dead source cannot eat the run.
  */
 export function fetchTimeoutMs(slug: string): number {
-  return slug === 'arxiv' || slug === 'gutenberg' ? SLOW_TIMEOUT_MS : DEFAULT_TIMEOUT_MS;
+  if (slug === 'arxiv') return SLOW_TIMEOUT_MS;
+  if (slug === 'gutenberg') return GUTENDEX_TRY_TIMEOUT_MS;
+  return DEFAULT_TIMEOUT_MS;
 }
 
 /** arXiv's terms of use ask for at least three seconds between calls to its API. */

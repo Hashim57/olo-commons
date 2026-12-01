@@ -17,11 +17,18 @@ evidence a list of {passage, quote} where the passage id exists and the quote
 is an exact substring of that passage's text; supported and contradicted carry
 at least one evidence item, not_covered carries none; no claim repeated inside
 one file; no evidence quoted from an atom of the eval split (see eval_atom).
+Per file, for gold files dated 2026-11-30 or later with at least five lines
+that carry evidence: the first quote may sit in the first passage in at most
+60 percent of them (see first_passage_share). gold_stats.py found on
+2026-11-29 that 87 percent of the set's evidence sat in the first passage, a
+position the model can learn instead of reading; older files are counted but
+not refused, so the history stays as it was written.
 Also runnable from CI; no network.
 """
 import hashlib
 import json
 import os
+import re
 import sys
 
 LABELS = ("supported", "contradicted", "not_covered")
@@ -102,9 +109,52 @@ def check_example(ex):
     return bad
 
 
+# Files named gold-<date>.jsonl from this date on are refused when too much of their evidence sits in the first
+# passage; the share and the smallest file the rule applies to are below. Older files are left as written.
+POSITION_RULE_FROM = "2026-11-30"
+FIRST_PASSAGE_MAX_SHARE = 0.6
+POSITION_MIN_LINES = 5
+
+
+def first_passage_share(examples):
+    """(lines with evidence, lines whose first quote is in the first passage) over valid examples."""
+    with_evidence = in_first = 0
+    for ex in examples:
+        ev = ex.get("evidence") or []
+        ps = ex.get("passages") or []
+        if not ev or not ps or not isinstance(ps[0], dict):
+            continue
+        with_evidence += 1
+        if ev[0].get("passage") == ps[0].get("id"):
+            in_first += 1
+    return with_evidence, in_first
+
+
+def file_date(path):
+    """The date in a gold-YYYY-MM-DD[suffix].jsonl name, or None for any other name."""
+    m = re.match(r"gold-(\d{4}-\d{2}-\d{2})", os.path.basename(path))
+    return m.group(1) if m else None
+
+
+def position_problem(path, examples):
+    """A file-level problem string when the position rule applies and the file breaks it, else None."""
+    date = file_date(path)
+    if date is None or date < POSITION_RULE_FROM:
+        return None
+    with_evidence, in_first = first_passage_share(examples)
+    if with_evidence < POSITION_MIN_LINES:
+        return None
+    share = in_first / with_evidence
+    if share <= FIRST_PASSAGE_MAX_SHARE:
+        return None
+    return (f"file: the first quote is in the first passage in {in_first} of {with_evidence} lines with evidence "
+            f"({share:.0%}); at most {FIRST_PASSAGE_MAX_SHARE:.0%} from {POSITION_RULE_FROM} on, so swap the passage order in some")
+
+
 def check_file(path):
-    """Return (number of valid examples, list of 'line N: problem' strings)."""
-    problems, n_ok, seen = [], 0, set()
+    """Return (number of valid examples, list of 'line N: problem' strings, plus one 'file: ...' string when the
+    whole file breaks the evidence position rule)."""
+    problems, n_ok, seen, valid = [], 0, set(), []
     with open(path, encoding="utf-8") as f:
         for n, line in enumerate(f, 1):
             line = line.strip()
@@ -125,6 +175,10 @@ def check_file(path):
                 problems.extend(f"line {n}: {b}" for b in bad)
             else:
                 n_ok += 1
+                valid.append(ex)
+    pos = position_problem(path, valid)
+    if pos:
+        problems.append(pos)
     return n_ok, problems
 
 
