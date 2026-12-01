@@ -1,6 +1,6 @@
 // deno test tests/
 import { assert, assertEquals } from './_assert.ts';
-import { ARXIV_GAP_MS, DEFAULT_TIMEOUT_MS, GUTENDEX_PAGES, GUTENDEX_TRIES, GUTENDEX_TRY_TIMEOUT_MS, SLOW_TIMEOUT_MS, archiveCandidates, arxivCandidates, fetchTimeoutMs, gutenbergCandidates, gutendexPages, marcTitle, pubmedCandidates, pubmedSearchIds, searchUrl, wikiCandidate, wikidataCandidates, wikidataHousekeeping, wikidataSearchIds, wikiSearchTitles, waitBefore } from '../functions/olo-ingest/sources.ts';
+import { ARXIV_GAP_MS, DEFAULT_TIMEOUT_MS, GUTENBERG_MAX_ID, GUTENBERG_RDF_DRAWS, GUTENBERG_RDF_TIMEOUT_MS, GUTENDEX_PAGES, GUTENDEX_TRIES, GUTENDEX_TRY_TIMEOUT_MS, SLOW_TIMEOUT_MS, archiveCandidates, arxivCandidates, fetchTimeoutMs, gutenbergCandidates, gutenbergRdfIds, gutenbergRdfUrl, gutendexPages, marcTitle, pubmedCandidates, pubmedSearchIds, searchUrl, wikiCandidate, wikidataCandidates, wikidataHousekeeping, wikidataSearchIds, wikiSearchTitles, waitBefore } from '../functions/olo-ingest/sources.ts';
 
 const EXTRACT = 'Project Gutenberg is a volunteer effort to digitize and archive cultural works, as well as to encourage the creation and distribution of eBooks. It was founded in 1971 by American writer Michael S. Hart and is the oldest digital library.';
 
@@ -156,4 +156,20 @@ Deno.test('waitBefore paces arXiv calls three seconds apart and never waits long
   assertEquals(waitBefore(5000, 4000), ARXIV_GAP_MS, 'a clock that went backwards waits one gap, not forever');
   assertEquals(waitBefore(NaN, 4000), 0);
   assertEquals(waitBefore(1000, 1500, 1000), 500, 'the gap is a parameter');
+});
+
+Deno.test('gutenbergRdfIds draws distinct ebook numbers in range, three a candidate, and the record URL is the catalogue cache', () => {
+  for (let k = 0; k < 100; k++) {
+    const ids = gutenbergRdfIds(4);
+    assertEquals(ids.length, 4 * GUTENBERG_RDF_DRAWS);
+    assertEquals(new Set(ids).size, ids.length, 'distinct');
+    for (const x of ids) assert(Number.isInteger(x) && x >= 1 && x <= GUTENBERG_MAX_ID, `id ${x} in range`);
+  }
+  assertEquals(gutenbergRdfIds(2, () => 0.5, 10, 1), [6], 'a random that keeps drawing the same number stops after a bounded number of draws');
+  assertEquals(gutenbergRdfIds(1, () => 1, 10, 1), [10], 'a random of exactly 1 stays in range');
+  assertEquals(gutenbergRdfIds(1, () => 0, 10, 1), [1]);
+  assertEquals(gutenbergRdfIds(0), []);
+  assertEquals(gutenbergRdfUrl(1342), 'https://www.gutenberg.org/cache/epub/1342/pg1342.rdf');
+  assertEquals(gutenbergRdfUrl(7, 'https://gutenberg.pglaf.org/'), 'https://gutenberg.pglaf.org/cache/epub/7/pg7.rdf');
+  assert(GUTENBERG_RDF_TIMEOUT_MS <= DEFAULT_TIMEOUT_MS, 'the parallel RDF reads cost a run no more than one default call');
 });

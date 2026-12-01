@@ -396,9 +396,83 @@ export function marcTitle(title: unknown): string {
   return clean(title).replace(/\s*:\s*\$b\s+/g, ': ').replace(/\s*\$[a-z]\s+/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
+/**
+ * One Gutenberg book as a candidate, the same shape whichever route found it (gutendex or the RDF record), so the
+ * content hash of a book is the same from both and the unique index keeps one atom. Needs a summary or a subject.
+ */
+export function gutenbergBook(id: string | number, rawTitle: unknown, authors: string[], summary: string, subjects: string[], lang?: string): Candidate | null {
+  const title = marcTitle(rawTitle);
+  if (!title || (!summary && !subjects.length)) return null;
+  return { external_id: String(id), url: `https://www.gutenberg.org/ebooks/${id}`, title: title.slice(0, 200), summary: clean(summary || `${title}. Subjects: ${subjects.slice(0, 6).join('; ')}`).slice(0, 600), content: clean(summary) + ' Subjects: ' + subjects.join('; '), authors, published_at: undefined, licence: 'Public domain', ...(lang ? { lang } : {}) };
+}
+
 /** Project Gutenberg (gutendex) books -> candidates. */
 export function gutenbergCandidates(books: any[]): Candidate[] {
-  return (books || []).filter((b: any) => b && b.title && (b.summaries?.length || b.subjects?.length)).map((b: any) => { const title = marcTitle(b.title); return { external_id: String(b.id), url: `https://www.gutenberg.org/ebooks/${b.id}`, title: title.slice(0, 200), summary: clean(b.summaries?.[0] || `${title}. Subjects: ${(b.subjects || []).slice(0, 6).join('; ')}`).slice(0, 600), content: clean(b.summaries?.[0] || '') + ' Subjects: ' + (b.subjects || []).join('; '), authors: (b.authors || []).map((a: any) => a.name), published_at: undefined, licence: 'Public domain' }; });
+  const out: Candidate[] = [];
+  for (const b of books || []) {
+    if (!b || !b.title) continue;
+    const c = gutenbergBook(b.id, b.title, (b.authors || []).map((a: any) => a.name), b.summaries?.[0] || '', b.subjects || []);
+    if (c) out.push(c);
+  }
+  return out;
+}
+
+/**
+ * Project Gutenberg's own catalogue record for one book: `https://www.gutenberg.org/cache/epub/{id}/pg{id}.rdf`,
+ * one small XML file per ebook number, the same feed their catalog CSV is made from (issue #113). Read from the
+ * primary source instead of a volunteer mirror's page cache, and reachable for every book, not the 3,200 most
+ * downloaded that gutendex's cached pages hold.
+ */
+export const GUTENBERG_RDF_BASE = 'https://www.gutenberg.org';
+export function gutenbergRdfUrl(id: number, base = GUTENBERG_RDF_BASE): string {
+  return `${base.replace(/\/+$/, '')}/cache/epub/${id}/pg${id}.rdf`;
+}
+/**
+ * Ebook numbers to draw from. Numbers are given in order and nearly all exist: on 1 December 2026, of 15 numbers
+ * tried between 12 and 77,000 (12, 345, 5000, 10000, ..., 77000) only 2001 and 70001 were 404, and 77000 was a
+ * book released in 2025. A number past the newest release is a 404 in under half a second and is simply skipped.
+ */
+export const GUTENBERG_MAX_ID = 77000;
+/** Records read for each candidate wanted: a few are 404, sound recordings or without a summary or subject. */
+export const GUTENBERG_RDF_DRAWS = 3;
+/** One RDF record is about 20 KB and answered in 0.2 to 0.6 s from the sandbox; they are read in parallel. */
+export const GUTENBERG_RDF_TIMEOUT_MS = 5000;
+
+/** Distinct random ebook numbers in 1 to `maxId`, `draws` for each of the `n` candidates wanted, bounded. */
+export function gutenbergRdfIds(n: number, random: () => number = Math.random, maxId = GUTENBERG_MAX_ID, draws = GUTENBERG_RDF_DRAWS): number[] {
+  const out: number[] = [];
+  const want = Math.max(0, Math.min(n * draws, maxId));
+  for (let tries = 0; out.length < want && tries < want * 10; tries++) {
+    const id = Math.min(maxId, Math.max(1, 1 + Math.floor(random() * maxId)));
+    if (!out.includes(id)) out.push(id);
+  }
+  return out;
+}
+
+const rdfInner = (block: string, tag: string): string[] => Array.from(block.matchAll(new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)</${tag}>`, 'g'))).map((m) => m[1]);
+const rdfValue = (block: string) => clean((block.match(/<rdf:value(?:\s[^>]*)?>([\s\S]*?)<\/rdf:value>/) || [])[1]);
+
+/**
+ * A Gutenberg RDF record -> candidate, or null when the book is not for the Commons: not "Public domain in the
+ * USA." (a few hundred items are copyrighted and carry a different rights line), not a text (audio books are
+ * `dcterms:type` Sound), or with neither a summary (`pgterms:marc520`, the same text gutendex serves as
+ * `summaries`) nor a Library of Congress subject heading. Authors are the `dcterms:creator` agents (editors,
+ * translators and illustrators are `marcrel:*` and are left out, as gutendex's `authors` leaves them out), in the
+ * catalogue's "Surname, Given" form. The language is the RFC 4646 tag.
+ */
+export function gutenbergRdfCandidate(xml: string, id: number): Candidate | null {
+  const ebook = (String(xml || '').match(/<pgterms:ebook\b[\s\S]*?<\/pgterms:ebook>/) || [])[0];
+  if (!ebook) return null;
+  const about = (ebook.match(/<pgterms:ebook[^>]*rdf:about="(?:[^"]*\/)?ebooks\/(\d+)"/) || [])[1];
+  const rights = clean(rdfInner(ebook, 'dcterms:rights')[0]);
+  if (!/^public domain in the usa\.?$/i.test(rights)) return null;
+  const type = rdfValue(rdfInner(ebook, 'dcterms:type')[0] || '');
+  if (type && type !== 'Text') return null;
+  const authors = rdfInner(ebook, 'dcterms:creator').map((c) => clean(rdfInner(c, 'pgterms:name')[0])).filter(Boolean);
+  const summary = clean(rdfInner(ebook, 'pgterms:marc520')[0]);
+  const subjects = rdfInner(ebook, 'dcterms:subject').filter((s) => /dcam:memberOf[^>]*\/LCSH"/.test(s)).map(rdfValue).filter(Boolean);
+  const lang = rdfValue(rdfInner(ebook, 'dcterms:language')[0] || '');
+  return gutenbergBook(about || id, rdfInner(ebook, 'dcterms:title')[0] || '', authors, summary, subjects, /^[a-z]{2,3}$/i.test(lang) ? lang.toLowerCase() : undefined);
 }
 
 /** PubMed efetch XML -> candidates (abstract of at least 150 characters). */
