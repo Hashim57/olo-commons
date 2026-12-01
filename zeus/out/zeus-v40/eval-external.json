@@ -1,0 +1,461 @@
+{
+  "eval_v2": {
+    "n": 200,
+    "label_accuracy": 1.0,
+    "json_valid": 1.0,
+    "evidence_hit": 1.0,
+    "f1": {
+      "supported": 1.0,
+      "contradicted": 1.0,
+      "not_covered": 1.0
+    },
+    "confusion": {
+      "supported": {
+        "supported": 83,
+        "contradicted": 0,
+        "not_covered": 0,
+        "invalid": 0
+      },
+      "contradicted": {
+        "supported": 0,
+        "contradicted": 36,
+        "not_covered": 0,
+        "invalid": 0
+      },
+      "not_covered": {
+        "supported": 0,
+        "contradicted": 0,
+        "not_covered": 81,
+        "invalid": 0
+      }
+    },
+    "rates": {
+      "supported": {
+        "tpr": 1.0,
+        "tnr": 1.0
+      },
+      "contradicted": {
+        "tpr": 1.0,
+        "tnr": 1.0
+      },
+      "not_covered": {
+        "tpr": 1.0,
+        "tnr": 1.0
+      }
+    },
+    "binary_balanced_accuracy": 1.0,
+    "by_kind": {
+      "near_miss": {
+        "n": 81,
+        "accuracy": 1.0,
+        "wrong": {}
+      },
+      "relation_flip": {
+        "n": 36,
+        "accuracy": 1.0,
+        "wrong": {}
+      },
+      "true_passage_last": {
+        "n": 83,
+        "accuracy": 1.0,
+        "wrong": {}
+      }
+    },
+    "note": "frozen harder split: near-miss not covered, relation-flip contradictions, true passage last"
+  },
+  "eval_v3": {
+    "n": 200,
+    "version": "eval3-v1",
+    "label_accuracy": 0.97,
+    "json_valid": 1.0,
+    "evidence_hit": 0.97,
+    "f1": {
+      "supported": 0.943,
+      "contradicted": 0.958,
+      "not_covered": 1.0
+    },
+    "confusion": {
+      "supported": {
+        "supported": 50,
+        "contradicted": 5,
+        "not_covered": 0,
+        "invalid": 0
+      },
+      "contradicted": {
+        "supported": 1,
+        "contradicted": 69,
+        "not_covered": 0,
+        "invalid": 0
+      },
+      "not_covered": {
+        "supported": 0,
+        "contradicted": 0,
+        "not_covered": 75,
+        "invalid": 0
+      }
+    },
+    "rates": {
+      "supported": {
+        "tpr": 0.909,
+        "tnr": 0.993
+      },
+      "contradicted": {
+        "tpr": 0.986,
+        "tnr": 0.962
+      },
+      "not_covered": {
+        "tpr": 1.0,
+        "tnr": 1.0
+      }
+    },
+    "binary_balanced_accuracy": 0.951,
+    "by_kind": {
+      "before_after": {
+        "n": 22,
+        "accuracy": 1.0,
+        "wrong": {}
+      },
+      "modal_shift": {
+        "n": 15,
+        "accuracy": 1.0,
+        "wrong": {}
+      },
+      "near_miss_names": {
+        "n": 60,
+        "accuracy": 1.0,
+        "wrong": {}
+      },
+      "paraphrase_decade": {
+        "n": 16,
+        "accuracy": 0.688,
+        "wrong": {
+          "contradicted": 5
+        }
+      },
+      "relation_flip": {
+        "n": 48,
+        "accuracy": 0.979,
+        "wrong": {
+          "supported": 1
+        }
+      },
+      "two_passage": {
+        "n": 39,
+        "accuracy": 1.0,
+        "wrong": {}
+      }
+    },
+    "note": "frozen versioned split: near misses naming everything, relation and before/after flips, modal shifts, two-passage support, decade paraphrases"
+  },
+  "eval_serving": {
+    "n": 200,
+    "label_accuracy": 0.91,
+    "json_valid": 1.0,
+    "evidence_hit": 0.905,
+    "f1": {
+      "supported": 0.937,
+      "contradicted": 0.827,
+      "not_covered": 0.941
+    },
+    "confusion": {
+      "supported": {
+        "supported": 59,
+        "contradicted": 0,
+        "not_covered": 0,
+        "invalid": 0
+      },
+      "contradicted": {
+        "supported": 8,
+        "contradicted": 43,
+        "not_covered": 10,
+        "invalid": 0
+      },
+      "not_covered": {
+        "supported": 0,
+        "contradicted": 0,
+        "not_covered": 80,
+        "invalid": 0
+      }
+    },
+    "rates": {
+      "supported": {
+        "tpr": 1.0,
+        "tnr": 0.943
+      },
+      "contradicted": {
+        "tpr": 0.705,
+        "tnr": 1.0
+      },
+      "not_covered": {
+        "tpr": 1.0,
+        "tnr": 0.917
+      }
+    },
+    "binary_balanced_accuracy": 0.972,
+    "well_formed": {
+      "n": 177,
+      "label_accuracy": 0.977,
+      "json_valid": 1.0,
+      "evidence_hit": 0.972,
+      "f1": {
+        "supported": 0.975,
+        "contradicted": 0.944,
+        "not_covered": 0.994
+      },
+      "confusion": {
+        "supported": {
+          "supported": 59,
+          "contradicted": 0,
+          "not_covered": 0,
+          "invalid": 0
+        },
+        "contradicted": {
+          "supported": 3,
+          "contradicted": 34,
+          "not_covered": 1,
+          "invalid": 0
+        },
+        "not_covered": {
+          "supported": 0,
+          "contradicted": 0,
+          "not_covered": 80,
+          "invalid": 0
+        }
+      },
+      "rates": {
+        "supported": {
+          "tpr": 1.0,
+          "tnr": 0.975
+        },
+        "contradicted": {
+          "tpr": 0.895,
+          "tnr": 1.0
+        },
+        "not_covered": {
+          "tpr": 1.0,
+          "tnr": 0.99
+        }
+      },
+      "binary_balanced_accuracy": 0.988,
+      "left_out": 23
+    },
+    "note": "the first split in olo-answer's form: p-labels, shuffled order, padded to six passages"
+  },
+  "vitaminc_dev": {
+    "n": 300,
+    "label_accuracy": 0.66,
+    "json_valid": 1.0,
+    "evidence_hit": 0.587,
+    "f1": {
+      "supported": 0.746,
+      "contradicted": 0.596,
+      "not_covered": 0.641
+    },
+    "confusion": {
+      "supported": {
+        "supported": 66,
+        "contradicted": 5,
+        "not_covered": 29,
+        "invalid": 0
+      },
+      "contradicted": {
+        "supported": 3,
+        "contradicted": 48,
+        "not_covered": 49,
+        "invalid": 0
+      },
+      "not_covered": {
+        "supported": 8,
+        "contradicted": 8,
+        "not_covered": 84,
+        "invalid": 0
+      }
+    },
+    "rates": {
+      "supported": {
+        "tpr": 0.66,
+        "tnr": 0.945
+      },
+      "contradicted": {
+        "tpr": 0.48,
+        "tnr": 0.935
+      },
+      "not_covered": {
+        "tpr": 0.84,
+        "tnr": 0.61
+      }
+    },
+    "binary_balanced_accuracy": 0.802,
+    "note": "held out, never trained on; human-written claims over Wikipedia revisions"
+  },
+  "llm_aggrefact": {
+    "n": 600,
+    "balanced_accuracy": 59.1,
+    "per_dataset": {
+      "AggreFact-CNN": {
+        "n": 14,
+        "balanced_accuracy": 60.6,
+        "confusion": {
+          "tp": 6,
+          "fn": 5,
+          "tn": 2,
+          "fp": 1
+        },
+        "said": {
+          "contradicted": 5,
+          "invalid": 1,
+          "not_covered": 1,
+          "supported": 7
+        }
+      },
+      "AggreFact-XSum": {
+        "n": 16,
+        "balanced_accuracy": 56.2,
+        "confusion": {
+          "tp": 1,
+          "fn": 7,
+          "tn": 8,
+          "fp": 0
+        },
+        "said": {
+          "not_covered": 15,
+          "supported": 1
+        }
+      },
+      "ClaimVerify": {
+        "n": 20,
+        "balanced_accuracy": 78.1,
+        "confusion": {
+          "tp": 9,
+          "fn": 7,
+          "tn": 4,
+          "fp": 0
+        },
+        "said": {
+          "not_covered": 11,
+          "supported": 9
+        }
+      },
+      "ExpertQA": {
+        "n": 69,
+        "balanced_accuracy": 50.1,
+        "confusion": {
+          "tp": 6,
+          "fn": 53,
+          "tn": 9,
+          "fp": 1
+        },
+        "said": {
+          "contradicted": 3,
+          "not_covered": 59,
+          "supported": 7
+        }
+      },
+      "FactCheck-GPT": {
+        "n": 31,
+        "balanced_accuracy": 64.3,
+        "confusion": {
+          "tp": 2,
+          "fn": 5,
+          "tn": 24,
+          "fp": 0
+        },
+        "said": {
+          "not_covered": 29,
+          "supported": 2
+        }
+      },
+      "Lfqa": {
+        "n": 36,
+        "balanced_accuracy": 77.3,
+        "confusion": {
+          "tp": 12,
+          "fn": 10,
+          "tn": 14,
+          "fp": 0
+        },
+        "said": {
+          "contradicted": 1,
+          "not_covered": 23,
+          "supported": 12
+        }
+      },
+      "RAGTruth": {
+        "n": 333,
+        "balanced_accuracy": 53.4,
+        "confusion": {
+          "tp": 68,
+          "fn": 245,
+          "tn": 17,
+          "fp": 3
+        },
+        "said": {
+          "contradicted": 8,
+          "invalid": 9,
+          "not_covered": 245,
+          "supported": 71
+        }
+      },
+      "Reveal": {
+        "n": 37,
+        "balanced_accuracy": 62.1,
+        "confusion": {
+          "tp": 5,
+          "fn": 10,
+          "tn": 20,
+          "fp": 2
+        },
+        "said": {
+          "contradicted": 5,
+          "not_covered": 25,
+          "supported": 7
+        }
+      },
+      "TofuEval-MediaS": {
+        "n": 16,
+        "balanced_accuracy": 61.5,
+        "confusion": {
+          "tp": 3,
+          "fn": 10,
+          "tn": 3,
+          "fp": 0
+        },
+        "said": {
+          "not_covered": 13,
+          "supported": 3
+        }
+      },
+      "TofuEval-MeetB": {
+        "n": 15,
+        "balanced_accuracy": 62.5,
+        "confusion": {
+          "tp": 3,
+          "fn": 9,
+          "tn": 3,
+          "fp": 0
+        },
+        "said": {
+          "not_covered": 12,
+          "supported": 3
+        }
+      },
+      "Wice": {
+        "n": 13,
+        "balanced_accuracy": 50.0,
+        "confusion": {
+          "tp": 0,
+          "fn": 4,
+          "tn": 9,
+          "fp": 0
+        },
+        "said": {
+          "not_covered": 13
+        }
+      }
+    },
+    "truncated_docs": 0,
+    "mapping": "supported=1; contradicted or not_covered=0",
+    "sample": "random 600 of the test split, seed 0",
+    "cite": "Tang, Laban, Durrett 2024, arXiv:2404.10774"
+  }
+}
