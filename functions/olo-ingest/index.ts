@@ -26,7 +26,7 @@ import { dataGovApiBase, dataGovCandidates, dataGovSearchPlan, dataGovSearchUrl 
 import { doajCandidates, doajSearchUrl, DOAJ_API, DOAJ_TOPICS } from './doaj.ts';
 import { europeanaCandidates, europeanaSearchUrl, redactKey, EUROPEANA_API, EUROPEANA_DEMO_KEY, EUROPEANA_TOPICS } from './europeana.ts';
 import { composeNote, restingNote, restingSources, type RunError } from './runlog.ts';
-import { archiveCandidates, archiveSearchUrl, arxivCandidates, fetchTimeoutMs, gutenbergCandidates, gutenbergRdfCandidate, gutenbergRdfIds, gutenbergRdfUrl, GUTENBERG_RDF_TIMEOUT_MS, gutendexPages, openalexCandidates, pubmedCandidates, pubmedSearchIds, searchUrl, wikiCandidate, wikidataCandidates, wikidataClaimsUrl, wikidataEntitiesUrl, wikidataFacts, wikidataLabels, wikidataLabelsUrl, wikidataRandomUrl, wikidataSearchIds, wikidataValueIds, wikinewsCandidates, wikiSearchTitles, waitBefore, type Candidate } from './sources.ts';
+import { archiveCandidates, archiveSearchUrl, arxivCandidates, arxivFeedCandidates, arxivFeedUrl, fetchTimeoutMs, gutenbergCandidates, gutenbergRdfCandidate, gutenbergRdfIds, gutenbergRdfUrl, GUTENBERG_RDF_TIMEOUT_MS, gutendexPages, openalexCandidates, pubmedCandidates, pubmedSearchIds, searchUrl, wikiCandidate, wikidataCandidates, wikidataClaimsUrl, wikidataEntitiesUrl, wikidataFacts, wikidataLabels, wikidataLabelsUrl, wikidataRandomUrl, wikidataSearchIds, wikidataValueIds, wikinewsCandidates, wikiSearchTitles, waitBefore, type Candidate } from './sources.ts';
 import { isNotFound, permalink, planRecheck, retireUpdate, wikidataEntityState, wikiPageState, wikiPageStateUrl, wikiSummaryUrl } from './recheck.ts';
 import { bodyOf, decide, NEAR_EMBED, normDoi, normKey, normPmid, type DedupExisting } from './dedup.ts';
 import { openLibraryCandidates, openLibrarySearchUrl, openLibrarySubjectUrl, OPENLIBRARY_SUBJECTS } from './openlibrary.ts';
@@ -109,7 +109,10 @@ async function getArxiv(url: string): Promise<string> {
   try { return await get(url, 'application/atom+xml', fetchTimeoutMs('arxiv')); } catch (e) {
     const m = e instanceof Error ? e.message : String(e);
     // The hint comes first because the run note keeps 90 characters of a message and the URL alone is longer.
-    throw new Error(/^429 /.test(m) ? `arXiv rate limit (429 with the 3 s pacing on, so another caller shares the IP): ${m}` : m);
+    // A 403 is arXiv's robot detection blocking the shared egress IP (arxiv.org/denied.html; every API call since
+    // 1 December 2026 21:33 UTC). The random walk reads the listing feed instead (sources.ts, arxivFeedUrl); the gap
+    // search needs the API's query and stays blocked until arXiv support unblocks the address.
+    throw new Error(/^429 /.test(m) ? `arXiv rate limit (429 with the 3 s pacing on, so another caller shares the IP): ${m}` : /^403 /.test(m) ? `arXiv robot block (403, arxiv.org/denied.html: ask arXiv support to unblock the egress IP): ${m}` : m);
   }
 }
 async function pubmedByIds(ids: string[]): Promise<Candidate[]> {
@@ -162,9 +165,17 @@ const discover: Record<string, (n: number, src: Source) => Promise<Candidate[]>>
     const r: any = await get(archiveSearchUrl(n, page));
     return pick(archiveCandidates(r.response?.docs || []), n);
   },
+  // arXiv, two routes. First the day's announcements of one category from arXiv's own listing feed
+  // (rss.arxiv.org, Atom, about 100 entries, under half a second, not under the export API's robot block of
+  // 1 December 2026; sources.ts, arxivFeedCandidates), `n` of them at random; the export API as before when the
+  // feed fails or is empty, so the deploy cannot make the source worse than the API route alone.
   async arxiv(n) {
     const cats = ['cs.AI', 'cs.LG', 'cs.CR', 'q-bio', 'physics.soc-ph', 'econ', 'stat.ML', 'cs.CY', 'eess.SP', 'math.OC'];
     const cat = cats[Math.floor(Math.random() * cats.length)];
+    try {
+      const feed = arxivFeedCandidates(await get(arxivFeedUrl(cat), 'application/atom+xml'));
+      if (feed.length) return pick(feed, n);
+    } catch (_) { /* the API route below */ }
     const xml: string = await getArxiv(`https://export.arxiv.org/api/query?search_query=cat:${cat}&sortBy=submittedDate&sortOrder=descending&start=${Math.floor(Math.random() * 50)}&max_results=${n}`);
     return arxivCandidates(xml);
   },

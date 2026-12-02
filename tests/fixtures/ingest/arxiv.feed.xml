@@ -1,0 +1,91 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<feed xmlns:arxiv="http://arxiv.org/schemas/atom" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns="http://www.w3.org/2005/Atom" xml:lang="en-us">
+  <id>http://rss.arxiv.org/atom/cs.CR</id>
+  <title>cs.CR updates on arXiv.org</title>
+  <updated>2026-12-02T06:24:23.628705+00:00</updated>
+  <link href="http://rss.arxiv.org/atom/cs.CR" rel="self" type="application/atom+xml"/>
+  <subtitle>cs.CR updates on the arXiv.org e-print archive.</subtitle>
+  <entry>
+    <id>oai:arXiv.org:2612.00061v1</id>
+    <title>Provenance Laundering in AI-to-AI Information Circulation</title>
+    <updated>2026-12-02T06:24:23.628782+00:00</updated>
+    <link href="https://arxiv.org/abs/2612.00061"/>
+    <summary>arXiv:2612.00061v1 Announce Type: new 
+Abstract: With the spread of generative AI, AI systems are becoming not only information generators but also information intermediaries that search for, retrieve, and transform information on the Web and social media before providing it to humans or other AI systems. In this AI-to-AI information circulation, repeated summarization, translation, and regeneration may make the provenance chain to the original source difficult to trace. This study reexamines the existing concept of information laundering from the perspective of an AI-mediated information ecosystem and focuses on the difficulty of tracing derivation relationships to a common root through AI-based information transformation. We present a threat model for an intentional provenance laundering attack, in which an attacker generates and redistributes multiple derivatives of a single item of information so that downstream AI systems recognize them as independent sources. A small-scale evaluation using three LLMs and ten cases also showed that, when common-root provenance was not provided, some LLMs assessed multiple items derived from the same root as multiple independent sources. We further distinguish this attack from retrieval-augmented generation (RAG) poisoning, indirect prompt injection, and provenance neglect, and discuss provenance-aware retrieval and evaluation using technologies such as C2PA as a possible countermeasure.</summary>
+    <category term="cs.CR"/>
+    <published>2026-12-02T00:00:00-05:00</published>
+    <arxiv:announce_type>new</arxiv:announce_type>
+    <dc:rights>http://arxiv.org/licenses/nonexclusive-distrib/1.0/</dc:rights>
+    <dc:creator>Kazumasa Omote</dc:creator>
+  </entry>
+  <entry>
+    <id>oai:arXiv.org:2612.00086v1</id>
+    <title>What the Model Cannot See: Name-Based Trust Lets Unverifiable Sanitizers Silence True Alerts in LLM-Based Static-Analysis Triage</title>
+    <updated>2026-12-02T06:24:23.628923+00:00</updated>
+    <link href="https://arxiv.org/abs/2612.00086"/>
+    <summary>arXiv:2612.00086v1 Announce Type: new 
+Abstract: Large language models (LLMs) are increasingly used to triage the alerts of static application security testing (SAST) tools, yet the triage prompt usually shows only the alerted file. We show that this lets a code author silence true alerts: a call to a method in another file whose name fits the vulnerability, such as InputSanitizer.escapeSql, is accepted as an effective sanitizer. On OWASP Benchmark alerts, four LLMs from four vendors read and rejected a visible no-op sanitizer, but the same no-op in an unseen file lowered the share of true alerts kept from 0.93-0.97 to 0.36-0.74 in a preregistered test. Unseen calls with neutral or ill-fitting names had little effect. Coded reasoning shows that the models knew the code was unseen but relied on the name; from the name alone, a fake and a working sanitizer are indistinguishable. Retrieving the called method restored triage, whereas allowing a "needs review" verdict helped three of the four models. In 35 real Java projects, half of the CodeQL injection alerts pass through sanitizer-like methods in other files, and three models dismissed a real CVE for this reason. Triage pipelines should resolve, show and verify unseen code instead of trusting names.</summary>
+    <category term="cs.CR"/>
+    <category term="cs.SE"/>
+    <published>2026-12-02T00:00:00-05:00</published>
+    <arxiv:announce_type>new</arxiv:announce_type>
+    <dc:rights>http://arxiv.org/licenses/nonexclusive-distrib/1.0/</dc:rights>
+    <dc:creator>ZhiHong Liu (Seoul School of Integrated Sciences and Technologies, Seoul, Republic of Korea, Liaoning Mechanical &amp; Electrical College of Technology, Dandong, Liaoning, China), Shanhao Cao (Seoul School of Integrated Sciences and Technologies, Seoul, Republic of Korea), Xiuli Ma (Liaoning Mechanical &amp; Electrical College of Technology, Dandong, Liaoning, China), Minghao Huang (Seoul School of Integrated Sciences and Technologies, Seoul, Republic of Korea), Shuyao Gao (Seoul School of Integrated Sciences and Technologies, Seoul, Republic of Korea)</dc:creator>
+  </entry>
+  <entry>
+    <id>oai:arXiv.org:2612.00291v1</id>
+    <title>An Empirical Study of Vulnerability Localization with Third-Party Reports</title>
+    <updated>2026-12-02T06:24:23.631088+00:00</updated>
+    <link href="https://arxiv.org/abs/2612.00291"/>
+    <summary>arXiv:2612.00291v1 Announce Type: cross 
+Abstract: Third-party vulnerability reports are indispensable to software security maintenance, yet they describe how a vulnerability manifests rather than where it resides in code. Software engineers take 24 days to 9 months to localize and fix a reported vulnerability, leaving systems exploitable in the meantime. Automating this process is therefore critical. A natural starting point towards automation is records of past vulnerabilities. However, their value for automated localization has yet to be investigated. In this research, we conduct a large-scale empirical study using PrismVul, a benchmark of 6,851 vulnerability entries from 831 Open-Source Software (OSS) projects spanning 11 programming languages. Each benchmark entry links a third-party report to the corresponding vulnerable code. We evaluate four technique families: statistical methods, machine learning, code retrieval, and LLM agents, alongside general bug localization methods. Our results indicate that automated vulnerability localization is non-trivial, as most vulnerabilities occur at unique locations. Consequently, methods confined to historically observed locations provide limited coverage, whereas comprehensive techniques that look beyond just the location are more promising. With historical third-party reports, LLM agents perform best and outperform the evaluated general bug localization methods, achieving up to 86.09% Recall@5 and reaching 81.76% on previously unseen OSS projects. To account for cases when such reports may be scarce, we consider summary descriptions from public vulnerability databases (e.g., NVD) and establish that they can safely substitute third-party reports in agent-based localization. Our findings establish realistic baselines for automated vulnerability localization and demonstrate the value of historical third-party reports.</summary>
+    <category term="cs.SE"/>
+    <category term="cs.AI"/>
+    <category term="cs.CR"/>
+    <published>2026-12-02T00:00:00-05:00</published>
+    <arxiv:announce_type>cross</arxiv:announce_type>
+    <dc:rights>http://arxiv.org/licenses/nonexclusive-distrib/1.0/</dc:rights>
+    <dc:creator>Mingsheng Cai, Joanna Cecilia da Silva Santos, Adriana Sejfia</dc:creator>
+  </entry>
+  <entry>
+    <id>oai:arXiv.org:2612.00377v1</id>
+    <title>BlockGuard: Serverless Selective Homomorphic Encryption for Federated Learning</title>
+    <updated>2026-12-02T06:24:23.629326+00:00</updated>
+    <link href="https://arxiv.org/abs/2612.00377"/>
+    <summary>arXiv:2612.00377v1 Announce Type: new 
+Abstract: Federated learning (FL) clients share model updates that can leak their training data. Homomorphic encryption (HE) lets the server sum the updates while they stay encrypted. Serverless functions can run this aggregation in parallel and avoid paying for a server that idles most of each round. HE ciphertexts, however, are many times larger than the weights, so a fully encrypted model exceeds a function's memory. Selective HE, such as MaskCrypt, encrypts only the most sensitive weights, but these are scattered across the model, which MaskCrypt aggregates on one server. We present BlockGuard. It divides the model into blocks (groups of layers): blocks with many sensitive weights are encrypted whole, the other blocks encrypt only their sensitive weights, and every block is cut into shards small enough for one function. Functions then aggregate all shards in parallel. On AWS Lambda with 3 GB functions, encrypted ResNet-18 and ResNet-34 updates do not fit one function, while BlockGuard's shards stay below 1.4 GB. BlockGuard aggregates 1.9-2.1x faster than MaskCrypt in one function, costs 7x less than full HE, and matches plaintext accuracy. Although encrypting about 10% of the weights stops an attacker that guesses the encrypted weights, an attacker that uses only the unencrypted weights still reconstructs training images, a limit of partial encryption in general.</summary>
+    <category term="cs.CR"/>
+    <category term="cs.DC"/>
+    <published>2026-12-02T00:00:00-05:00</published>
+    <arxiv:announce_type>new</arxiv:announce_type>
+    <dc:rights>http://creativecommons.org/licenses/by/4.0/</dc:rights>
+    <arxiv:DOI>10.1145/3861043.3861052</arxiv:DOI>
+    <dc:creator>Amine Barrak</dc:creator>
+  </entry>
+  <entry>
+    <id>oai:arXiv.org:2612.00999v1</id>
+    <title>A stub</title>
+    <updated>2026-12-02T06:24:23.6+00:00</updated>
+    <link href="https://arxiv.org/abs/2612.00999"/>
+    <summary>arXiv:2612.00999v1 Announce Type: new 
+Abstract: Too short to keep.</summary>
+    <category term="cs.CR"/>
+    <published>2026-12-02T00:00:00-05:00</published>
+    <arxiv:announce_type>new</arxiv:announce_type>
+    <dc:rights>http://arxiv.org/licenses/nonexclusive-distrib/1.0/</dc:rights>
+    <dc:creator>Nobody</dc:creator>
+  </entry>
+  <entry>
+    <id>oai:arXiv.org:hep-th/9711200v3</id>
+    <title>The Large N Limit of Superconformal Field Theories and Supergravity</title>
+    <updated>2026-12-02T06:24:23.6+00:00</updated>
+    <link href="https://arxiv.org/abs/hep-th/9711200"/>
+    <summary>arXiv:hep-th/9711200v3 Announce Type: replace 
+Abstract: We show that the large $N$ limit of certain conformal field theories in various dimensions include in their Hilbert space a sector describing supergravity on the product of Anti-deSitter spacetimes, spheres and other compact manifolds. This is shown by taking some branes in the full M/string theory and then taking a low energy limit where the field theory on the brane decouples from the bulk.</summary>
+    <category term="hep-th"/>
+    <published>1997-11-27T00:00:00-05:00</published>
+    <arxiv:announce_type>replace</arxiv:announce_type>
+    <dc:rights>http://arxiv.org/licenses/nonexclusive-distrib/1.0/</dc:rights>
+    <dc:creator>Juan M. Maldacena (Harvard U.)</dc:creator>
+  </entry>
+</feed>
