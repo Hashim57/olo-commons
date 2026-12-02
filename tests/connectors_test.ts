@@ -4,7 +4,7 @@
 // reconstructed from each API's documentation where the live API could not be
 // reached; tests/fixtures/ingest/README.md says which is which.
 import { assert, assertEquals } from './_assert.ts';
-import { ARCHIVE_EXCLUDED_COLLECTIONS, ARCHIVE_QUERY, archiveCandidates, archiveSearchUrl, arxivCandidates, bareDoi, gutenbergCandidates, gutenbergRdfCandidate, openalexAbstract, openalexCandidates, pubmedCandidates, pubmedSearchIds, searchUrl, wikiCandidate, wikidataCandidates, wikidataClaimsUrl, wikidataEntitiesUrl, wikidataFacts, wikidataLabels, wikidataLabelsUrl, wikidataRandomUrl, wikidataSearchIds, wikidataValueIds, WIKIDATA_BATCH, WIKIDATA_FACT_MAX, WIKIDATA_FACT_VALUES, WIKINEWS_NOT_AN_ARTICLE_RE, wikinewsCandidates, wikinewsDate, wikiSearchTitles } from '../functions/olo-ingest/sources.ts';
+import { ARCHIVE_EXCLUDED_COLLECTIONS, ARCHIVE_QUERY, archiveCandidates, archiveSearchUrl, arxivCandidates, arxivFeedCandidates, arxivFeedUrl, bareDoi, gutenbergCandidates, gutenbergRdfCandidate, openalexAbstract, openalexCandidates, pubmedCandidates, pubmedSearchIds, searchUrl, wikiCandidate, wikidataCandidates, wikidataClaimsUrl, wikidataEntitiesUrl, wikidataFacts, wikidataLabels, wikidataLabelsUrl, wikidataRandomUrl, wikidataSearchIds, wikidataValueIds, WIKIDATA_BATCH, WIKIDATA_FACT_MAX, WIKIDATA_FACT_VALUES, WIKINEWS_NOT_AN_ARTICLE_RE, wikinewsCandidates, wikinewsDate, wikiSearchTitles } from '../functions/olo-ingest/sources.ts';
 import { dataGovCandidates } from '../functions/olo-ingest/datagov.ts';
 import { isCatalogueRecord, isStub } from '../functions/olo-ingest/text.ts';
 
@@ -231,6 +231,49 @@ Deno.test('archive_org: the Indian High Court judgments mirror is skipped whatev
 });
 
 /* ---------- arxiv ---------- */
+
+Deno.test('arxiv feed: rss.arxiv.org entries give the same shape as the export API (id, url, revision, authors, DOI)', async () => {
+  const out = arxivFeedCandidates(await text('arxiv.feed.xml'));
+  assertEquals(out.map(c => c.external_id), ['2612.00061v1', '2612.00086v1', '2612.00291v1', '2612.00377v1', 'hep-th/9711200v3']);
+  const [prov, names, cross, doi, old] = out;
+  assertEquals(prov.url, 'https://arxiv.org/abs/2612.00061v1');
+  assertEquals(prov.title, 'Provenance Laundering in AI-to-AI Information Circulation');
+  assertEquals(prov.authors, ['Kazumasa Omote']);
+  assertEquals(prov.published_at, '2026-12-02');
+  assertEquals(prov.source_revision, 'v1');
+  assertEquals(prov.announce, 'new');
+  assertEquals(prov.licence, 'arXiv.org perpetual non-exclusive licence (abstract)');
+  assert(prov.content!.startsWith('With the spread of generative AI'), 'the announce line is cut: ' + prov.content!.slice(0, 60));
+  assert(!/Announce Type|^Abstract:/.test(prov.summary!), prov.summary!.slice(0, 60));
+  assertEquals(names.authors, ['ZhiHong Liu', 'Shanhao Cao', 'Xiuli Ma', 'Minghao Huang', 'Shuyao Gao'], 'affiliations in brackets dropped before the comma split');
+  assertEquals(cross.announce, 'cross');
+  assertEquals(cross.authors, ['Mingsheng Cai', 'Joanna Cecilia da Silva Santos', 'Adriana Sejfia']);
+  assertEquals(doi.doi, '10.1145/3861043.3861052', 'the capitalised arxiv:DOI tag is read');
+  assertEquals(old.url, 'https://arxiv.org/abs/hep-th/9711200v3');
+  assertEquals(old.source_revision, 'v3');
+  assertEquals(old.announce, 'replace');
+  assertEquals(old.authors, ['Juan M. Maldacena']);
+  assert(old.content!.startsWith('We show that the large N limit'), 'delatex ran');
+  assert(out.every(c => !/<|>/.test(c.title + c.content)), 'no markup');
+});
+
+Deno.test('arxiv feed: the stub entry is dropped and the feed URL encodes the category', async () => {
+  const out = arxivFeedCandidates(await text('arxiv.feed.xml'));
+  assert(!out.some(c => c.external_id === '2612.00999v1'), 'an abstract under 100 characters is a stub');
+  assertEquals(arxivFeedUrl('cs.CR'), 'https://rss.arxiv.org/atom/cs.CR');
+  assertEquals(arxivFeedUrl('physics.soc-ph'), 'https://rss.arxiv.org/atom/physics.soc-ph');
+  assertEquals(arxivFeedCandidates(''), []);
+  assertEquals(arxivFeedCandidates('<feed></feed>'), []);
+});
+
+Deno.test('arxiv feed: a paper has the same external_id, url and revision from either route', async () => {
+  const api = arxivCandidates(await text('arxiv.edge.xml')).find(c => c.external_id === 'hep-th/9711200v3')!;
+  const feed = arxivFeedCandidates(await text('arxiv.feed.xml')).find(c => c.external_id === 'hep-th/9711200v3')!;
+  assertEquals(feed.url, api.url);
+  assertEquals(feed.source_revision, api.source_revision);
+  assertEquals(feed.title, api.title);
+  assertEquals(feed.licence, api.licence);
+});
 
 Deno.test('arxiv: live Atom entries keep version, DOI, all listed authors and decoded entities', async () => {
   const out = arxivCandidates(await text('arxiv.xml'));

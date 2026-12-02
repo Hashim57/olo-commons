@@ -385,6 +385,46 @@ export function arxivCandidates(xml: string): Candidate[] {
   return out;
 }
 
+/** arXiv's own listing feed for one category: the day's announcements as Atom, about 100 entries, from a host
+ *  apart from the export API. Served by a feed reader rather than the API's search, so it is outside the API's
+ *  robot block (403 on every export.arxiv.org/api/query call from the shared egress IPs since 1 December 2026
+ *  21:33 UTC, arxiv.org/denied.html) and answers in under half a second. */
+export function arxivFeedUrl(cat: string): string {
+  return `https://rss.arxiv.org/atom/${encodeURIComponent(cat)}`;
+}
+
+const ARXIV_FEED_PREFIX_RE = /^\s*arXiv:\S+\s+Announce Type:\s*[\w-]+\s*Abstract:\s*/;
+
+/**
+ * rss.arxiv.org Atom entries -> candidates, the same shape as `arxivCandidates` gives for the export API, so a
+ * paper found by either route has the same external_id, url, hash and revision and the unique index keeps one atom.
+ * The feed differs from the API in four ways, all handled here: the id is `oai:arXiv.org:2612.00061v1`; the summary
+ * opens with "arXiv:2612.00061v1 Announce Type: new Abstract:", which is cut; the authors come as one
+ * `<dc:creator>` line, comma separated, sometimes with an affiliation in brackets after a name, which is dropped
+ * before the split; and the DOI tag is `<arxiv:DOI>` in capitals. Announce type is kept on the candidate for the
+ * caller (new, cross, replace, replace-cross); a replacement is a paper whose earlier version may already be stored,
+ * which the re-check and the duplicate rules handle as they do for the API route.
+ */
+export function arxivFeedCandidates(xml: string): (Candidate & { announce?: string })[] {
+  const out: (Candidate & { announce?: string })[] = [];
+  for (const m of String(xml || '').matchAll(/<entry>([\s\S]*?)<\/entry>/g)) {
+    const e = m[1];
+    const rawId = (e.match(/<id>(.*?)<\/id>/) || [])[1] || '';
+    const id = rawId.replace(/^oai:arXiv\.org:/i, '').replace(/^https?:\/\/arxiv\.org\/abs\//, '').trim();
+    const title = clean(delatex((e.match(/<title>([\s\S]*?)<\/title>/) || [])[1]));
+    const abs = clean(delatex(((e.match(/<summary>([\s\S]*?)<\/summary>/) || [])[1] || '').replace(ARXIV_FEED_PREFIX_RE, '')));
+    const creators = (e.match(/<dc:creator>([\s\S]*?)<\/dc:creator>/) || [])[1] || '';
+    const authors = clean(creators).replace(/\s*\([^()]*(?:\([^()]*\)[^()]*)*\)/g, '').split(/\s*,\s*/).map(a => a.trim()).filter(Boolean);
+    const pub = (e.match(/<published>(.*?)<\/published>/) || [])[1];
+    const doi = bareDoi((e.match(/<arxiv:doi[^>]*>(.*?)<\/arxiv:doi>/i) || [])[1]);
+    const announce = (e.match(/<arxiv:announce_type>(.*?)<\/arxiv:announce_type>/) || [])[1];
+    if (!id || !/^(?:[a-z-]+(?:\.[A-Z]{2})?\/)?\d{4}\.?\d{3,5}(?:v\d+)?$/.test(id) || !title || abs.length < 100) continue;
+    const ver = (id.match(/v(\d+)$/) || [])[1];
+    out.push({ external_id: id, url: `https://arxiv.org/abs/${id}`, title, summary: abs.slice(0, 600), content: abs, authors: authors.length ? authors : undefined, published_at: pub ? pub.slice(0, 10) : undefined, licence: 'arXiv.org perpetual non-exclusive licence (abstract)', source_revision: ver ? `v${ver}` : undefined, doi, announce: announce || undefined });
+  }
+  return out;
+}
+
 /**
  * A Gutenberg title as a reader would write it. gutendex copies the catalogue's MARC 245 field, and for about
  * one book in fourteen the subtitle marker comes with it: "The unknown seven : $b A detective story",

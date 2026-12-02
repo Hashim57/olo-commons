@@ -89,7 +89,7 @@ Every ingest run (every 15 minutes) re-reads up to 3 of the oldest-observed Wiki
 | Wikipedia (en, es) | CC BY-SA 4.0 | encyclopedia | revision ids kept; re-checked |
 | Wikidata | CC0 1.0 | knowledge graph | lastrevid kept; re-checked; since 23 November 2026 the atom carries the item's main statements (instance of, country, dates, places, occupation, population, coordinates, author, and so on, up to 12 properties and 3 values each) as one sentence after the description, so a claim can be checked against them |
 | Wikinews | CC BY 2.5 | dated news | the dateline is the fact's date |
-| arXiv | metadata CC0; abstract under arXiv's licence | papers | version kept; DOI when given |
+| arXiv | metadata CC0; abstract under arXiv's licence | papers | version kept; DOI when given; since 2 December 2026 the random walk reads the day's announcements from arXiv's own listing feed (rss.arxiv.org, one category a run) and uses the export API only when the feed fails, because the API's robot detection has blocked the shared egress address since 1 December 2026; the gap search still needs the API |
 | PubMed | NLM citation data public domain; abstract as published | papers | PMID and DOI kept |
 | OpenAlex | CC0 1.0 metadata | papers | open-access, not retracted, with abstract; DOI kept; `OPENALEX_KEY` optional |
 | DOAJ | DOAJ metadata CC BY-SA 4.0; abstract under the article's open-access licence | papers | peer-reviewed open-access journals; DOI kept for the retraction check; no key |

@@ -80,6 +80,28 @@ def test_order_swap_role():
     assert bd.hard_order_swap(s, [s], rng()) is None  # "Norwegian" describes the club; it is not the other side
 
 
+def test_order_swap_direction():
+    s = "An Air Canada flight from Toronto to London on 6th December was disrupted by a passenger."
+    assert bd.hard_order_swap(s, [s], rng())[0] == "An Air Canada flight from London to Toronto on 6th December was disrupted by a passenger."
+    s = "The smugglers were taking the drug by speed boat from Colombia to the United States when they were spotted."
+    assert bd.hard_order_swap(s, [s], rng())[0] == "The smugglers were taking the drug by speed boat from the United States to Colombia when they were spotted."  # the article travels with its name
+    s = 'Vlotbrug translates from Dutch into English as "raft bridge".'
+    assert bd.hard_order_swap(s, [s], rng())[0] == 'Vlotbrug translates from English into Dutch as "raft bridge".'
+    s = "The parish covers the South Westland communities reaching from Hokitika to Haast."
+    assert bd.hard_order_swap(s, [s], rng()) is None  # a span reads the same both ways
+    s = "The novel was serialized from January to August 1845."
+    assert bd.hard_order_swap(s, [s], rng()) is None  # months are a period, not a journey
+    s = "The route runs from South to North across the harbour."
+    assert bd.hard_order_swap(s, [s], rng()) is None  # compass points
+    s = "Their first independent journey from Alaska to Tierra del Fuego took two years."
+    assert bd.hard_order_swap(s, [s], rng()) is None  # "Tierra del Fuego" would be cut at "Tierra"
+    s = "Powerful tornado activity was distributed from the Great Plains to South Carolina."
+    assert bd.hard_order_swap(s, [s], rng()) is None  # no verb of movement before it
+    s = "The bus from Leeds to Sheffield was late."
+    other = "The bus from Sheffield to Leeds was late."
+    assert bd.hard_order_swap(s, [s, other], rng()) is None  # the swapped sentence is in a passage
+
+
 def test_negation_insert_and_remove_grammatically():
     s = "The bridge has been rebuilt twice since the flood of the old town."
     assert bd.hard_negation(s, [s], rng())[0] == "The bridge has not been rebuilt twice since the flood of the old town."
