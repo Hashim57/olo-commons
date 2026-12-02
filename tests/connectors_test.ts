@@ -4,7 +4,7 @@
 // reconstructed from each API's documentation where the live API could not be
 // reached; tests/fixtures/ingest/README.md says which is which.
 import { assert, assertEquals } from './_assert.ts';
-import { ARCHIVE_EXCLUDED_COLLECTIONS, ARCHIVE_QUERY, archiveCandidates, archiveSearchUrl, arxivCandidates, bareDoi, gutenbergCandidates, openalexAbstract, openalexCandidates, pubmedCandidates, pubmedSearchIds, searchUrl, wikiCandidate, wikidataCandidates, wikidataClaimsUrl, wikidataEntitiesUrl, wikidataFacts, wikidataLabels, wikidataLabelsUrl, wikidataRandomUrl, wikidataSearchIds, wikidataValueIds, WIKIDATA_BATCH, WIKIDATA_FACT_MAX, WIKIDATA_FACT_VALUES, WIKINEWS_NOT_AN_ARTICLE_RE, wikinewsCandidates, wikinewsDate, wikiSearchTitles } from '../functions/olo-ingest/sources.ts';
+import { ARCHIVE_EXCLUDED_COLLECTIONS, ARCHIVE_QUERY, archiveCandidates, archiveSearchUrl, arxivCandidates, bareDoi, gutenbergCandidates, gutenbergRdfCandidate, openalexAbstract, openalexCandidates, pubmedCandidates, pubmedSearchIds, searchUrl, wikiCandidate, wikidataCandidates, wikidataClaimsUrl, wikidataEntitiesUrl, wikidataFacts, wikidataLabels, wikidataLabelsUrl, wikidataRandomUrl, wikidataSearchIds, wikidataValueIds, WIKIDATA_BATCH, WIKIDATA_FACT_MAX, WIKIDATA_FACT_VALUES, WIKINEWS_NOT_AN_ARTICLE_RE, wikinewsCandidates, wikinewsDate, wikiSearchTitles } from '../functions/olo-ingest/sources.ts';
 import { dataGovCandidates } from '../functions/olo-ingest/datagov.ts';
 import { isCatalogueRecord, isStub } from '../functions/olo-ingest/text.ts';
 
@@ -291,6 +291,45 @@ Deno.test('gutenberg: gutendex books with a summary or subjects are kept, others
   assertEquals(moby.summary, 'Moby Dick; Or, The Whale. Subjects: Adventure stories; Ahab, Captain (Fictitious character) -- Fiction; Mentally ill -- Fiction; Sea stories; Whales -- Fiction; Whaling -- Fiction');
   assert(moby.content!.endsWith('Whaling ships -- Fiction'), 'content lists every subject');
   assertEquals(gutenbergCandidates(undefined as unknown as any[]), []);
+});
+
+Deno.test('gutenberg: a live RDF record maps to the same candidate shape as gutendex, with its language', async () => {
+  const c = gutenbergRdfCandidate(await text('gutenberg.rdf.xml'), 1342)!;
+  assert(c, 'Pride and Prejudice is public domain text');
+  assertEquals(c.external_id, '1342');
+  assertEquals(c.url, 'https://www.gutenberg.org/ebooks/1342');
+  assertEquals(c.title, 'Pride and Prejudice');
+  assertEquals(c.authors, ['Austen, Jane']);
+  assert(c.summary!.startsWith('"Pride and Prejudice" by Jane Austen is a novel published in 1813.'), 'marc520 is the summary');
+  assert(c.content!.includes(' Subjects: England -- Fiction; Young women -- Fiction; Love stories;'), 'LCSH headings, in order, as content');
+  assert(!c.content!.includes('PR'), 'the LCC class code is not a subject');
+  assertEquals(c.licence, 'Public domain');
+  assertEquals(c.lang, 'en');
+  assertEquals(c.published_at, undefined);
+  assert(noHtml(c.summary) && noHtml(c.content) && noHtml(c.title));
+  // The same book through gutendex hashes the same: title, summary and content are built by one function.
+  const viaGutendex = gutenbergCandidates([{ id: 1342, title: 'Pride and Prejudice', authors: [{ name: 'Austen, Jane' }], summaries: [c.summary], subjects: ['England -- Fiction', 'Young women -- Fiction', 'Love stories', 'Sisters -- Fiction', 'Domestic fiction', 'Courtship -- Fiction', 'Social classes -- Fiction'] }])[0];
+  assertEquals(viaGutendex.title + viaGutendex.summary + viaGutendex.content, c.title + c.summary + c.content);
+});
+
+Deno.test('gutenberg: a live RDF title with a carriage return and a subtitle reads as one line', async () => {
+  const c = gutenbergRdfCandidate(await text('gutenberg.rdf.title.xml'), 30000)!;
+  assertEquals(c.title, 'The Bird Book Illustrating in natural colors more than seven hundred North American birds; also several hundred photographs of their nests and eggs.');
+  assertEquals(c.authors, ['Reed, Chester A. (Chester Albert)']);
+  assert(c.content!.endsWith(' Subjects: Birds -- North America'));
+});
+
+Deno.test('gutenberg: an RDF record for a sound recording, a copyrighted item, a missing record or no record gives nothing', async () => {
+  assertEquals(gutenbergRdfCandidate(await text('gutenberg.rdf.sound.xml'), 20000), null, 'dcterms:type Sound');
+  assertEquals(gutenbergRdfCandidate(await text('gutenberg.rdf.edge.xml'), 90001), null, 'rights line is not "Public domain in the USA."');
+  assertEquals(gutenbergRdfCandidate('<html><head><title>404 Not Found</title></head></html>', 70001), null);
+  assertEquals(gutenbergRdfCandidate('', 1), null);
+  // Public domain, a text, but with neither a summary nor a Library of Congress heading: nothing to store.
+  const bare = (await text('gutenberg.rdf.xml')).replace(/<pgterms:marc520>[\s\S]*?<\/pgterms:marc520>/, '').replace(/http:\/\/purl.org\/dc\/terms\/LCSH/g, 'http://purl.org/dc/terms/LCC');
+  assertEquals(gutenbergRdfCandidate(bare, 1342), null);
+  // Without a summary the subjects stand in for it, as with gutendex.
+  const subjectsOnly = (await text('gutenberg.rdf.xml')).replace(/<pgterms:marc520>[\s\S]*?<\/pgterms:marc520>/, '');
+  assertEquals(gutenbergRdfCandidate(subjectsOnly, 1342)!.summary, 'Pride and Prejudice. Subjects: England -- Fiction; Young women -- Fiction; Love stories; Sisters -- Fiction; Domestic fiction; Courtship -- Fiction');
 });
 
 /* ---------- pubmed ---------- */

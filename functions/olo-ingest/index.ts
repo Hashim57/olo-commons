@@ -26,7 +26,7 @@ import { dataGovApiBase, dataGovCandidates, dataGovSearchPlan, dataGovSearchUrl 
 import { doajCandidates, doajSearchUrl, DOAJ_API, DOAJ_TOPICS } from './doaj.ts';
 import { europeanaCandidates, europeanaSearchUrl, redactKey, EUROPEANA_API, EUROPEANA_DEMO_KEY, EUROPEANA_TOPICS } from './europeana.ts';
 import { composeNote, restingNote, restingSources, type RunError } from './runlog.ts';
-import { archiveCandidates, archiveSearchUrl, arxivCandidates, fetchTimeoutMs, gutenbergCandidates, gutendexPages, openalexCandidates, pubmedCandidates, pubmedSearchIds, searchUrl, wikiCandidate, wikidataCandidates, wikidataClaimsUrl, wikidataEntitiesUrl, wikidataFacts, wikidataLabels, wikidataLabelsUrl, wikidataRandomUrl, wikidataSearchIds, wikidataValueIds, wikinewsCandidates, wikiSearchTitles, waitBefore, type Candidate } from './sources.ts';
+import { archiveCandidates, archiveSearchUrl, arxivCandidates, fetchTimeoutMs, gutenbergCandidates, gutenbergRdfCandidate, gutenbergRdfIds, gutenbergRdfUrl, GUTENBERG_RDF_TIMEOUT_MS, gutendexPages, openalexCandidates, pubmedCandidates, pubmedSearchIds, searchUrl, wikiCandidate, wikidataCandidates, wikidataClaimsUrl, wikidataEntitiesUrl, wikidataFacts, wikidataLabels, wikidataLabelsUrl, wikidataRandomUrl, wikidataSearchIds, wikidataValueIds, wikinewsCandidates, wikiSearchTitles, waitBefore, type Candidate } from './sources.ts';
 import { isNotFound, permalink, planRecheck, retireUpdate, wikidataEntityState, wikiPageState, wikiPageStateUrl, wikiSummaryUrl } from './recheck.ts';
 import { bodyOf, decide, NEAR_EMBED, normDoi, normKey, normPmid, type DedupExisting } from './dedup.ts';
 import { openLibraryCandidates, openLibrarySearchUrl, openLibrarySubjectUrl, OPENLIBRARY_SUBJECTS } from './openlibrary.ts';
@@ -118,6 +118,22 @@ async function pubmedByIds(ids: string[]): Promise<Candidate[]> {
   return pubmedCandidates(xml);
 }
 
+// gutendex is volunteer-run: a page it has cached answers in under half a second, an uncached one in 15 s or
+// never (issues #17 and #113, timed 30 November 2026). Up to three distinct random pages in 1 to 100, 6 s each,
+// the first that answers wins (sources.ts, gutendexPages); a page that timed out is usually cached by the time
+// it is drawn again. Three misses throw, so the run log and the rest rule count the failure as before.
+// Canonical URL (no /books -> /books/ redirect). Since 1 December 2026 this is the fallback behind the RDF route.
+async function gutendexBooks(n: number): Promise<Candidate[]> {
+  let last: unknown = new Error('gutendex: no page asked');
+  for (const page of gutendexPages()) {
+    try {
+      const r: any = await get(`https://gutendex.com/books/?page=${page}`, 'application/json', fetchTimeoutMs('gutenberg'));
+      return pick(gutenbergCandidates(r.results || []), n);
+    } catch (e) { last = e; }
+  }
+  throw last;
+}
+
 const discover: Record<string, (n: number, src: Source) => Promise<Candidate[]>> = {
   wikipedia: (n) => wikiRandom('en', n),
   wikipedia_es: (n) => wikiRandom('es', n),
@@ -152,20 +168,28 @@ const discover: Record<string, (n: number, src: Source) => Promise<Candidate[]>>
     const xml: string = await getArxiv(`https://export.arxiv.org/api/query?search_query=cat:${cat}&sortBy=submittedDate&sortOrder=descending&start=${Math.floor(Math.random() * 50)}&max_results=${n}`);
     return arxivCandidates(xml);
   },
-  // gutendex is volunteer-run: a page it has cached answers in under half a second, an uncached one in 15 s or
-  // never (issues #17 and #113, timed 30 November 2026). Up to three distinct random pages in 1 to 100, 6 s each,
-  // the first that answers wins (sources.ts, gutendexPages); a page that timed out is usually cached by the time
-  // it is drawn again. Three misses throw, so the run log and the rest rule count the failure as before.
-  // Canonical URL (no /books -> /books/ redirect).
+  // Project Gutenberg, two routes (issue #113). First its own catalogue: `n * 3` random ebook numbers in 1 to
+  // 77,000, each read as the book's RDF record from gutenberg.org's cache, in parallel, 5 s each (sources.ts,
+  // gutenbergRdfIds and gutenbergRdfCandidate); a 404, a sound recording, a copyrighted item or a record with
+  // neither summary nor subject is skipped. That reaches every book, where gutendex's cached pages hold the 3,200
+  // most downloaded, of which 843 were stored by 1 December 2026 and most fetches were duplicates.
+  // When no record answers (gutenberg.org answered 503 "down for maintenance" from 28 November to 1 December 2026,
+  // in under half a second, so the fallback costs little) the gutendex route below runs as before.
   async gutenberg(n) {
-    let last: unknown = new Error('gutendex: no page asked');
-    for (const page of gutendexPages()) {
-      try {
-        const r: any = await get(`https://gutendex.com/books/?page=${page}`, 'application/json', fetchTimeoutMs('gutenberg'));
-        return pick(gutenbergCandidates(r.results || []), n);
-      } catch (e) { last = e; }
-    }
-    throw last;
+    const ids = gutenbergRdfIds(n);
+    const records = await Promise.allSettled(ids.map((id) => get(gutenbergRdfUrl(id), 'application/rdf+xml', GUTENBERG_RDF_TIMEOUT_MS)));
+    let answered = 0;
+    const fromRdf: Candidate[] = [];
+    records.forEach((r, i) => {
+      if (r.status !== 'fulfilled') return;
+      answered++;
+      const c = gutenbergRdfCandidate(String(r.value), ids[i]);
+      if (c) fromRdf.push(c);
+    });
+    // Records that answered but gave no candidate (404s, a recording, no summary or subject) are not a failure of
+    // the route; no record answering at all (503, timeouts, a moved cache path) is, and gutendex takes over.
+    if (answered > 0) return pick(fromRdf, n);
+    return await gutendexBooks(n);
   },
   // Wikinews: random articles in the main namespace, with the intro and the page's latest revision id.
   async wikinews(n) {

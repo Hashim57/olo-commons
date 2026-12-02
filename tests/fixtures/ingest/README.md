@@ -22,6 +22,9 @@ Trimming only removed things; nothing was rewritten except where noted.
 | `pubmed.esearch.json` | `esearch.fcgi?db=pubmed&term=coral+AND+reef&retmax=3&retmode=json` | nothing |
 | `wikinews.json` | `en.wikinews.org/w/api.php?action=query&generator=random&grnnamespace=0&prop=extracts\|info&exintro=1&explaintext=1&inprop=url` | two of three pages removed (they named private people or reported allegations) |
 | `data_gov.json` | `api.gsa.gov/technology/datagov/v4/search?q=water&per_page=2` (DEMO_KEY) | contact points (names and emails), distributions, spatial and harvest fields removed; organization cut to id, name, slug |
+| `gutenberg.rdf.xml` | `gutenberg.pglaf.org/cache/epub/1342/pg1342.rdf` (the official mirror of `www.gutenberg.org/cache/epub/...`, which answered 503 for maintenance on 1 December 2026) | the `dcterms:hasFormat` blocks (file formats) and the `pgterms:marc508` credit (names of volunteers) removed |
+| `gutenberg.rdf.title.xml` | `gutenberg.pglaf.org/cache/epub/30000/pg30000.rdf` (1 December 2026; a title with a carriage return and a subtitle) | `dcterms:hasFormat` and `pgterms:marc508` removed |
+| `gutenberg.rdf.sound.xml` | `gutenberg.pglaf.org/cache/epub/20000/pg20000.rdf` (1 December 2026; an audio book, `dcterms:type` Sound) | `dcterms:hasFormat` and `pgterms:marc508` removed |
 
 `wikidata.entities.json` was recorded with the request index.ts made at the time (`languages=en`), which is why Q42 has no label in it; index.ts now asks for `languages=en|mul`.
 
@@ -41,5 +44,6 @@ These APIs could not be reached from the build container on 26 October 2026 (pro
 | `pubmed.edge.xml` | The live `pubmed.efetch.xml` above and https://www.ncbi.nlm.nih.gov/books/NBK25499/ (efetch), https://dtd.nlm.nih.gov/ncbi/pubmed/out/pubmed_250101.dtd |
 | `wikinews.edge.json` | The live `wikinews.json` above and https://www.mediawiki.org/wiki/API:Query |
 | `openalex.json` | https://developers.openalex.org/api-reference/works/get-a-single-work and https://help.openalex.org/data/works/attributes (Work object, `abstract_inverted_index`, `primary_location`) |
+| `gutenberg.rdf.edge.xml` | The live `gutenberg.rdf.xml` above, with the rights line the catalogue writes for a copyrighted item ("Copyrighted. Read the copyright notice inside this book for details.") |
 
 No fixture holds a key, token, email address or personal data beyond the public names of authors and the heads of state or public bodies named in published records.

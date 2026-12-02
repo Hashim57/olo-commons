@@ -351,3 +351,33 @@ def test_fetch_page_gives_up_after_the_last_attempt_and_never_retries_a_4xx():
     with pytest.raises(requests.exceptions.HTTPError):
         fetch_page(not_found, sleep=waits.append)
     assert len(calls) == 1, "a 4xx is raised at once"
+
+
+def test_strip_source_notices_cleans_claims_and_trailing_quotes_only():
+    note = " (This is an automatically generated summary.)"
+    passage = {"id": "ab", "source": "gutenberg", "url": "u", "text": "Alfred gathers chieftains and leads his forces to Ethandun." + note}
+    rows = [
+        {"claim": "Alfred gathers chieftains and leads his forces to Ethandun." + note, "passages": [passage], "label": "supported",
+         "evidence": [{"passage": "ab", "quote": "leads his forces to Ethandun." + note}], "rationale": "r"},
+        {"claim": "A claim with no note.", "passages": [passage], "label": "not_covered", "evidence": [], "rationale": "r"},
+        {"claim": note.strip(), "passages": [passage], "label": "supported", "evidence": [], "rationale": "r"},
+        # the note in the middle of a quote stays, so the quote stays an exact substring of its passage
+        {"claim": "Mid.", "passages": [passage], "label": "supported", "evidence": [{"passage": "ab", "quote": "Ethandun." + note + " tail"}], "rationale": "r"},
+        # a passage cut inside the note leaves a cut-off start of it on the claim and the quote
+        {"claim": "Dante must confront sin itself. (This is an automatically generated summ", "passages": [passage], "label": "supported",
+         "evidence": [{"passage": "ab", "quote": "confront sin itself. (This is an a"}], "rationale": "r"},
+        # the negation rule applied to the note: a contradiction that is not about the book
+        {"claim": "Twain weaves fictional stories into this factual account. (This is not an automatically generated summary.)", "passages": [passage], "label": "contradicted",
+         "evidence": [{"passage": "ab", "quote": "Alfred"}], "rationale": "r"},
+        # a sentence that merely starts with "(This" is not the note
+        {"claim": "(This one is a real sentence.)", "passages": [passage], "label": "supported", "evidence": [], "rationale": "r"},
+    ]
+    out, counts = bd.strip_source_notices(rows)
+    assert counts == {"claims": 2, "quotes": 2, "dropped": 1, "dropped_edited_notice": 1}
+    assert [ex["claim"] for ex in out] == ["Alfred gathers chieftains and leads his forces to Ethandun.", "A claim with no note.", "Mid.", "Dante must confront sin itself.", "(This one is a real sentence.)"]
+    assert out[0]["evidence"][0]["quote"] == "leads his forces to Ethandun."
+    assert out[0]["evidence"][0]["quote"] in passage["text"], "still an exact substring"
+    assert out[0]["passages"][0]["text"].endswith(note.strip()), "passages keep the note: the live Commons serves it"
+    assert out[2]["evidence"][0]["quote"] == "Ethandun." + note + " tail"
+    assert out[3]["evidence"][0]["quote"] == "confront sin itself."
+    assert rows[0]["claim"].endswith(note.strip()), "the input rows are not changed in place"
