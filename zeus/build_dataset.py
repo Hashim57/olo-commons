@@ -463,6 +463,10 @@ def count_gold(gold_dir, skip_eval=False):
 # and their past and perfect forms). Same reasoning: only sentences that match them change.
 # 2026-11-24: value_shift gained the unit confusion ("1.5 metres (5 feet)" -> "5 metres"). Same reasoning:
 # a sentence without a bracketed conversion draws exactly as before.
+# 2026-12-02: order_swap gained a direction pattern ("a flight from Toronto to London" -> "from London to
+# Toronto"), only after a verb of movement and only between two names that are not months, days or compass
+# points, so a span ("reaching from Hokitika to Haast") or a period is left alone. 18 passage sentences (13 distinct) behind
+# the 2026-12-02 build match it; every other atom's draw is unchanged, so the generator stays hard-v2.
 # ---------------------------------------------------------------------------
 HARD_NEGATIVES_VERSION = "hard-v2"
 MAX_YEAR = 2026  # a fixed bound for shifted years (not today's date), so builds are deterministic
@@ -608,12 +612,20 @@ NAME = r"(?!(?:The|This|That|These|Those|Its|Their|Each|Our|Such|Both|All|Most|O
 # Capitalised words that open a clause and are not part of a name ("After Smith defeated Jones").
 LEAD_WORDS = {"After", "Before", "When", "While", "Since", "During", "Later", "Then", "However", "Although", "Under", "With", "From", "Following", "Eventually", "Finally"}
 
+# A journey's two ends trade places only after a verb of movement; a span ("stretching from A to B"), a range or a
+# list ("leaders from Mao Zedong to Douglas MacArthur") reads the same both ways and is not touched.
+MOVE_VERBS = re.compile(r"\b(flight|flights|flew|fly|flies|flying|train|trains|bus|buses|ferry|ferries|boat|ship|shipped|sailed|sails|sailing|voyage|journey|journeys|travelled|traveled|travels|travel|travelling|traveling|moved|moving|moves|migrating|migrated|migrate|carrying|carried|carries|taking|took|takes|smuggle|smuggled|smuggling|flows|flowed|flowing|drive|driving|drove|drives|ran|runs|running|route|railway|line|road|highway|marched|marching|walked|walking|cycled|rode|riding|fled|fleeing|exile|exiled|translates|translated|transferred|transfer|deported|evacuated|relocated|commute|commutes|commuted|pipeline|expedition|crossing|crossed)\b", re.I)
+NOT_A_PLACE = {"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December",
+               "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday", "North", "South", "East", "West",
+               "Spring", "Summer", "Autumn", "Winter", "Fall"}
+
 
 def hard_order_swap(s, texts, rng):
     """Two values or names that both stay in the sentence trade places, so nothing new appears
     and only the order carries the fact: "rose from 10 to 20" -> "rose from 20 to 10",
     "10 and 20, respectively" -> "20 and 10, respectively", "A is larger than B" -> "B is larger than A",
-    "A defeated B" -> "B defeated A" (a role swap)."""
+    "A defeated B" -> "B defeated A" (a role swap), "a flight from Toronto to London" -> "from London to Toronto"
+    (a direction swap, after a verb of movement only)."""
     pats = []
     m = re.search(r"\bfrom (" + VAL + r") to (" + VAL + r")(?![\w])", s)
     if m and CHANGE_VERBS.search(s) and m.group(1) != m.group(2):
@@ -630,6 +642,18 @@ def hard_order_swap(s, texts, rng):
     if m and not set(m.group(1).split()) & set(m.group(2).split()) \
             and m.group(1).split()[0] not in LEAD_WORDS and m.group(2).split()[0] not in LEAD_WORDS:
         pats.append((m, "role"))
+    # Where a journey starts and ends: "a flight from Toronto to London" -> "from London to Toronto". Only after a verb
+    # of movement, only between two names (a particle after either, "Tierra del Fuego", means the name was cut short,
+    # so no swap), never a month, a day, a season or a compass point, and not a span or a range.
+    m = re.search(r"\bfrom ((?:the )?" + NAME + r") (?:to|into) ((?:the )?" + NAME + r")\b(?! (?:del|de|la|von|van|der|of|y)\b)", s)
+    if m:
+        ends = [re.sub(r"^the ", "", m.group(i)) for i in (1, 2)]
+        if MOVE_VERBS.search(s[:m.start()]) and not re.search(r"\b(ranging|ranged|range|ranges|varying|varies|varied|anywhere|stretching|stretches|stretched|reaching|reaches|spanning|spans|spanned|covering|covers|extending|extends|everything|everyone|anything|all the way)\s*$", s[:m.start()], re.I) \
+                and not set(ends[0].split()) & set(ends[1].split()) \
+                and not ({ends[0].split()[0], ends[1].split()[0]} & NOT_A_PLACE) \
+                and ends[0].split()[0] not in LEAD_WORDS and ends[1].split()[0] not in LEAD_WORDS \
+                and not re.match(r"\s(?:del|de|la|von|van|der|of|y)\b", s[m.end(1):]):
+            pats.append((m, "direction"))
     rng.shuffle(pats)
     for m, what in pats:
         a, b = m.group(1), m.group(2)
