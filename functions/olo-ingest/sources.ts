@@ -464,15 +464,27 @@ export function gutenbergCandidates(books: any[]): Candidate[] {
  * downloaded that gutendex's cached pages hold.
  */
 export const GUTENBERG_RDF_BASE = 'https://www.gutenberg.org';
+/**
+ * Where the records are read from, in order. www.gutenberg.org answers 503 "Temporarily Down for Maintenance"
+ * (Retry-After six hours, in under half a second) to the Edge egress address and to the sandbox for days at a
+ * time (28 November to 1 December 2026, and again from 2 December), and then every record fails at once.
+ * gutenberg.pglaf.org is the Project Gutenberg Literary Archive Foundation's own master mirror, listed first on
+ * gutenberg.org/MIRRORS.ALL: the same `/cache/epub/{id}/pg{id}.rdf` files, 1.0 to 1.9 s each and 14 in
+ * parallel in 1.4 s on 3 December 2026 while www answered 503. The other public mirrors carry the ebook files
+ * but not the cache/epub records (xmission, csclub, mirrorservice, nexcess all 404). A base is tried only when
+ * no record answered from the one before, so a healthy www costs nothing extra.
+ */
+export const GUTENBERG_RDF_BASES = [GUTENBERG_RDF_BASE, 'https://gutenberg.pglaf.org'];
 export function gutenbergRdfUrl(id: number, base = GUTENBERG_RDF_BASE): string {
   return `${base.replace(/\/+$/, '')}/cache/epub/${id}/pg${id}.rdf`;
 }
 /**
  * Ebook numbers to draw from. Numbers are given in order and nearly all exist: on 1 December 2026, of 15 numbers
  * tried between 12 and 77,000 (12, 345, 5000, 10000, ..., 77000) only 2001 and 70001 were 404, and 77000 was a
- * book released in 2025. A number past the newest release is a 404 in under half a second and is simply skipped.
+ * book released in 2025. On 3 December 2026 the newest record on the mirror was 80004 (80005 and up 404), so
+ * the range ends at 80000. A number past the newest release is a 404 in about a second and is simply skipped.
  */
-export const GUTENBERG_MAX_ID = 77000;
+export const GUTENBERG_MAX_ID = 80000;
 /** Records read for each candidate wanted: a few are 404, sound recordings or without a summary or subject. */
 export const GUTENBERG_RDF_DRAWS = 3;
 /** One RDF record is about 20 KB and answered in 0.2 to 0.6 s from the sandbox; they are read in parallel. */

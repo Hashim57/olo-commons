@@ -26,7 +26,7 @@ import { dataGovApiBase, dataGovCandidates, dataGovSearchPlan, dataGovSearchUrl 
 import { doajCandidates, doajSearchUrl, DOAJ_API, DOAJ_TOPICS } from './doaj.ts';
 import { europeanaCandidates, europeanaSearchUrl, redactKey, EUROPEANA_API, EUROPEANA_DEMO_KEY, EUROPEANA_TOPICS } from './europeana.ts';
 import { composeNote, restingNote, restingSources, type RunError } from './runlog.ts';
-import { archiveCandidates, archiveSearchUrl, arxivCandidates, arxivFeedCandidates, arxivFeedUrl, fetchTimeoutMs, gutenbergCandidates, gutenbergRdfCandidate, gutenbergRdfIds, gutenbergRdfUrl, GUTENBERG_RDF_TIMEOUT_MS, gutendexPages, openalexCandidates, pubmedCandidates, pubmedSearchIds, searchUrl, wikiCandidate, wikidataCandidates, wikidataClaimsUrl, wikidataEntitiesUrl, wikidataFacts, wikidataLabels, wikidataLabelsUrl, wikidataRandomUrl, wikidataSearchIds, wikidataValueIds, wikinewsCandidates, wikiSearchTitles, waitBefore, type Candidate } from './sources.ts';
+import { archiveCandidates, archiveSearchUrl, arxivCandidates, arxivFeedCandidates, arxivFeedUrl, fetchTimeoutMs, gutenbergCandidates, gutenbergRdfCandidate, gutenbergRdfIds, gutenbergRdfUrl, GUTENBERG_RDF_BASES, GUTENBERG_RDF_TIMEOUT_MS, gutendexPages, openalexCandidates, pubmedCandidates, pubmedSearchIds, searchUrl, wikiCandidate, wikidataCandidates, wikidataClaimsUrl, wikidataEntitiesUrl, wikidataFacts, wikidataLabels, wikidataLabelsUrl, wikidataRandomUrl, wikidataSearchIds, wikidataValueIds, wikinewsCandidates, wikiSearchTitles, waitBefore, type Candidate } from './sources.ts';
 import { isNotFound, permalink, planRecheck, retireUpdate, wikidataEntityState, wikiPageState, wikiPageStateUrl, wikiSummaryUrl } from './recheck.ts';
 import { bodyOf, decide, NEAR_EMBED, normDoi, normKey, normPmid, type DedupExisting } from './dedup.ts';
 import { openLibraryCandidates, openLibrarySearchUrl, openLibrarySubjectUrl, OPENLIBRARY_SUBJECTS } from './openlibrary.ts';
@@ -180,26 +180,31 @@ const discover: Record<string, (n: number, src: Source) => Promise<Candidate[]>>
     return arxivCandidates(xml);
   },
   // Project Gutenberg, two routes (issue #113). First its own catalogue: `n * 3` random ebook numbers in 1 to
-  // 77,000, each read as the book's RDF record from gutenberg.org's cache, in parallel, 5 s each (sources.ts,
+  // 80,000, each read as the book's RDF record from gutenberg.org's cache, in parallel, 5 s each (sources.ts,
   // gutenbergRdfIds and gutenbergRdfCandidate); a 404, a sound recording, a copyrighted item or a record with
   // neither summary nor subject is skipped. That reaches every book, where gutendex's cached pages hold the 3,200
   // most downloaded, of which 843 were stored by 1 December 2026 and most fetches were duplicates.
-  // When no record answers (gutenberg.org answered 503 "down for maintenance" from 28 November to 1 December 2026,
-  // in under half a second, so the fallback costs little) the gutendex route below runs as before.
+  // When no record answers from www.gutenberg.org (it answered 503 "down for maintenance" to this egress address
+  // from 28 November to 1 December 2026 and again from 2 December, in under half a second, so the miss costs
+  // little) the same records are read from the Foundation's own mirror, gutenberg.pglaf.org (sources.ts,
+  // GUTENBERG_RDF_BASES). Only when no base answers does the gutendex route below run as before: it carried every
+  // Gutenberg atom of 2 and 3 December and timed out in 29 of 96 runs, so the mirror is what keeps the source fed.
   async gutenberg(n) {
     const ids = gutenbergRdfIds(n);
-    const records = await Promise.allSettled(ids.map((id) => get(gutenbergRdfUrl(id), 'application/rdf+xml', GUTENBERG_RDF_TIMEOUT_MS)));
-    let answered = 0;
-    const fromRdf: Candidate[] = [];
-    records.forEach((r, i) => {
-      if (r.status !== 'fulfilled') return;
-      answered++;
-      const c = gutenbergRdfCandidate(String(r.value), ids[i]);
-      if (c) fromRdf.push(c);
-    });
-    // Records that answered but gave no candidate (404s, a recording, no summary or subject) are not a failure of
-    // the route; no record answering at all (503, timeouts, a moved cache path) is, and gutendex takes over.
-    if (answered > 0) return pick(fromRdf, n);
+    for (const base of GUTENBERG_RDF_BASES) {
+      const records = await Promise.allSettled(ids.map((id) => get(gutenbergRdfUrl(id, base), 'application/rdf+xml', GUTENBERG_RDF_TIMEOUT_MS)));
+      let answered = 0;
+      const fromRdf: Candidate[] = [];
+      records.forEach((r, i) => {
+        if (r.status !== 'fulfilled') return;
+        answered++;
+        const c = gutenbergRdfCandidate(String(r.value), ids[i]);
+        if (c) fromRdf.push(c);
+      });
+      // Records that answered but gave no candidate (404s, a recording, no summary or subject) are not a failure of
+      // the route; no record answering at all (503, timeouts, a moved cache path) is, and the next base is asked.
+      if (answered > 0) return pick(fromRdf, n);
+    }
     return await gutendexBooks(n);
   },
   // Wikinews: random articles in the main namespace, with the intro and the page's latest revision id.
