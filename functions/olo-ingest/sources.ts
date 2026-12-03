@@ -527,6 +527,29 @@ export function gutenbergRdfCandidate(xml: string, id: number): Candidate | null
   return gutenbergBook(about || id, rdfInner(ebook, 'dcterms:title')[0] || '', authors, summary, subjects, /^[a-z]{2,3}$/i.test(lang) ? lang.toLowerCase() : undefined);
 }
 
+/**
+ * The RDF route as a pure function, so the fallback order is testable: read every id from the first base in
+ * parallel; when at least one record answered, that base's candidates are the result (records that answered but
+ * gave none, 404s and recordings, are not the route's failure); when none answered (503, timeouts, a moved cache
+ * path) the next base is asked. `null` when no base answered, so the caller can fall back to gutendex.
+ * `read(url)` resolves to the record body or rejects; its own timeout is the caller's.
+ */
+export async function gutenbergRdfDiscover(ids: number[], read: (url: string) => Promise<string>, bases: readonly string[] = GUTENBERG_RDF_BASES): Promise<{ base: string; answered: number; candidates: Candidate[] } | null> {
+  for (const base of bases) {
+    const records = await Promise.allSettled(ids.map((id) => read(gutenbergRdfUrl(id, base))));
+    let answered = 0;
+    const candidates: Candidate[] = [];
+    records.forEach((r, i) => {
+      if (r.status !== 'fulfilled') return;
+      answered++;
+      const c = gutenbergRdfCandidate(String(r.value), ids[i]);
+      if (c) candidates.push(c);
+    });
+    if (answered > 0) return { base, answered, candidates };
+  }
+  return null;
+}
+
 /** PubMed efetch XML -> candidates (abstract of at least 150 characters). */
 export function pubmedCandidates(xml: string): Candidate[] {
   const out: Candidate[] = [];
