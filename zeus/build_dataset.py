@@ -625,23 +625,24 @@ def hard_order_swap(s, texts, rng):
     and only the order carries the fact: "rose from 10 to 20" -> "rose from 20 to 10",
     "10 and 20, respectively" -> "20 and 10, respectively", "A is larger than B" -> "B is larger than A",
     "A defeated B" -> "B defeated A" (a role swap), "a flight from Toronto to London" -> "from London to Toronto"
-    (a direction swap, after a verb of movement only)."""
+    (a direction swap, after a verb of movement only), "developed by A and published by B" -> "developed by B and
+    published by A" (a credits swap: two different roles, two names)."""
     pats = []
     m = re.search(r"\bfrom (" + VAL + r") to (" + VAL + r")(?![\w])", s)
     if m and CHANGE_VERBS.search(s) and m.group(1) != m.group(2):
-        pats.append((m, "from-to"))
+        pats.append((m.span(1), m.span(2), "from-to"))
     m = re.search(r"\b(" + VAL + r") and (" + VAL + r")(?: [a-z]+)?,? respectively\b", s)  # an optional unit: "12 and 19 days, respectively"
     if m and m.group(1) != m.group(2):
-        pats.append((m, "respectively"))
+        pats.append((m.span(1), m.span(2), "respectively"))
     m = re.search(r"\b(" + NAME + r") (?:is|was|are|were) (?:\w+er|more \w+|less \w+) than (?:the )?(" + NAME + r")\b", s)
     if m and not set(m.group(1).split()) & set(m.group(2).split()):
-        pats.append((m, "comparison"))
+        pats.append((m.span(1), m.span(2), "comparison"))
     # Who did it to whom: "Lincoln defeated Douglas" -> "Douglas defeated Lincoln". Only verbs whose two sides cannot
     # trade places and keep the fact (not "married" or "met"); the gold set's relation swaps are mostly this shape.
     m = re.search(r"\b(" + NAME + r") (?:defeated|beat|succeeded|replaced|acquired|preceded|outpolled) (" + NAME + r")\b(?! (?:club|side|team|squad|player|forces|army)\b)", s)  # "beat Norwegian club Brann": an adjective, not the side
     if m and not set(m.group(1).split()) & set(m.group(2).split()) \
             and m.group(1).split()[0] not in LEAD_WORDS and m.group(2).split()[0] not in LEAD_WORDS:
-        pats.append((m, "role"))
+        pats.append((m.span(1), m.span(2), "role"))
     # Where a journey starts and ends: "a flight from Toronto to London" -> "from London to Toronto". Only after a verb
     # of movement, only between two names (a particle after either, "Tierra del Fuego", means the name was cut short,
     # so no swap), never a month, a day, a season or a compass point, and not a span or a range.
@@ -653,14 +654,29 @@ def hard_order_swap(s, texts, rng):
                 and not ({ends[0].split()[0], ends[1].split()[0]} & NOT_A_PLACE) \
                 and ends[0].split()[0] not in LEAD_WORDS and ends[1].split()[0] not in LEAD_WORDS \
                 and not re.match(r"\s(?:del|de|la|von|van|der|of|y)\b", s[m.end(1):]):
-            pats.append((m, "direction"))
+            pats.append((m.span(1), m.span(2), "direction"))
+    # Two credits with two different roles: "developed by ImaginEngine, and published by Ubisoft" -> the names trade
+    # places and each is now credited with the other's role. Only when the roles differ (the same role twice is a
+    # list, not a pair), the names share no word, and neither is cut short by a particle ("by Pérez de Cuéllar").
+    m = CREDITS_RE.search(s)
+    if m and m.group("r1").lower() != m.group("r2").lower() and not set(m.group("a").split()) & set(m.group("b").split()) \
+            and not re.match(r"\s(?:del|de|la|von|van|der|of|y|&)\b", s[m.end("a"):]) and not re.match(r"\s(?:del|de|la|von|van|der|of|y|&)\b", s[m.end("b"):]) \
+            and m.group("a").split()[0] not in LEAD_WORDS and m.group("b").split()[0] not in LEAD_WORDS:
+        pats.append((m.span("a"), m.span("b"), "credits"))
     rng.shuffle(pats)
-    for m, what in pats:
-        a, b = m.group(1), m.group(2)
-        new = s[:m.start(1)] + b + s[m.end(1):m.start(2)] + a + s[m.end(2):]
-        if not _blocked_before(s, m.start(1)) and _contra_ok(s, new, m.start(1), m.end(2), texts):
+    for (s1, e1), (s2, e2), what in pats:
+        a, b = s[s1:e1], s[s2:e2]
+        new = s[:s1] + b + s[e1:s2] + a + s[e2:]
+        if not _blocked_before(s, s1) and _contra_ok(s, new, s1, e2, texts):
             return new, f"order swapped ({what}): {a} and {b}"
     return None
+
+
+# "<role> by NAME, and <other role> by NAME": the credit lines of films, games, books, buildings and records. The
+# roles are past participles that name a part in making a thing; two of them on two names is one fact each, and
+# trading the names states two facts the passage denies.
+CREDIT_ROLES = r"(?:developed|published|written|directed|produced|designed|built|composed|founded|edited|translated|illustrated|narrated|presented|hosted|created|owned|operated|sponsored|coached|managed|chaired|financed|commissioned|painted|sculpted|photographed|arranged|conducted|performed|recorded|released|distributed|manufactured|printed|funded|organised|organized|administered|adapted|scored|choreographed)"
+CREDITS_RE = re.compile(r"\b(?P<r1>" + CREDIT_ROLES + r") by (?P<a>" + NAME + r")(?:,| and|, and) (?P<r2>" + CREDIT_ROLES + r") by (?P<b>" + NAME + r")\b")
 
 
 AUX_NOT_RE = re.compile(r"\b(is|was|are|were|has|have|had|does|do|did|will|could|should|can) not (?!only\b|just\b|merely\b|necessarily\b|least\b|all\b|always\b|until\b|yet\b|even\b|to\b)(?=[a-z])")

@@ -1,6 +1,6 @@
 // deno test tests/
 import { assert, assertEquals } from './_assert.ts';
-import { ARXIV_GAP_MS, DEFAULT_TIMEOUT_MS, GUTENBERG_MAX_ID, GUTENBERG_RDF_DRAWS, GUTENBERG_RDF_TIMEOUT_MS, GUTENDEX_PAGES, GUTENDEX_TRIES, GUTENDEX_TRY_TIMEOUT_MS, SLOW_TIMEOUT_MS, archiveCandidates, arxivCandidates, fetchTimeoutMs, gutenbergCandidates, gutenbergRdfIds, gutenbergRdfUrl, gutendexPages, marcTitle, pubmedCandidates, pubmedSearchIds, searchUrl, wikiCandidate, wikidataCandidates, wikidataHousekeeping, wikidataSearchIds, wikiSearchTitles, waitBefore } from '../functions/olo-ingest/sources.ts';
+import { ARXIV_GAP_MS, DEFAULT_TIMEOUT_MS, GUTENBERG_MAX_ID, GUTENBERG_RDF_BASE, GUTENBERG_RDF_BASES, GUTENBERG_RDF_DRAWS, GUTENBERG_RDF_TIMEOUT_MS, GUTENDEX_PAGES, GUTENDEX_TRIES, GUTENDEX_TRY_TIMEOUT_MS, SLOW_TIMEOUT_MS, archiveCandidates, arxivCandidates, fetchTimeoutMs, gutenbergCandidates, gutenbergRdfIds, gutenbergRdfUrl, gutendexPages, marcTitle, pubmedCandidates, pubmedSearchIds, searchUrl, wikiCandidate, wikidataCandidates, wikidataHousekeeping, wikidataSearchIds, wikiSearchTitles, waitBefore } from '../functions/olo-ingest/sources.ts';
 
 const EXTRACT = 'Project Gutenberg is a volunteer effort to digitize and archive cultural works, as well as to encourage the creation and distribution of eBooks. It was founded in 1971 by American writer Michael S. Hart and is the oldest digital library.';
 
@@ -172,4 +172,17 @@ Deno.test('gutenbergRdfIds draws distinct ebook numbers in range, three a candid
   assertEquals(gutenbergRdfUrl(1342), 'https://www.gutenberg.org/cache/epub/1342/pg1342.rdf');
   assertEquals(gutenbergRdfUrl(7, 'https://gutenberg.pglaf.org/'), 'https://gutenberg.pglaf.org/cache/epub/7/pg7.rdf');
   assert(GUTENBERG_RDF_TIMEOUT_MS <= DEFAULT_TIMEOUT_MS, 'the parallel RDF reads cost a run no more than one default call');
+});
+
+Deno.test('gutenberg RDF bases: gutenberg.org first, then the Foundation mirror, each a distinct https host serving the same record path', () => {
+  assertEquals(GUTENBERG_RDF_BASES[0], GUTENBERG_RDF_BASE, 'the primary is asked first');
+  assertEquals(GUTENBERG_RDF_BASES, ['https://www.gutenberg.org', 'https://gutenberg.pglaf.org']);
+  assertEquals(new Set(GUTENBERG_RDF_BASES.map((b) => new URL(b).host)).size, GUTENBERG_RDF_BASES.length, 'distinct hosts, or a 503 would repeat');
+  for (const b of GUTENBERG_RDF_BASES) {
+    assert(/^https:\/\/[a-z.]+$/.test(b), `${b} is a bare https origin`);
+    assertEquals(gutenbergRdfUrl(80004, b), `${b}/cache/epub/80004/pg80004.rdf`);
+  }
+  // Two bases of parallel 5 s reads and three gutendex tries must still fit one source's share of the run.
+  assert(GUTENBERG_RDF_BASES.length * GUTENBERG_RDF_TIMEOUT_MS + GUTENDEX_TRIES * GUTENDEX_TRY_TIMEOUT_MS <= 30_000, 'worst case under 30 s');
+  assert(GUTENBERG_MAX_ID >= 80000 && GUTENBERG_MAX_ID <= 90000, 'the range reaches the books released in 2026 and does not run far past them');
 });

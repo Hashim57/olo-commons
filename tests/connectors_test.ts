@@ -4,7 +4,7 @@
 // reconstructed from each API's documentation where the live API could not be
 // reached; tests/fixtures/ingest/README.md says which is which.
 import { assert, assertEquals } from './_assert.ts';
-import { ARCHIVE_EXCLUDED_COLLECTIONS, ARCHIVE_QUERY, archiveCandidates, archiveSearchUrl, arxivCandidates, arxivFeedCandidates, arxivFeedUrl, bareDoi, gutenbergCandidates, gutenbergRdfCandidate, openalexAbstract, openalexCandidates, pubmedCandidates, pubmedSearchIds, searchUrl, wikiCandidate, wikidataCandidates, wikidataClaimsUrl, wikidataEntitiesUrl, wikidataFacts, wikidataLabels, wikidataLabelsUrl, wikidataRandomUrl, wikidataSearchIds, wikidataValueIds, WIKIDATA_BATCH, WIKIDATA_FACT_MAX, WIKIDATA_FACT_VALUES, WIKINEWS_NOT_AN_ARTICLE_RE, wikinewsCandidates, wikinewsDate, wikiSearchTitles } from '../functions/olo-ingest/sources.ts';
+import { ARCHIVE_EXCLUDED_COLLECTIONS, ARCHIVE_QUERY, archiveCandidates, archiveSearchUrl, arxivCandidates, arxivFeedCandidates, arxivFeedUrl, bareDoi, gutenbergCandidates, gutenbergRdfCandidate, gutenbergRdfDiscover, openalexAbstract, openalexCandidates, pubmedCandidates, pubmedSearchIds, searchUrl, wikiCandidate, wikidataCandidates, wikidataClaimsUrl, wikidataEntitiesUrl, wikidataFacts, wikidataLabels, wikidataLabelsUrl, wikidataRandomUrl, wikidataSearchIds, wikidataValueIds, WIKIDATA_BATCH, WIKIDATA_FACT_MAX, WIKIDATA_FACT_VALUES, WIKINEWS_NOT_AN_ARTICLE_RE, wikinewsCandidates, wikinewsDate, wikiSearchTitles } from '../functions/olo-ingest/sources.ts';
 import { dataGovCandidates } from '../functions/olo-ingest/datagov.ts';
 import { isCatalogueRecord, isStub } from '../functions/olo-ingest/text.ts';
 
@@ -334,6 +334,38 @@ Deno.test('gutenberg: gutendex books with a summary or subjects are kept, others
   assertEquals(moby.summary, 'Moby Dick; Or, The Whale. Subjects: Adventure stories; Ahab, Captain (Fictitious character) -- Fiction; Mentally ill -- Fiction; Sea stories; Whales -- Fiction; Whaling -- Fiction');
   assert(moby.content!.endsWith('Whaling ships -- Fiction'), 'content lists every subject');
   assertEquals(gutenbergCandidates(undefined as unknown as any[]), []);
+});
+
+Deno.test('gutenberg: the RDF route moves to the next base only when no record answered from the one before', async () => {
+  const record = await text('gutenberg.rdf.xml');
+  const asked: string[] = [];
+  const fail = (why: string) => (url: string) => { asked.push(url); return Promise.reject(new Error(why)); };
+  const serve = (url: string) => { asked.push(url); return Promise.resolve(/pg1342\.rdf$/.test(url) ? record : '<html><head><title>404 Not Found</title></head></html>'); };
+  const bases = ['https://www.gutenberg.org', 'https://gutenberg.pglaf.org'];
+  // Both bases dead (503 maintenance page, timeouts): null, every id asked of every base, so gutendex takes over.
+  assertEquals(await gutenbergRdfDiscover([1342, 2001], fail('503 https://www.gutenberg.org/cache/epub/1342/pg1342.rdf'), bases), null);
+  assertEquals(asked.length, 4);
+  assertEquals(asked.slice(0, 2).every((u) => u.startsWith('https://www.gutenberg.org/')), true, 'the primary is asked first');
+  assertEquals(asked.slice(2).every((u) => u.startsWith('https://gutenberg.pglaf.org/')), true, 'then the mirror');
+  // Primary down, mirror up: the mirror's candidates, and the mirror is named.
+  asked.length = 0;
+  const viaMirror = await gutenbergRdfDiscover([1342, 2001], (url) => (url.includes('pglaf') ? serve(url) : fail('503')(url)), bases);
+  assertEquals(viaMirror?.base, 'https://gutenberg.pglaf.org');
+  assertEquals(viaMirror?.answered, 2, 'the 404 page answered too; it is a record that gives no candidate, not a failed read');
+  assertEquals(viaMirror?.candidates.map((c) => c.external_id), ['1342']);
+  assertEquals(asked.length, 4);
+  // Primary up but every record a 404 (numbers past the newest release): that still counts as answered, the mirror is not asked.
+  asked.length = 0;
+  const onlyMisses = await gutenbergRdfDiscover([80005, 80006], serve, bases);
+  assertEquals(onlyMisses, { base: 'https://www.gutenberg.org', answered: 2, candidates: [] });
+  assertEquals(asked.length, 2, 'no second base asked');
+  // Primary up: the mirror is never touched.
+  asked.length = 0;
+  const viaPrimary = await gutenbergRdfDiscover([1342], serve, bases);
+  assertEquals(viaPrimary?.base, 'https://www.gutenberg.org');
+  assertEquals(viaPrimary?.candidates[0].url, 'https://www.gutenberg.org/ebooks/1342', 'the atom URL is the catalogue page whichever base served the record');
+  assertEquals(asked, ['https://www.gutenberg.org/cache/epub/1342/pg1342.rdf']);
+  assertEquals(await gutenbergRdfDiscover([], serve, bases), null, 'nothing asked for, nothing answered');
 });
 
 Deno.test('gutenberg: a live RDF record maps to the same candidate shape as gutendex, with its language', async () => {

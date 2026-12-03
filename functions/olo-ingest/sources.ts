@@ -464,15 +464,27 @@ export function gutenbergCandidates(books: any[]): Candidate[] {
  * downloaded that gutendex's cached pages hold.
  */
 export const GUTENBERG_RDF_BASE = 'https://www.gutenberg.org';
+/**
+ * Where the records are read from, in order. www.gutenberg.org answers 503 "Temporarily Down for Maintenance"
+ * (Retry-After six hours, in under half a second) to the Edge egress address and to the sandbox for days at a
+ * time (28 November to 1 December 2026, and again from 2 December), and then every record fails at once.
+ * gutenberg.pglaf.org is the Project Gutenberg Literary Archive Foundation's own master mirror, listed first on
+ * gutenberg.org/MIRRORS.ALL: the same `/cache/epub/{id}/pg{id}.rdf` files, 1.0 to 1.9 s each and 14 in
+ * parallel in 1.4 s on 3 December 2026 while www answered 503. The other public mirrors carry the ebook files
+ * but not the cache/epub records (xmission, csclub, mirrorservice, nexcess all 404). A base is tried only when
+ * no record answered from the one before, so a healthy www costs nothing extra.
+ */
+export const GUTENBERG_RDF_BASES = [GUTENBERG_RDF_BASE, 'https://gutenberg.pglaf.org'];
 export function gutenbergRdfUrl(id: number, base = GUTENBERG_RDF_BASE): string {
   return `${base.replace(/\/+$/, '')}/cache/epub/${id}/pg${id}.rdf`;
 }
 /**
  * Ebook numbers to draw from. Numbers are given in order and nearly all exist: on 1 December 2026, of 15 numbers
  * tried between 12 and 77,000 (12, 345, 5000, 10000, ..., 77000) only 2001 and 70001 were 404, and 77000 was a
- * book released in 2025. A number past the newest release is a 404 in under half a second and is simply skipped.
+ * book released in 2025. On 3 December 2026 the newest record on the mirror was 80004 (80005 and up 404), so
+ * the range ends at 80000. A number past the newest release is a 404 in about a second and is simply skipped.
  */
-export const GUTENBERG_MAX_ID = 77000;
+export const GUTENBERG_MAX_ID = 80000;
 /** Records read for each candidate wanted: a few are 404, sound recordings or without a summary or subject. */
 export const GUTENBERG_RDF_DRAWS = 3;
 /** One RDF record is about 20 KB and answered in 0.2 to 0.6 s from the sandbox; they are read in parallel. */
@@ -513,6 +525,29 @@ export function gutenbergRdfCandidate(xml: string, id: number): Candidate | null
   const subjects = rdfInner(ebook, 'dcterms:subject').filter((s) => /dcam:memberOf[^>]*\/LCSH"/.test(s)).map(rdfValue).filter(Boolean);
   const lang = rdfValue(rdfInner(ebook, 'dcterms:language')[0] || '');
   return gutenbergBook(about || id, rdfInner(ebook, 'dcterms:title')[0] || '', authors, summary, subjects, /^[a-z]{2,3}$/i.test(lang) ? lang.toLowerCase() : undefined);
+}
+
+/**
+ * The RDF route as a pure function, so the fallback order is testable: read every id from the first base in
+ * parallel; when at least one record answered, that base's candidates are the result (records that answered but
+ * gave none, 404s and recordings, are not the route's failure); when none answered (503, timeouts, a moved cache
+ * path) the next base is asked. `null` when no base answered, so the caller can fall back to gutendex.
+ * `read(url)` resolves to the record body or rejects; its own timeout is the caller's.
+ */
+export async function gutenbergRdfDiscover(ids: number[], read: (url: string) => Promise<string>, bases: readonly string[] = GUTENBERG_RDF_BASES): Promise<{ base: string; answered: number; candidates: Candidate[] } | null> {
+  for (const base of bases) {
+    const records = await Promise.allSettled(ids.map((id) => read(gutenbergRdfUrl(id, base))));
+    let answered = 0;
+    const candidates: Candidate[] = [];
+    records.forEach((r, i) => {
+      if (r.status !== 'fulfilled') return;
+      answered++;
+      const c = gutenbergRdfCandidate(String(r.value), ids[i]);
+      if (c) candidates.push(c);
+    });
+    if (answered > 0) return { base, answered, candidates };
+  }
+  return null;
 }
 
 /** PubMed efetch XML -> candidates (abstract of at least 150 characters). */
