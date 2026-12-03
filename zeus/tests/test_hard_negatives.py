@@ -66,6 +66,26 @@ def test_order_swap_patterns():
     assert bd.hard_order_swap(s, [s], rng()) is None  # no change verb: a period, not a change
 
 
+def test_order_swap_credits():
+    s = "Omen IV: The Awakening is a 1991 American television film directed by Jorge Montesi and written by Brian Taggert."
+    assert bd.hard_order_swap(s, [s], rng()) == (
+        "Omen IV: The Awakening is a 1991 American television film directed by Brian Taggert and written by Jorge Montesi.",
+        "order swapped (credits): Jorge Montesi and Brian Taggert")
+    s = "The game was developed by Rare, and published by Nintendo for the console in 1997."
+    assert bd.hard_order_swap(s, [s], rng())[0] == "The game was developed by Nintendo, and published by Rare for the console in 1997."
+    s = "The album was produced by Rick Rubin and produced by Nigel Godrich."
+    assert bd.hard_order_swap(s, [s], rng()) is None  # the same role twice is a list of two producers, not two roles
+    s = "The bridge was designed by Gustave Eiffel and built by Pérez de Cuéllar in 1890."
+    assert bd.hard_order_swap(s, [s], rng()) is None  # the second name is cut short by a particle
+    s = "The series was written by Anne Smith, and illustrated by Anne Brown."
+    assert bd.hard_order_swap(s, [s], rng()) is None  # the two names share a word
+    s = "The score was composed by John Williams and conducted by The Orchestra."
+    assert bd.hard_order_swap(s, [s], rng()) is None  # "The Orchestra" is not a name
+    s = "The film was directed by Montesi and written by Taggert."
+    other = "The film was directed by Taggert and written by Montesi."
+    assert bd.hard_order_swap(s, [s, other], rng()) is None  # the swapped sentence is in a passage
+
+
 def test_order_swap_role():
     s = "In the 1858 Senate race Stephen Douglas defeated Abraham Lincoln by a small margin."
     assert bd.hard_order_swap(s, [s], rng())[0] == "In the 1858 Senate race Abraham Lincoln defeated Stephen Douglas by a small margin."
