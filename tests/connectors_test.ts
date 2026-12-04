@@ -4,7 +4,7 @@
 // reconstructed from each API's documentation where the live API could not be
 // reached; tests/fixtures/ingest/README.md says which is which.
 import { assert, assertEquals } from './_assert.ts';
-import { ARCHIVE_EXCLUDED_COLLECTIONS, ARCHIVE_QUERY, archiveCandidates, archiveSearchUrl, arxivCandidates, arxivFeedCandidates, arxivFeedUrl, bareDoi, gutenbergCandidates, gutenbergRdfCandidate, gutenbergRdfDiscover, openalexAbstract, openalexCandidates, pubmedCandidates, pubmedSearchIds, searchUrl, wikiCandidate, wikidataCandidates, wikidataClaimsUrl, wikidataEntitiesUrl, wikidataFacts, wikidataLabels, wikidataLabelsUrl, wikidataRandomUrl, wikidataSearchIds, wikidataValueIds, WIKIDATA_BATCH, WIKIDATA_FACT_MAX, WIKIDATA_FACT_VALUES, WIKINEWS_NOT_AN_ARTICLE_RE, wikinewsCandidates, wikinewsDate, wikiSearchTitles } from '../functions/olo-ingest/sources.ts';
+import { ARCHIVE_DEEP_PAGING_LIMIT, ARCHIVE_EXCLUDED_COLLECTIONS, ARCHIVE_PAGES, ARCHIVE_QUERY, ARCHIVE_ROWS, archiveCandidates, archivePage, archiveSearchUrl, arxivCandidates, arxivFeedCandidates, arxivFeedUrl, bareDoi, gutenbergCandidates, gutenbergRdfCandidate, gutenbergRdfDiscover, openalexAbstract, openalexCandidates, pubmedCandidates, pubmedSearchIds, searchUrl, wikiCandidate, wikidataCandidates, wikidataClaimsUrl, wikidataEntitiesUrl, wikidataFacts, wikidataLabels, wikidataLabelsUrl, wikidataRandomUrl, wikidataSearchIds, wikidataValueIds, WIKIDATA_BATCH, WIKIDATA_FACT_MAX, WIKIDATA_FACT_VALUES, WIKINEWS_NOT_AN_ARTICLE_RE, wikinewsCandidates, wikinewsDate, wikiSearchTitles } from '../functions/olo-ingest/sources.ts';
 import { dataGovCandidates } from '../functions/olo-ingest/datagov.ts';
 import { isCatalogueRecord, isStub } from '../functions/olo-ingest/text.ts';
 
@@ -165,8 +165,8 @@ Deno.test('wikidata: the random walk asks for a full batch of 50 and wbgetentiti
 
 /* ---------- archive_org ---------- */
 
-Deno.test('archive_org: the search asks for texts with a description and an open licence URL outside the uploader shelves, most downloaded first, four times the budget, capped at 40 rows', () => {
-  const u = new URL(archiveSearchUrl(5, 17));
+Deno.test('archive_org: the search asks for texts with a description and an open licence URL outside the uploader shelves, most downloaded first, 50 rows a page whatever the budget', () => {
+  const u = new URL(archiveSearchUrl(17));
   assertEquals(u.origin + u.pathname, 'https://archive.org/advancedsearch.php');
   const q = u.searchParams.get('q')!;
   assertEquals(q, ARCHIVE_QUERY);
@@ -178,11 +178,23 @@ Deno.test('archive_org: the search asks for texts with a description and an open
   assertEquals(new Set(ARCHIVE_EXCLUDED_COLLECTIONS).size, ARCHIVE_EXCLUDED_COLLECTIONS.length, 'no shelf listed twice');
   assert(ARCHIVE_EXCLUDED_COLLECTIONS.every(c => /^[a-z_]+$/.test(c)), 'bare collection ids, nothing the query parser could read as syntax');
   assertEquals(u.searchParams.getAll('fl[]'), ['identifier', 'title', 'description', 'creator', 'date', 'licenseurl']);
-  assertEquals(u.searchParams.getAll('sort[]'), ['downloads desc'], 'a random page out of 200 only ever sees the first 8,000 results, so they are the most downloaded');
-  assertEquals(u.searchParams.get('rows'), '20');
+  assertEquals(u.searchParams.getAll('sort[]'), ['downloads desc'], 'a random page out of 200 only ever sees the first 10,000 results, so they are the most downloaded');
+  assertEquals(u.searchParams.get('rows'), '50', 'the window no longer follows the budget: n * 4 rows was 4 rows a run, a pool of 800 items the source had mostly stored (2026-12-04)');
   assertEquals(u.searchParams.get('page'), '17');
   assertEquals(u.searchParams.get('output'), 'json');
-  assertEquals(new URL(archiveSearchUrl(30, 1)).searchParams.get('rows'), '40', 'rows are capped');
+  assertEquals(new URL(archiveSearchUrl(3, 8)).searchParams.get('rows'), '8', 'a caller may ask for fewer rows');
+});
+
+Deno.test('archive_org: the random page stays inside the deep paging limit (page times rows at most 10,000, else the Archive answers 507 DEEP_PAGING)', () => {
+  assertEquals(ARCHIVE_ROWS * ARCHIVE_PAGES, ARCHIVE_DEEP_PAGING_LIMIT, 'the whole window the search will page, and not a page more');
+  assertEquals(archivePage(() => 0), 1);
+  assertEquals(archivePage(() => 0.5), 101);
+  assertEquals(archivePage(() => 0.999999), 200);
+  assertEquals(archivePage(() => 1), 200, 'a random() of exactly 1 (impossible, but a fake can give it) is the last page, not 201');
+  const seen = new Set<number>();
+  let r = 0.0137;
+  for (let i = 0; i < 2000; i++) { r = (r * 9301 + 49297) % 233280; const p = archivePage(() => r / 233280); assert(p >= 1 && p <= ARCHIVE_PAGES, `page ${p}`); seen.add(p); }
+  assert(seen.size > 150, `the draw covers the window (${seen.size} distinct pages of 200)`);
 });
 
 Deno.test('archive_org: live advancedsearch docs without a licence URL are no longer atoms (the licence was a guess)', async () => {

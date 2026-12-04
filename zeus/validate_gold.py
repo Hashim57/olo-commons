@@ -22,7 +22,11 @@ that carry evidence: the first quote may sit in the first passage in at most
 60 percent of them (see first_passage_share). gold_stats.py found on
 2026-11-29 that 87 percent of the set's evidence sat in the first passage, a
 position the model can learn instead of reading; older files are counted but
-not refused, so the history stays as it was written.
+not refused, so the history stays as it was written. For gold files dated
+2026-12-04 or later, every passage must carry a full atom_id whose first eight
+characters are the passage id (see provenance_problems): the eval-split guard
+can only place a passage whose atom it knows, so a line that left the id off
+could quote an eval atom unnoticed.
 Also runnable from CI; no network.
 """
 import hashlib
@@ -130,6 +134,35 @@ def first_passage_share(examples):
     return with_evidence, in_first
 
 
+# Files named gold-<date>.jsonl from this date on must carry a full atom id on every passage, the first eight
+# characters of which are the passage id. eval_atom (above) can only place a passage whose atom_id it has, so a
+# line that left atom_id off could quote an eval atom and pass; every one of the 1,079 passages in the 42 files
+# of 2026-12-04 carries it, so from now on its absence is a mistake, not a choice. Imported corpora and eval3
+# are checked by check_example alone and have no Commons atom to name, so the rule lives in check_file.
+PROVENANCE_RULE_FROM = "2026-12-04"
+ATOM_ID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+
+
+def provenance_problems(ex):
+    """Problems with the atom ids of one example's passages (empty when every passage names its atom)."""
+    bad = []
+    for i, p in enumerate(ex.get("passages") or []):
+        if not isinstance(p, dict):
+            continue
+        atom = p.get("atom_id")
+        if not isinstance(atom, str) or not ATOM_ID_RE.match(atom):
+            bad.append(f"passage {i} ({p.get('id')!r}) lacks a full atom_id, so the eval-split guard cannot place it")
+        elif not isinstance(p.get("id"), str) or atom[:8] != p["id"]:
+            bad.append(f"passage {i} id {p.get('id')!r} is not the first eight characters of its atom_id {atom!r}")
+    return bad
+
+
+def provenance_applies(path):
+    """True for gold-<date>.jsonl files dated PROVENANCE_RULE_FROM or later."""
+    date = file_date(path)
+    return date is not None and date >= PROVENANCE_RULE_FROM
+
+
 def file_date(path):
     """The date in a gold-YYYY-MM-DD[suffix].jsonl name, or None for any other name."""
     m = re.match(r"gold-(\d{4}-\d{2}-\d{2})", os.path.basename(path))
@@ -153,7 +186,8 @@ def position_problem(path, examples):
 
 def check_file(path):
     """Return (number of valid examples, list of 'line N: problem' strings, plus one 'file: ...' string when the
-    whole file breaks the evidence position rule)."""
+    whole file breaks the evidence position rule). Dated files from PROVENANCE_RULE_FROM on must also name the
+    atom behind every passage (provenance_problems)."""
     problems, n_ok, seen, valid = [], 0, set(), []
     with open(path, encoding="utf-8") as f:
         for n, line in enumerate(f, 1):
@@ -166,6 +200,8 @@ def check_file(path):
                 problems.append(f"line {n}: not JSON ({err.msg})")
                 continue
             bad = check_example(ex)
+            if not bad and provenance_applies(path):
+                bad = provenance_problems(ex)
             if not bad and isinstance(ex, dict):
                 key = (ex["claim"].strip().lower(), ex["label"])
                 if key in seen:
