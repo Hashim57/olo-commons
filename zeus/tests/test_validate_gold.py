@@ -153,3 +153,58 @@ def test_check_file_refuses_a_new_file_that_leans_on_the_first_passage(tmp_path)
     old = tmp_path / "gold-2026-10-24.jsonl"
     old.write_text(p.read_text(encoding="utf-8"), encoding="utf-8")
     assert vg.check_file(str(old)) == (6, [])
+
+
+def with_atoms(ex, ids=("a1b2c3d4-0000-4000-8000-000000000001", "b2c3d4e5-0000-4000-8000-000000000002")):
+    """The example with full atom ids on its passages and passage ids that are their first eight characters."""
+    ex = json.loads(json.dumps(ex))
+    for p, atom in zip(ex["passages"], ids):
+        old = p["id"]
+        p["atom_id"], p["id"] = atom, atom[:8]
+        for e in ex["evidence"]:
+            if e["passage"] == old:
+                e["passage"] = atom[:8]
+    return ex
+
+
+def test_provenance_rule_needs_a_full_atom_id_on_every_passage():
+    assert vg.provenance_problems(with_atoms(good())) == []
+    assert vg.provenance_problems(good()) and all("lacks a full atom_id" in p for p in vg.provenance_problems(good())), "fixtures without atom_id are refused"
+    ex = with_atoms(good())
+    ex["passages"][1]["atom_id"] = "b2c3d4e5"
+    assert any("lacks a full atom_id" in p for p in vg.provenance_problems(ex)), "a short id cannot be placed by the eval guard"
+    ex = with_atoms(good())
+    ex["passages"][0]["id"] = "zzzzzzzz"
+    ex["evidence"][0]["passage"] = "zzzzzzzz"
+    assert any("not the first eight characters" in p for p in vg.provenance_problems(ex))
+    assert vg.check_example(ex) == [], "check_example itself does not ask for atom ids (imported corpora and eval3 have none)"
+
+
+def test_provenance_rule_applies_to_dated_files_from_the_cutover_only(tmp_path):
+    line = json.dumps(good()) + "\n"
+    new = tmp_path / "gold-2026-12-04.jsonl"
+    new.write_text(line, encoding="utf-8")
+    n_ok, problems = vg.check_file(str(new))
+    assert n_ok == 0 and len(problems) == 2 and all(p.startswith("line 1: passage") for p in problems)
+    ok = tmp_path / "gold-2026-12-04b.jsonl"
+    ok.write_text(json.dumps(with_atoms(good())) + "\n", encoding="utf-8")
+    assert vg.check_file(str(ok)) == (1, [])
+    old = tmp_path / "gold-2026-12-03.jsonl"
+    old.write_text(line, encoding="utf-8")
+    assert vg.check_file(str(old)) == (1, []), "older files stay as written"
+    undated = tmp_path / "vitaminc.jsonl"
+    undated.write_text(line, encoding="utf-8")
+    assert vg.check_file(str(undated)) == (1, []), "a name without a date is not dated"
+    assert vg.provenance_applies("gold-2027-01-02b.jsonl") and not vg.provenance_applies("gold-2026-11-30.jsonl")
+
+
+def test_repository_gold_passages_all_carry_their_atom():
+    """Every passage in every gold file already names its atom (measured 2026-12-04: 1,079 of 1,079), so the rule
+    could start without exceptions; this keeps it so."""
+    for name in sorted(os.listdir(GOLD_DIR)):
+        if not name.endswith(".jsonl"):
+            continue
+        with open(os.path.join(GOLD_DIR, name), encoding="utf-8") as f:
+            for n, line in enumerate(f, 1):
+                if line.strip():
+                    assert vg.provenance_problems(json.loads(line)) == [], (name, n)
