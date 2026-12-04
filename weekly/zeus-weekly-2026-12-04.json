@@ -1,0 +1,359 @@
+{
+  "week_start": "2026-11-28",
+  "week_end": "2026-12-04",
+  "latest": "v42",
+  "reference": "v36",
+  "versions_this_week": [
+    "v37",
+    "v38",
+    "v39",
+    "v40",
+    "v41",
+    "v42"
+  ],
+  "latest_scores": {
+    "version": "v42",
+    "commons_eval": 0.925,
+    "vitaminc_dev": 0.67,
+    "vitaminc_n": 300,
+    "eval3": 0.965,
+    "eval3_n": 200,
+    "eval3_patterns": {
+      "before_after": 1.0,
+      "modal_shift": 0.933,
+      "near_miss_names": 1.0,
+      "paraphrase_decade": 0.688,
+      "relation_flip": 0.979,
+      "two_passage": 1.0
+    },
+    "eval3_wrong": {
+      "before_after": {},
+      "modal_shift": {
+        "supported": 1
+      },
+      "near_miss_names": {},
+      "paraphrase_decade": {
+        "contradicted": 5
+      },
+      "relation_flip": {
+        "supported": 1
+      },
+      "two_passage": {}
+    },
+    "aggrefact": 0.629,
+    "aggrefact_n": 600,
+    "aggrefact_error": null,
+    "minutes": 60.0,
+    "steps": 839,
+    "planned_steps": 917,
+    "train_examples": 14685,
+    "priority_rows": 7195,
+    "learning": {
+      "probe_n": 800,
+      "probe_accuracy": 0.941,
+      "mistakes": 47,
+      "mistakes_by_kind_of_error": {
+        "contradicted->not_covered": 19,
+        "contradicted->supported": 6,
+        "not_covered->contradicted": 1,
+        "supported->contradicted": 3,
+        "supported->not_covered": 18
+      },
+      "pool_rows_trained": 702,
+      "pool_rows_in_probe": 10,
+      "note": "a sample of this version's own training rows, never a held-out row; the wrong ones are trained again by the next version"
+    }
+  },
+  "reference_scores": {
+    "version": "v36",
+    "commons_eval": 1.0,
+    "vitaminc_dev": 0.713,
+    "vitaminc_n": 300,
+    "eval3": 0.925,
+    "eval3_n": 200,
+    "eval3_patterns": {
+      "before_after": 1.0,
+      "modal_shift": 0.867,
+      "near_miss_names": 1.0,
+      "paraphrase_decade": 0.5,
+      "relation_flip": 1.0,
+      "two_passage": 0.872
+    },
+    "eval3_wrong": {
+      "before_after": {},
+      "modal_shift": {
+        "contradicted": 2
+      },
+      "near_miss_names": {},
+      "paraphrase_decade": {
+        "contradicted": 8
+      },
+      "relation_flip": {},
+      "two_passage": {
+        "contradicted": 1,
+        "not_covered": 4
+      }
+    },
+    "aggrefact": 0.539,
+    "aggrefact_n": 600,
+    "aggrefact_error": null,
+    "minutes": 59.9,
+    "steps": 1072,
+    "planned_steps": 2268,
+    "train_examples": 36295,
+    "priority_rows": 1742,
+    "learning": {
+      "probe_n": 800,
+      "probe_accuracy": 0.978,
+      "mistakes": 18,
+      "mistakes_by_kind_of_error": {
+        "contradicted->not_covered": 6,
+        "contradicted->supported": 2,
+        "not_covered->contradicted": 1,
+        "not_covered->supported": 1,
+        "supported->contradicted": 5,
+        "supported->invalid": 1,
+        "supported->not_covered": 2
+      },
+      "pool_rows_trained": 0,
+      "pool_rows_in_probe": 0,
+      "note": "a sample of this version's own training rows, never a held-out row; the wrong ones are trained again by the next version"
+    }
+  },
+  "headline": {
+    "vitaminc_dev": {
+      "now": 0.67,
+      "week_ago": 0.713,
+      "change": "-4.3 pts"
+    },
+    "eval3": {
+      "now": 0.965,
+      "week_ago": 0.925,
+      "change": "+4.0 pts"
+    },
+    "aggrefact": {
+      "now": 0.629,
+      "week_ago": 0.539,
+      "change": "+9.0 pts"
+    }
+  },
+  "commits": [
+    [
+      "2026-12-03",
+      "zeus: status log for 2026-12-03 (Gutenberg 503 and the Foundation mirror, 12 gold, credits swap, training not due)"
+    ],
+    [
+      "2026-12-03",
+      "zeus: order_swap gains a credits pattern (two roles credited to two names trade the names)"
+    ],
+    [
+      "2026-12-03",
+      "zeus: 12 gold examples over atoms stored since noon on 2 December"
+    ],
+    [
+      "2026-12-03",
+      "olo-ingest: the Gutenberg RDF fallback order is a pure function with a test (gutenbergRdfDiscover)"
+    ],
+    [
+      "2026-12-03",
+      "olo-ingest: gutenberg reads its RDF records from the Foundation mirror when www.gutenberg.org answers 503 (issue #113)"
+    ],
+    [
+      "2026-12-02",
+      "zeus: status log for 2026-12-02 (arXiv robot block and the feed route, 12 gold, direction swap, training not due)"
+    ],
+    [
+      "2026-12-02",
+      "zeus: order_swap gains a direction pattern (a journey's two ends trade places after a verb of movement)"
+    ],
+    [
+      "2026-12-02",
+      "zeus: 12 gold examples over atoms stored since noon on 1 December"
+    ],
+    [
+      "2026-12-02",
+      "olo-ingest: arxiv reads the day's announcements from rss.arxiv.org, the export API is the fallback (robot block since 1 December)"
+    ],
+    [
+      "2026-12-01",
+      "zeus: status log for 2026-12-01 (RDF route timings, 12 gold, notice-v1 filter, training not due)"
+    ],
+    [
+      "2026-12-01",
+      "zeus: the Gutenberg source note is taken off train claims and quotes, and the 17 \"contradictions\" made by negating it are dropped (notice-v1)"
+    ],
+    [
+      "2026-12-01",
+      "zeus: 12 gold examples over atoms stored since noon on 30 November"
+    ],
+    [
+      "2026-12-01",
+      "olo-ingest: gutenberg reads random books from gutenberg.org's own RDF records, gutendex is the fallback (issue #113)"
+    ],
+    [
+      "2026-11-30",
+      "zeus: status log for 2026-11-30 (gutendex cache timings, 12 gold, position rule, Monday base check, training not due)"
+    ],
+    [
+      "2026-11-30",
+      "zeus: validate_gold refuses a new gold file whose evidence leans on the first passage"
+    ],
+    [
+      "2026-11-30",
+      "zeus: 12 gold examples over atoms stored since noon on 29 November"
+    ],
+    [
+      "2026-11-30",
+      "olo-ingest: gutendex is asked up to three random pages in 1 to 100 at 6 s each, not one page in 1 to 30 at 20 s"
+    ],
+    [
+      "2026-11-29",
+      "zeus: status log for 2026-11-29 (gutendex timings and issue #113, scan notices, 12 gold, gold_stats read, v38 read)"
+    ],
+    [
+      "2026-11-29",
+      "zeus: gold_stats.py counts what the hand-written set is made of; the data card carries the numbers"
+    ],
+    [
+      "2026-11-29",
+      "zeus: 12 gold examples over atoms stored since noon on 28 November"
+    ],
+    [
+      "2026-11-29",
+      "docs: README's SQL range reaches sql/027 and TRUST.md records the scan-notice rule"
+    ],
+    [
+      "2026-11-29",
+      "olo-ingest: the Internet Archive scan-quality notice is cut from a description; sql/027 removes the 4 stored"
+    ],
+    [
+      "2026-11-28",
+      "zeus: status log for 2026-11-28 (Gutenberg outage and the rest rule, 12 gold, v36 read, ablation recipes)"
+    ],
+    [
+      "2026-11-28",
+      "zeus: ablation recipes v22+gold and v22+vc5k, one change at a time on the reproduced baseline"
+    ],
+    [
+      "2026-11-28",
+      "zeus: 12 gold examples over atoms stored since noon on 27 November"
+    ],
+    [
+      "2026-11-28",
+      "olo-ingest: a source that fails four of its last six runs rests, not only four in a row"
+    ]
+  ],
+  "base": "mistralai/Mistral-7B-Instruct-v0.2",
+  "olo_answers": {
+    "runs_this_week": [],
+    "latest": {
+      "date": "2026-11-18",
+      "label": "2026-11-18 14:17 and 14:33",
+      "questions": "70 of 70 (two halves of 35)",
+      "asked": 70,
+      "of": 70,
+      "answered_by": "written, checked by Zeus v22; after PR #89; 24 of the second half's 35 answers written by the Cloudflare fallback",
+      "retrieval": 1.0,
+      "citation": 0.979,
+      "verification": 0.867,
+      "verification_note": "0.867",
+      "facts": 0.871,
+      "abstained": 1
+    },
+    "reference": {
+      "date": "2026-11-18",
+      "label": "2026-11-18 14:17 and 14:33",
+      "questions": "70 of 70 (two halves of 35)",
+      "asked": 70,
+      "of": 70,
+      "answered_by": "written, checked by Zeus v22; after PR #89; 24 of the second half's 35 answers written by the Cloudflare fallback",
+      "retrieval": 1.0,
+      "citation": 0.979,
+      "verification": 0.867,
+      "verification_note": "0.867",
+      "facts": 0.871,
+      "abstained": 1
+    },
+    "set": "tests/answers/questions-v1.jsonl",
+    "change": {
+      "retrieval": "+0.0 pts",
+      "citation": "+0.0 pts",
+      "verification": "+0.0 pts",
+      "facts": "+0.0 pts"
+    }
+  },
+  "answer_tally": {
+    "measured": false,
+    "reason": "no anon key in OLO_ANON_KEY or SUPABASE_ANON_KEY"
+  },
+  "review_queue": {
+    "measured": false,
+    "reason": "no anon key in OLO_ANON_KEY or SUPABASE_ANON_KEY"
+  },
+  "history_tail": [
+    {
+      "version": "v35",
+      "date": "2026-11-27",
+      "vitaminc_dev": 0.623,
+      "eval3": 0.98,
+      "aggrefact": 0.639,
+      "minutes": 60.1
+    },
+    {
+      "version": "v36",
+      "date": "2026-11-27",
+      "vitaminc_dev": 0.713,
+      "eval3": 0.925,
+      "aggrefact": 0.539,
+      "minutes": 59.9
+    },
+    {
+      "version": "v37",
+      "date": "2026-11-28",
+      "vitaminc_dev": 0.68,
+      "eval3": 0.945,
+      "aggrefact": 0.597,
+      "minutes": 60.1
+    },
+    {
+      "version": "v38",
+      "date": "2026-11-29",
+      "vitaminc_dev": 0.603,
+      "eval3": 0.95,
+      "aggrefact": 0.578,
+      "minutes": 60.1
+    },
+    {
+      "version": "v39",
+      "date": "2026-11-30",
+      "vitaminc_dev": 0.647,
+      "eval3": 0.97,
+      "aggrefact": 0.598,
+      "minutes": 60.1
+    },
+    {
+      "version": "v40",
+      "date": "2026-12-01",
+      "vitaminc_dev": 0.66,
+      "eval3": 0.97,
+      "aggrefact": 0.591,
+      "minutes": 60.0
+    },
+    {
+      "version": "v41",
+      "date": "2026-12-03",
+      "vitaminc_dev": 0.617,
+      "eval3": 0.96,
+      "aggrefact": 0.607,
+      "minutes": 60.0
+    },
+    {
+      "version": "v42",
+      "date": "2026-12-04",
+      "vitaminc_dev": 0.67,
+      "eval3": 0.965,
+      "aggrefact": 0.629,
+      "minutes": 60.0
+    }
+  ]
+}
