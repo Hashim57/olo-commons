@@ -324,7 +324,28 @@ export function wikidataSearchIds(r: any): string[] {
  * percent) against 67 of 160 (42 percent) before, and what is kept comes from
  * americana and university library scans, government documents, the National
  * Security Archive, NASA technical reports, dictionaries and manuals.
+ *
+ * The window, measured on 2026-12-04: the cron budget is 8 candidates a run
+ * over 11 sources, so each source is asked for one, and until today the search
+ * asked for `n * 4` rows, four, from a random page in 1 to 200. That is a pool
+ * of 800 items, the most downloaded, and the source had stored 563 of them:
+ * ten random pages of four gave 40 docs, 19 candidates, 10 already stored, 6
+ * stubs and 3 new, and the source added 7 atoms in the day (96 runs). The
+ * search's deep paging limit is 10,000 results (page times rows; beyond it the
+ * Archive answers 507 DEEP_PAGING), so the window is now ARCHIVE_ROWS rows,
+ * 50, from a random page in 1 to ARCHIVE_PAGES, 200, whatever the budget: the
+ * whole 10,000 the search will page. The same ten pages at 50 rows gave 500
+ * docs, 207 candidates, 23 stored, 43 stubs, 1 with an email address and 140
+ * new, so a run that asks for one candidate has about 14 to choose from
+ * instead of a 7 percent chance of one.
  */
+export const ARCHIVE_ROWS = 50;
+export const ARCHIVE_PAGES = 200;
+export const ARCHIVE_DEEP_PAGING_LIMIT = 10000;
+/** The random page one run reads, in 1 to ARCHIVE_PAGES. */
+export function archivePage(random: () => number = Math.random, pages = ARCHIVE_PAGES): number {
+  return 1 + Math.floor(Math.min(0.999999, Math.max(0, random())) * pages);
+}
 export const ARCHIVE_EXCLUDED_COLLECTIONS = [
   'opensource', 'community', 'opensource_media', // Community Texts, as uploaded
   'booksbylanguage', 'folkscanomy',              // Community Texts, re-shelved by language and by subject
@@ -335,12 +356,12 @@ export const ARCHIVE_EXCLUDED_COLLECTIONS = [
 ];
 export const ARCHIVE_QUERY = `mediatype:texts AND description:* AND licenseurl:(*publicdomain* OR *zero* OR *by*) AND NOT licenseurl:(*nc* OR *nd*) AND NOT collection:(${ARCHIVE_EXCLUDED_COLLECTIONS.join(' OR ')})`;
 
-export function archiveSearchUrl(n: number, page: number): string {
+export function archiveSearchUrl(page: number, rows = ARCHIVE_ROWS): string {
   const p = new URLSearchParams();
   p.set('q', ARCHIVE_QUERY);
   for (const f of ['identifier', 'title', 'description', 'creator', 'date', 'licenseurl']) p.append('fl[]', f);
   p.append('sort[]', 'downloads desc');
-  p.set('rows', String(Math.min(n * 4, 40)));
+  p.set('rows', String(rows));
   p.set('page', String(page));
   p.set('output', 'json');
   return `https://archive.org/advancedsearch.php?${p.toString()}`;

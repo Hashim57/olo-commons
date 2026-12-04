@@ -26,7 +26,7 @@ import { dataGovApiBase, dataGovCandidates, dataGovSearchPlan, dataGovSearchUrl 
 import { doajCandidates, doajSearchUrl, DOAJ_API, DOAJ_TOPICS } from './doaj.ts';
 import { europeanaCandidates, europeanaSearchUrl, redactKey, EUROPEANA_API, EUROPEANA_DEMO_KEY, EUROPEANA_TOPICS } from './europeana.ts';
 import { composeNote, restingNote, restingSources, type RunError } from './runlog.ts';
-import { archiveCandidates, archiveSearchUrl, arxivCandidates, arxivFeedCandidates, arxivFeedUrl, fetchTimeoutMs, gutenbergCandidates, gutenbergRdfDiscover, gutenbergRdfIds, GUTENBERG_RDF_TIMEOUT_MS, gutendexPages, openalexCandidates, pubmedCandidates, pubmedSearchIds, searchUrl, wikiCandidate, wikidataCandidates, wikidataClaimsUrl, wikidataEntitiesUrl, wikidataFacts, wikidataLabels, wikidataLabelsUrl, wikidataRandomUrl, wikidataSearchIds, wikidataValueIds, wikinewsCandidates, wikiSearchTitles, waitBefore, type Candidate } from './sources.ts';
+import { archiveCandidates, archivePage, archiveSearchUrl, arxivCandidates, arxivFeedCandidates, arxivFeedUrl, fetchTimeoutMs, gutenbergCandidates, gutenbergRdfDiscover, gutenbergRdfIds, GUTENBERG_RDF_TIMEOUT_MS, gutendexPages, openalexCandidates, pubmedCandidates, pubmedSearchIds, searchUrl, wikiCandidate, wikidataCandidates, wikidataClaimsUrl, wikidataEntitiesUrl, wikidataFacts, wikidataLabels, wikidataLabelsUrl, wikidataRandomUrl, wikidataSearchIds, wikidataValueIds, wikinewsCandidates, wikiSearchTitles, waitBefore, type Candidate } from './sources.ts';
 import { isNotFound, permalink, planRecheck, retireUpdate, wikidataEntityState, wikiPageState, wikiPageStateUrl, wikiSummaryUrl } from './recheck.ts';
 import { bodyOf, decide, NEAR_EMBED, normDoi, normKey, normPmid, type DedupExisting } from './dedup.ts';
 import { openLibraryCandidates, openLibrarySearchUrl, openLibrarySubjectUrl, OPENLIBRARY_SUBJECTS } from './openlibrary.ts';
@@ -160,9 +160,9 @@ const discover: Record<string, (n: number, src: Source) => Promise<Candidate[]>>
     return wikidataByIds(ids, n);
   },
   // Internet Archive: texts under an open licence URL outside the uploader collections, most downloaded first, kept only under an open licence (sources.ts, licence.ts; issue #50).
+  // One page of 50 from the 10,000 the search will page (sources.ts, archivePage and ARCHIVE_ROWS), whatever the budget: a window of n * 4 rows was 800 items, nearly all stored, and 7 atoms a day.
   async archive_org(n) {
-    const page = 1 + Math.floor(Math.random() * 200);
-    const r: any = await get(archiveSearchUrl(n, page));
+    const r: any = await get(archiveSearchUrl(archivePage()));
     return pick(archiveCandidates(r.response?.docs || []), n);
   },
   // arXiv, two routes. First the day's announcements of one category from arXiv's own listing feed
