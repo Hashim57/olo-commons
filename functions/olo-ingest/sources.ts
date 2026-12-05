@@ -447,6 +447,63 @@ export function arxivFeedCandidates(xml: string): (Candidate & { announce?: stri
 }
 
 /**
+ * arXiv's OAI-PMH interface (oaipmh.arxiv.org, a third host beside the listing feed and the export API): the
+ * records of one archive updated since a date, in the arXivRaw format, which carries every version with its date,
+ * the licence URL, the DOI and the abstract. The listing feed is empty from Saturday 05:00 UTC until Monday's
+ * announcement (arXiv announces Sunday to Thursday nights; measured 5 December 2026: `<feed>` with no entry for
+ * cs.AI, econ, q-bio and math.OC, and every run from 05:48 UTC fell to the export API, which the shared egress IP
+ * gets 429 from). The OAI route fills the weekend from the last announcement days. Only the small archives are
+ * asked: the ARXIV_OAI_DAYS-day window measured on Saturday 5 December 2026 at 300 to 360 KB in 0.6 to 2.1 s for
+ * econ, q-bio and q-fin (116 to 150 records, every one a candidate) and 1.1 to 1.3 MB in 2.5 to 3.4 s for eess and
+ * stat (418 and 475); `cs` is 1,300 records and 4.2 MB for a single day, too heavy for a 15-minute run, `math` 2 MB.
+ */
+export const ARXIV_OAI_SETS = ['econ', 'q-bio', 'q-fin', 'stat', 'eess'];
+export const ARXIV_OAI_DAYS = 3;
+
+export function arxivOaiUrl(set: string, from: string): string {
+  return `https://oaipmh.arxiv.org/oai?verb=ListRecords&metadataPrefix=arXivRaw&set=${encodeURIComponent(set)}&from=${encodeURIComponent(from)}`;
+}
+
+/** The `from` date for the OAI route: ARXIV_OAI_DAYS days before `now`, as YYYY-MM-DD (UTC), so the window always
+ *  holds at least one announcement day (Thursday night's from a Sunday run). */
+export function arxivOaiFrom(now: Date = new Date()): string {
+  return new Date(now.getTime() - ARXIV_OAI_DAYS * 86400e3).toISOString().slice(0, 10);
+}
+
+/** One of ARXIV_OAI_SETS at random. */
+export function arxivOaiSet(random: () => number = Math.random): string {
+  return ARXIV_OAI_SETS[Math.min(ARXIV_OAI_SETS.length - 1, Math.floor(random() * ARXIV_OAI_SETS.length))];
+}
+
+/**
+ * arXivRaw OAI records -> candidates, the same shape as `arxivCandidates` gives for the export API and
+ * `arxivFeedCandidates` for the listing feed, so a paper found by any route is one atom: external_id `2612.05905v1`
+ * from the record's `<id>` and its last `<version>`, the same url, revision and licence line, published_at from the
+ * first version's date (the API's `<published>`), authors from the one `<authors>` line split on commas and "and"
+ * (affiliations in brackets dropped first, as in the feed), the DOI from `<doi>`. A record whose abstract is under
+ * 100 characters is a stub and is dropped, as on the other routes.
+ */
+export function arxivOaiCandidates(xml: string): Candidate[] {
+  const out: Candidate[] = [];
+  for (const m of String(xml || '').matchAll(/<record>([\s\S]*?)<\/record>/g)) {
+    const e = m[1];
+    const id = ((e.match(/<id>(.*?)<\/id>/) || [])[1] || '').trim();
+    const versions = Array.from(e.matchAll(/<version version="(v\d+)">([\s\S]*?)<\/version>/g));
+    const ver = versions.length ? versions[versions.length - 1][1] : '';
+    const firstDate = versions.length ? (versions[0][2].match(/<date>(.*?)<\/date>/) || [])[1] : undefined;
+    const title = clean(delatex((e.match(/<title>([\s\S]*?)<\/title>/) || [])[1]));
+    const abs = clean(delatex((e.match(/<abstract>([\s\S]*?)<\/abstract>/) || [])[1]));
+    const line = clean(delatex((e.match(/<authors>([\s\S]*?)<\/authors>/) || [])[1]));
+    const authors = line.replace(/\s*\([^()]*(?:\([^()]*\)[^()]*)*\)/g, '').split(/\s*,\s*|\s+and\s+/).map(a => a.trim()).filter(Boolean);
+    const doi = bareDoi((e.match(/<doi>(.*?)<\/doi>/) || [])[1]);
+    if (!id || !ver || !/^(?:[a-z-]+(?:\.[A-Z]{2})?\/)?\d{4}\.?\d{3,5}$/.test(id) || !title || abs.length < 100) continue;
+    const pub = firstDate && !isNaN(Date.parse(firstDate)) ? new Date(firstDate).toISOString().slice(0, 10) : undefined;
+    out.push({ external_id: `${id}${ver}`, url: `https://arxiv.org/abs/${id}${ver}`, title, summary: abs.slice(0, 600), content: abs, authors: authors.length ? authors : undefined, published_at: pub, licence: 'arXiv.org perpetual non-exclusive licence (abstract)', source_revision: ver, doi });
+  }
+  return out;
+}
+
+/**
  * A Gutenberg title as a reader would write it. gutendex copies the catalogue's MARC 245 field, and for about
  * one book in fourteen the subtitle marker comes with it: "The unknown seven : $b A detective story",
  * "Peter Pan : $b [Peter and Wendy]", "Liebe ist ewig : $b Roman" (49 of 665 stored titles on 17 November 2026).

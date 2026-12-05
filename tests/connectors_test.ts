@@ -4,7 +4,7 @@
 // reconstructed from each API's documentation where the live API could not be
 // reached; tests/fixtures/ingest/README.md says which is which.
 import { assert, assertEquals } from './_assert.ts';
-import { ARCHIVE_DEEP_PAGING_LIMIT, ARCHIVE_EXCLUDED_COLLECTIONS, ARCHIVE_PAGES, ARCHIVE_QUERY, ARCHIVE_ROWS, archiveCandidates, archivePage, archiveSearchUrl, arxivCandidates, arxivFeedCandidates, arxivFeedUrl, bareDoi, gutenbergCandidates, gutenbergRdfCandidate, gutenbergRdfDiscover, openalexAbstract, openalexCandidates, pubmedCandidates, pubmedSearchIds, searchUrl, wikiCandidate, wikidataCandidates, wikidataClaimsUrl, wikidataEntitiesUrl, wikidataFacts, wikidataLabels, wikidataLabelsUrl, wikidataRandomUrl, wikidataSearchIds, wikidataValueIds, WIKIDATA_BATCH, WIKIDATA_FACT_MAX, WIKIDATA_FACT_VALUES, WIKINEWS_NOT_AN_ARTICLE_RE, wikinewsCandidates, wikinewsDate, wikiSearchTitles } from '../functions/olo-ingest/sources.ts';
+import { ARCHIVE_DEEP_PAGING_LIMIT, ARCHIVE_EXCLUDED_COLLECTIONS, ARCHIVE_PAGES, ARCHIVE_QUERY, ARCHIVE_ROWS, archiveCandidates, archivePage, archiveSearchUrl, arxivCandidates, arxivFeedCandidates, arxivFeedUrl, ARXIV_OAI_DAYS, ARXIV_OAI_SETS, arxivOaiCandidates, arxivOaiFrom, arxivOaiSet, arxivOaiUrl, bareDoi, gutenbergCandidates, gutenbergRdfCandidate, gutenbergRdfDiscover, openalexAbstract, openalexCandidates, pubmedCandidates, pubmedSearchIds, searchUrl, wikiCandidate, wikidataCandidates, wikidataClaimsUrl, wikidataEntitiesUrl, wikidataFacts, wikidataLabels, wikidataLabelsUrl, wikidataRandomUrl, wikidataSearchIds, wikidataValueIds, WIKIDATA_BATCH, WIKIDATA_FACT_MAX, WIKIDATA_FACT_VALUES, WIKINEWS_NOT_AN_ARTICLE_RE, wikinewsCandidates, wikinewsDate, wikiSearchTitles } from '../functions/olo-ingest/sources.ts';
 import { dataGovCandidates } from '../functions/olo-ingest/datagov.ts';
 import { isCatalogueRecord, isStub } from '../functions/olo-ingest/text.ts';
 
@@ -276,6 +276,43 @@ Deno.test('arxiv feed: the stub entry is dropped and the feed URL encodes the ca
   assertEquals(arxivFeedUrl('physics.soc-ph'), 'https://rss.arxiv.org/atom/physics.soc-ph');
   assertEquals(arxivFeedCandidates(''), []);
   assertEquals(arxivFeedCandidates('<feed></feed>'), []);
+});
+
+Deno.test('arxiv oai: oaipmh.arxiv.org arXivRaw records give the same shape as the export API (id with the last version, url, revision, authors, DOI)', async () => {
+  const out = arxivOaiCandidates(await text('arxiv.oai.xml'));
+  assertEquals(out.map(c => c.external_id), ['1906.00573v10', '2103.11047v1', '2607.01705v2', '2612.05905v1', '2410.02075v1']);
+  const [pav, michler, eccles, backhoff, mccann] = out;
+  assertEquals(pav.url, 'https://arxiv.org/abs/1906.00573v10');
+  assertEquals(pav.source_revision, 'v10', 'the last <version> is the revision, not the first');
+  assertEquals(pav.published_at, '2019-06-03', 'the first version\'s date, as the API\'s <published>');
+  assertEquals(pav.title, 'Conditional inference on the asset with maximum Sharpe ratio');
+  assertEquals(pav.authors, ['Steven E. Pav']);
+  assertEquals(pav.licence, 'arXiv.org perpetual non-exclusive licence (abstract)');
+  assert(pav.content!.startsWith('We apply the procedure of Lee et al.'), pav.content!.slice(0, 60));
+  assertEquals(pav.summary!.length <= 600, true);
+  assertEquals(michler.doi, '10.1002/jaa2.9', 'the <doi> tag is read');
+  assertEquals(michler.authors, ['Jeffrey D. Michler', 'Frederi G. Viens', 'Gerald E. Shively'], 'a comma-separated author line');
+  assertEquals(eccles.authors, ['Dannin J. Eccles', 'Roger Lee'], 'an "A and B" author line');
+  assertEquals(backhoff.authors, ['Julio Backhoff', 'Armand Ley', 'Clara Unterberger']);
+  assertEquals(mccann.authors, ['Laura E. McCann', 'Jeffrey D. Michler', 'Maybin Mwangala', 'Osaretin Olurotimi', 'Natalia Estrada Carmona'], 'an author line joined with "and" throughout');
+  assertEquals(mccann.doi, '10.1111/ajae.70026');
+  assert(!out.some(c => c.external_id === '2612.99999v1'), 'an abstract under 100 characters is a stub');
+  assert(out.every(c => !/<|>/.test(c.title + c.content)), 'no markup');
+  assertEquals(arxivOaiCandidates(''), []);
+  assertEquals(arxivOaiCandidates('<OAI-PMH><ListRecords></ListRecords></OAI-PMH>'), []);
+});
+
+Deno.test('arxiv oai: the URL names a small archive and a date three days back, so a weekend run still has an announcement day', () => {
+  assertEquals(arxivOaiUrl('q-fin', '2026-12-02'), 'https://oaipmh.arxiv.org/oai?verb=ListRecords&metadataPrefix=arXivRaw&set=q-fin&from=2026-12-02');
+  assertEquals(ARXIV_OAI_DAYS, 3);
+  assertEquals(arxivOaiFrom(new Date('2026-12-05T10:03:00Z')), '2026-12-02', 'Saturday asks from Wednesday, so Thursday night\'s announcement is inside the window');
+  assertEquals(arxivOaiFrom(new Date('2026-12-06T23:59:00Z')), '2026-12-03', 'Sunday night still reaches it');
+  assertEquals(arxivOaiFrom(new Date('2026-01-01T00:30:00Z')), '2025-12-29', 'the subtraction crosses a year');
+  assert(!ARXIV_OAI_SETS.includes('cs') && !ARXIV_OAI_SETS.includes('math') && !ARXIV_OAI_SETS.includes('physics'), 'the big archives (1,300 records and 4 MB a day for cs) stay out');
+  assertEquals(arxivOaiSet(() => 0), ARXIV_OAI_SETS[0]);
+  assertEquals(arxivOaiSet(() => 0.999999), ARXIV_OAI_SETS[ARXIV_OAI_SETS.length - 1]);
+  assertEquals(arxivOaiSet(() => 1), ARXIV_OAI_SETS[ARXIV_OAI_SETS.length - 1], 'a draw of exactly 1 stays inside the list');
+  for (const set of ARXIV_OAI_SETS) assert(/^[a-z-]+$/.test(set), set);
 });
 
 Deno.test('arxiv feed: a paper has the same external_id, url and revision from either route', async () => {
