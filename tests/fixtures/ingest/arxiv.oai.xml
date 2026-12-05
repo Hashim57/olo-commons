@@ -1,0 +1,216 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/" 
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://www.openarchives.org/OAI/2.0/ http://www.openarchives.org/OAI/2.0/OAI-PMH.xsd">
+    <responseDate>2026-12-05T10:12:52Z</responseDate>
+                <request verb="ListRecords" metadataPrefix="arXivRaw" from="2026-12-04" set="q-fin">http://oaipmh.arxiv.org/oai</request>
+
+
+    <ListRecords>
+<record>
+                <header>
+        <identifier>oai:arXiv.org:1906.00573</identifier>
+        <datestamp>2026-12-04</datestamp>
+            <setSpec>q-fin:q-fin:ST</setSpec>
+            <setSpec>q-fin:q-fin:PM</setSpec>
+            <setSpec>stat:stat:AP</setSpec>
+    </header>
+
+            <metadata>
+                        <arXivRaw xmlns="http://arxiv.org/OAI/arXivRaw/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://arxiv.org/OAI/arXivRaw/ https://oaipmh.arxiv.org/OAI/arXivRaw.xsd">
+        <id>1906.00573</id>
+        <submitter>Steven Pav</submitter>
+            <version version="v1">
+                <date>Mon, 03 Jun 2019 04:50:52 GMT</date>
+                <size>3699kb</size>
+                    <source_type>D</source_type>
+            </version>
+            <version version="v2">
+                <date>Sun, 09 Jun 2019 17:01:48 GMT</date>
+                <size>206kb</size>
+                    <source_type>D</source_type>
+            </version>
+            <version version="v3">
+                <date>Tue, 23 Jul 2019 05:33:21 GMT</date>
+                <size>206kb</size>
+                    <source_type>D</source_type>
+            </version>
+            <version version="v4">
+                <date>Fri, 26 Jul 2019 01:26:37 GMT</date>
+                <size>206kb</size>
+                    <source_type>D</source_type>
+            </version>
+            <version version="v5">
+                <date>Sun, 27 Oct 2019 00:48:31 GMT</date>
+                <size>207kb</size>
+                    <source_type>D</source_type>
+            </version>
+            <version version="v6">
+                <date>Mon, 25 Nov 2019 05:36:01 GMT</date>
+                <size>153kb</size>
+                    <source_type>D</source_type>
+            </version>
+            <version version="v7">
+                <date>Sat, 07 Dec 2019 06:47:47 GMT</date>
+                <size>168kb</size>
+                    <source_type>D</source_type>
+            </version>
+            <version version="v8">
+                <date>Wed, 14 Jan 2026 05:59:57 GMT</date>
+                <size>196kb</size>
+            </version>
+            <version version="v9">
+                <date>Wed, 13 May 2026 03:45:45 GMT</date>
+                <size>232kb</size>
+            </version>
+            <version version="v10">
+                <date>Thu, 03 Dec 2026 06:19:39 GMT</date>
+                <size>236kb</size>
+            </version>
+        <title>Conditional inference on the asset with maximum Sharpe ratio</title>
+        <authors>Steven E. Pav</authors>
+        <categories>q-fin.ST q-fin.PM stat.AP</categories>
+            <comments>code and latex source available from github repo, github.com/shabbychef/maxsharpe</comments>
+            <acm-class>G.3</acm-class>
+            <msc-class>G.3</msc-class>
+            <license>http://creativecommons.org/licenses/by-sa/4.0/</license>
+            <abstract>We apply the procedure of Lee et al. to the problem of performing inference on the signal-noise ratio of the asset which displays maximum sample Sharpe ratio over a set of possibly correlated assets. We find a multivariate analogue of the commonly used approximate standard error of the Sharpe ratio to use in this conditional estimation procedure. We also consider several alternative procedures, including the simple Bonferroni correction for multiple hypothesis testing, together with a correction for positive common correlation among assets under the null of equal signal-noise ratios, the chi-bar square test against one-sided alternatives, Follman&#39;s test, and Hansen&#39;s asymptotic adjustments.
+  Testing indicates the conditional inference procedure achieves nominal type I rate, and does not appear to suffer from non-normality of returns. The conditional estimation test has low power under the alternative where there is little spread in the signal-noise ratios of the assets, and high power under the alternative where a single asset has high signal-noise ratio. Unlike the alternative procedures, it appears to enjoy rejection probabilities monotonic in the signal-noise ratio of the selected asset, and actually maintains near-nominal rejection rates under the conditional null.</abstract>
+    </arXivRaw>
+
+            </metadata>
+        </record>
+<record>
+                <header>
+        <identifier>oai:arXiv.org:2103.11047</identifier>
+        <datestamp>2026-12-03</datestamp>
+            <setSpec>econ:econ:GN</setSpec>
+            <setSpec>q-fin:q-fin:EC</setSpec>
+    </header>
+
+            <metadata>
+                        <arXivRaw xmlns="http://arxiv.org/OAI/arXivRaw/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://arxiv.org/OAI/arXivRaw/ https://oaipmh.arxiv.org/OAI/arXivRaw.xsd">
+        <id>2103.11047</id>
+        <submitter>Jeffrey Michler</submitter>
+            <version version="v1">
+                <date>Fri, 19 Mar 2021 22:11:18 GMT</date>
+                <size>133kb</size>
+                    <source_type>D</source_type>
+            </version>
+        <title>Risk, Agricultural Production, and Weather Index Insurance in Village India</title>
+        <authors>Jeffrey D. Michler, Frederi G. Viens, Gerald E. Shively</authors>
+        <categories>econ.GN q-fin.EC</categories>
+            <journal-ref>Journal of the Agricultural and Applied Economics Association 1 (2022) 61-81</journal-ref>
+            <doi>10.1002/jaa2.9</doi>
+            <license>http://creativecommons.org/licenses/by/4.0/</license>
+            <abstract>We investigate the sources of variability in agricultural production and their relative importance in the context of weather index insurance for smallholder farmers in India. Using parcel-level panel data, multilevel modeling, and Bayesian methods we measure how large a role seasonal variation in weather plays in explaining yield variance. Seasonal variation in weather accounts for 19-20 percent of total variance in crop yields. Motivated by this result, we derive pricing and payout schedules for actuarially fair index insurance. These calculations shed light on the low uptake rates of index insurance and provide direction for designing more suitable index insurance.</abstract>
+    </arXivRaw>
+
+            </metadata>
+        </record>
+<record>
+                <header>
+        <identifier>oai:arXiv.org:2607.01705</identifier>
+        <datestamp>2026-12-04</datestamp>
+            <setSpec>q-fin:q-fin:MF</setSpec>
+    </header>
+
+            <metadata>
+                        <arXivRaw xmlns="http://arxiv.org/OAI/arXivRaw/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://arxiv.org/OAI/arXivRaw/ https://oaipmh.arxiv.org/OAI/arXivRaw.xsd">
+        <id>2607.01705</id>
+        <submitter>Dannin Eccles</submitter>
+            <version version="v1">
+                <date>Thu, 02 Jul 2026 04:56:40 GMT</date>
+                <size>21kb</size>
+            </version>
+            <version version="v2">
+                <date>Wed, 02 Dec 2026 23:53:46 GMT</date>
+                <size>137kb</size>
+            </version>
+        <title>Portfolio Optimization with Interacting Fast and Slow Latent Drift Factors</title>
+        <authors>Dannin J. Eccles and Roger Lee</authors>
+        <categories>q-fin.MF</categories>
+            <comments>37 pages. Presented at Quantitative Finance Conference 2026 and Peter Carr Conference on Mathematical Finance 2026</comments>
+            <license>http://arxiv.org/licenses/nonexclusive-distrib/1.0/</license>
+            <abstract>We consider a class of partial-information portfolio optimization problems where a traded spread exhibits short-run momentum and long-run mean reversion driven by latent Gaussian factors. Using Kalman-Bucy filtering, we derive and verify optimal portfolios under logarithmic, exponential, and power utility over arbitrary finite horizons. In each case, optimal demand decomposes into a myopic bet on expected price changes and, under power and exponential utility, an additional intertemporal hedging component. At finite times, we show that myopic demand is generated by a causal affine functional of current price and a filter adaptive MACD signal, a difference of fast and slow exponential moving averages of price whose loadings follow the Kalman gain. As the gain converges, the myopic portfolio converges to one of two forms. When the separation between the decay rates of the fast and slow estimates dominates the feedback that learning creates between them, the limit is a function of current price, an MACD-type signal, and, under logarithmic and power utility, current wealth, and we characterize exactly when it is a function of current price and a conventional MACD indicator. When feedback dominates, the signal has damped oscillatory price-history weights.</abstract>
+    </arXivRaw>
+
+            </metadata>
+        </record>
+<record>
+                <header>
+        <identifier>oai:arXiv.org:2612.05905</identifier>
+        <datestamp>2026-12-04</datestamp>
+            <setSpec>math:math:PR</setSpec>
+            <setSpec>q-fin:q-fin:MF</setSpec>
+    </header>
+
+            <metadata>
+                        <arXivRaw xmlns="http://arxiv.org/OAI/arXivRaw/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://arxiv.org/OAI/arXivRaw/ https://oaipmh.arxiv.org/OAI/arXivRaw.xsd">
+        <id>2612.05905</id>
+        <submitter>Julio Backhoff Veraguas</submitter>
+            <version version="v1">
+                <date>Thu, 03 Dec 2026 15:27:05 GMT</date>
+                <size>32kb</size>
+            </version>
+        <title>On propagation of (strong-)convexity by real martingale diffusions</title>
+        <authors>Julio Backhoff, Armand Ley, Clara Unterberger</authors>
+        <categories>math.PR q-fin.MF</categories>
+            <license>http://creativecommons.org/licenses/by/4.0/</license>
+            <abstract>Martingale diffusions on the real line propagate convexity: the expected value of a convex function of the process at a given time is a convex function of its starting point. This well-known fact is for instance important in mathematical finance, as it leads to comparison results for option prices and strategies. In this article we recover this propagation of convexity result via an elementary probabilistic approach based on Erlang&#39;s method of stages. In fact, for regular functions the same arguments allow us to compute the second derivative of the expected value with respect to the starting point, in turn yielding various propagation of strong convexity results which seem to be novel.</abstract>
+    </arXivRaw>
+
+            </metadata>
+        </record>
+<record>
+                <header>
+        <identifier>oai:arXiv.org:2410.02075</identifier>
+        <datestamp>2026-12-03</datestamp>
+            <setSpec>econ:econ:GN</setSpec>
+            <setSpec>q-fin:q-fin:EC</setSpec>
+    </header>
+
+            <metadata>
+                        <arXivRaw xmlns="http://arxiv.org/OAI/arXivRaw/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://arxiv.org/OAI/arXivRaw/ https://oaipmh.arxiv.org/OAI/arXivRaw.xsd">
+        <id>2410.02075</id>
+        <submitter>Jeffrey Michler</submitter>
+            <version version="v1">
+                <date>Wed, 02 Oct 2024 22:47:41 GMT</date>
+                <size>1779kb</size>
+                    <source_type>D</source_type>
+            </version>
+        <title>Food Without Fire: Nutritional and Environmental Impacts from a Solar Stove Field Experiment</title>
+        <authors>Laura E. McCann and Jeffrey D. Michler and Maybin Mwangala and Osaretin Olurotimi and Natalia Estrada Carmona</authors>
+        <categories>econ.GN q-fin.EC</categories>
+            <journal-ref>American Journal of Agricultural Economics 108(4) (2026) 1121-1144</journal-ref>
+            <doi>10.1111/ajae.70026</doi>
+            <license>http://creativecommons.org/licenses/by/4.0/</license>
+            <abstract>Population pressure is speeding the rate of deforestation in Sub-Saharan Africa, increasing the cost of biomass cooking fuel, which over 80 percent of the population relies upon. Higher energy input costs for meal preparation command a larger portion of household spending which in turn induces families to focus their diet on quick cooking staples. We use a field experiment in Zambia to investigate the impact of solar cook stoves on meal preparation choices and expenditures on biomass fuel. Participants kept a detailed food diary recording every ingredient and fuel source used in preparing every dish at every meal for every day during the six weeks of the experiment. This produces a data set of 93,606 ingredients used in the preparation of 30,314 dishes. While treated households used the solar stoves to prepare around 40 percent of their dishes, the solar stove treatment did not significantly increase measures of nutritional diversity nor did treated households increase the number of dishes per meal or reduce the number of meals they skipped. However, treated households significantly reduced the amount of time and money spent on obtaining fuel for cooking. These results suggest that solar stoves, while not changing a household&#39;s dietary composition, does relax cooking fuel constraints, allowing households to prepare more meals by reducing the share of household expenditure that goes to meal preparation.</abstract>
+    </arXivRaw>
+
+            </metadata>
+        </record>
+<record>
+                <header>
+        <identifier>oai:arXiv.org:2612.99999</identifier>
+        <datestamp>2026-12-04</datestamp>
+            <setSpec>q-fin:q-fin:GN</setSpec>
+    </header>
+            <metadata>
+                        <arXivRaw xmlns="http://arxiv.org/OAI/arXivRaw/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://arxiv.org/OAI/arXivRaw/ https://oaipmh.arxiv.org/OAI/arXivRaw.xsd">
+        <id>2612.99999</id>
+        <submitter>Nobody</submitter>
+            <version version="v1">
+                <date>Thu, 04 Dec 2026 00:00:00 GMT</date>
+                <size>1kb</size>
+            </version>
+        <title>A stub with no abstract to speak of</title>
+        <authors>A. Nobody</authors>
+            <categories>q-fin.GN</categories>
+            <license>http://arxiv.org/licenses/nonexclusive-distrib/1.0/</license>
+            <abstract>Withdrawn.</abstract>
+    </arXivRaw>
+            </metadata>
+        </record>
+    </ListRecords>
+</OAI-PMH>

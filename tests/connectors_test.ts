@@ -4,7 +4,7 @@
 // reconstructed from each API's documentation where the live API could not be
 // reached; tests/fixtures/ingest/README.md says which is which.
 import { assert, assertEquals } from './_assert.ts';
-import { ARCHIVE_EXCLUDED_COLLECTIONS, ARCHIVE_QUERY, archiveCandidates, archiveSearchUrl, arxivCandidates, arxivFeedCandidates, arxivFeedUrl, bareDoi, gutenbergCandidates, gutenbergRdfCandidate, gutenbergRdfDiscover, openalexAbstract, openalexCandidates, pubmedCandidates, pubmedSearchIds, searchUrl, wikiCandidate, wikidataCandidates, wikidataClaimsUrl, wikidataEntitiesUrl, wikidataFacts, wikidataLabels, wikidataLabelsUrl, wikidataRandomUrl, wikidataSearchIds, wikidataValueIds, WIKIDATA_BATCH, WIKIDATA_FACT_MAX, WIKIDATA_FACT_VALUES, WIKINEWS_NOT_AN_ARTICLE_RE, wikinewsCandidates, wikinewsDate, wikiSearchTitles } from '../functions/olo-ingest/sources.ts';
+import { ARCHIVE_DEEP_PAGING_LIMIT, ARCHIVE_EXCLUDED_COLLECTIONS, ARCHIVE_PAGES, ARCHIVE_QUERY, ARCHIVE_ROWS, archiveCandidates, archivePage, archiveSearchUrl, arxivCandidates, arxivFeedCandidates, arxivFeedUrl, ARXIV_OAI_DAYS, ARXIV_OAI_SETS, arxivOaiCandidates, arxivOaiFrom, arxivOaiSet, arxivOaiUrl, bareDoi, gutenbergCandidates, gutenbergRdfCandidate, gutenbergRdfDiscover, openalexAbstract, openalexCandidates, pubmedCandidates, pubmedSearchIds, searchUrl, wikiCandidate, wikidataCandidates, wikidataClaimsUrl, wikidataEntitiesUrl, wikidataFacts, wikidataLabels, wikidataLabelsUrl, wikidataRandomUrl, wikidataSearchIds, wikidataValueIds, WIKIDATA_BATCH, WIKIDATA_FACT_MAX, WIKIDATA_FACT_VALUES, WIKINEWS_NOT_AN_ARTICLE_RE, wikinewsCandidates, wikinewsDate, wikiSearchTitles } from '../functions/olo-ingest/sources.ts';
 import { dataGovCandidates } from '../functions/olo-ingest/datagov.ts';
 import { isCatalogueRecord, isStub } from '../functions/olo-ingest/text.ts';
 
@@ -165,8 +165,8 @@ Deno.test('wikidata: the random walk asks for a full batch of 50 and wbgetentiti
 
 /* ---------- archive_org ---------- */
 
-Deno.test('archive_org: the search asks for texts with a description and an open licence URL outside the uploader shelves, most downloaded first, four times the budget, capped at 40 rows', () => {
-  const u = new URL(archiveSearchUrl(5, 17));
+Deno.test('archive_org: the search asks for texts with a description and an open licence URL outside the uploader shelves, most downloaded first, 50 rows a page whatever the budget', () => {
+  const u = new URL(archiveSearchUrl(17));
   assertEquals(u.origin + u.pathname, 'https://archive.org/advancedsearch.php');
   const q = u.searchParams.get('q')!;
   assertEquals(q, ARCHIVE_QUERY);
@@ -178,11 +178,23 @@ Deno.test('archive_org: the search asks for texts with a description and an open
   assertEquals(new Set(ARCHIVE_EXCLUDED_COLLECTIONS).size, ARCHIVE_EXCLUDED_COLLECTIONS.length, 'no shelf listed twice');
   assert(ARCHIVE_EXCLUDED_COLLECTIONS.every(c => /^[a-z_]+$/.test(c)), 'bare collection ids, nothing the query parser could read as syntax');
   assertEquals(u.searchParams.getAll('fl[]'), ['identifier', 'title', 'description', 'creator', 'date', 'licenseurl']);
-  assertEquals(u.searchParams.getAll('sort[]'), ['downloads desc'], 'a random page out of 200 only ever sees the first 8,000 results, so they are the most downloaded');
-  assertEquals(u.searchParams.get('rows'), '20');
+  assertEquals(u.searchParams.getAll('sort[]'), ['downloads desc'], 'a random page out of 200 only ever sees the first 10,000 results, so they are the most downloaded');
+  assertEquals(u.searchParams.get('rows'), '50', 'the window no longer follows the budget: n * 4 rows was 4 rows a run, a pool of 800 items the source had mostly stored (2026-12-04)');
   assertEquals(u.searchParams.get('page'), '17');
   assertEquals(u.searchParams.get('output'), 'json');
-  assertEquals(new URL(archiveSearchUrl(30, 1)).searchParams.get('rows'), '40', 'rows are capped');
+  assertEquals(new URL(archiveSearchUrl(3, 8)).searchParams.get('rows'), '8', 'a caller may ask for fewer rows');
+});
+
+Deno.test('archive_org: the random page stays inside the deep paging limit (page times rows at most 10,000, else the Archive answers 507 DEEP_PAGING)', () => {
+  assertEquals(ARCHIVE_ROWS * ARCHIVE_PAGES, ARCHIVE_DEEP_PAGING_LIMIT, 'the whole window the search will page, and not a page more');
+  assertEquals(archivePage(() => 0), 1);
+  assertEquals(archivePage(() => 0.5), 101);
+  assertEquals(archivePage(() => 0.999999), 200);
+  assertEquals(archivePage(() => 1), 200, 'a random() of exactly 1 (impossible, but a fake can give it) is the last page, not 201');
+  const seen = new Set<number>();
+  let r = 0.0137;
+  for (let i = 0; i < 2000; i++) { r = (r * 9301 + 49297) % 233280; const p = archivePage(() => r / 233280); assert(p >= 1 && p <= ARCHIVE_PAGES, `page ${p}`); seen.add(p); }
+  assert(seen.size > 150, `the draw covers the window (${seen.size} distinct pages of 200)`);
 });
 
 Deno.test('archive_org: live advancedsearch docs without a licence URL are no longer atoms (the licence was a guess)', async () => {
@@ -264,6 +276,43 @@ Deno.test('arxiv feed: the stub entry is dropped and the feed URL encodes the ca
   assertEquals(arxivFeedUrl('physics.soc-ph'), 'https://rss.arxiv.org/atom/physics.soc-ph');
   assertEquals(arxivFeedCandidates(''), []);
   assertEquals(arxivFeedCandidates('<feed></feed>'), []);
+});
+
+Deno.test('arxiv oai: oaipmh.arxiv.org arXivRaw records give the same shape as the export API (id with the last version, url, revision, authors, DOI)', async () => {
+  const out = arxivOaiCandidates(await text('arxiv.oai.xml'));
+  assertEquals(out.map(c => c.external_id), ['1906.00573v10', '2103.11047v1', '2607.01705v2', '2612.05905v1', '2410.02075v1']);
+  const [pav, michler, eccles, backhoff, mccann] = out;
+  assertEquals(pav.url, 'https://arxiv.org/abs/1906.00573v10');
+  assertEquals(pav.source_revision, 'v10', 'the last <version> is the revision, not the first');
+  assertEquals(pav.published_at, '2019-06-03', 'the first version\'s date, as the API\'s <published>');
+  assertEquals(pav.title, 'Conditional inference on the asset with maximum Sharpe ratio');
+  assertEquals(pav.authors, ['Steven E. Pav']);
+  assertEquals(pav.licence, 'arXiv.org perpetual non-exclusive licence (abstract)');
+  assert(pav.content!.startsWith('We apply the procedure of Lee et al.'), pav.content!.slice(0, 60));
+  assertEquals(pav.summary!.length <= 600, true);
+  assertEquals(michler.doi, '10.1002/jaa2.9', 'the <doi> tag is read');
+  assertEquals(michler.authors, ['Jeffrey D. Michler', 'Frederi G. Viens', 'Gerald E. Shively'], 'a comma-separated author line');
+  assertEquals(eccles.authors, ['Dannin J. Eccles', 'Roger Lee'], 'an "A and B" author line');
+  assertEquals(backhoff.authors, ['Julio Backhoff', 'Armand Ley', 'Clara Unterberger']);
+  assertEquals(mccann.authors, ['Laura E. McCann', 'Jeffrey D. Michler', 'Maybin Mwangala', 'Osaretin Olurotimi', 'Natalia Estrada Carmona'], 'an author line joined with "and" throughout');
+  assertEquals(mccann.doi, '10.1111/ajae.70026');
+  assert(!out.some(c => c.external_id === '2612.99999v1'), 'an abstract under 100 characters is a stub');
+  assert(out.every(c => !/<|>/.test(c.title + c.content)), 'no markup');
+  assertEquals(arxivOaiCandidates(''), []);
+  assertEquals(arxivOaiCandidates('<OAI-PMH><ListRecords></ListRecords></OAI-PMH>'), []);
+});
+
+Deno.test('arxiv oai: the URL names a small archive and a date three days back, so a weekend run still has an announcement day', () => {
+  assertEquals(arxivOaiUrl('q-fin', '2026-12-02'), 'https://oaipmh.arxiv.org/oai?verb=ListRecords&metadataPrefix=arXivRaw&set=q-fin&from=2026-12-02');
+  assertEquals(ARXIV_OAI_DAYS, 3);
+  assertEquals(arxivOaiFrom(new Date('2026-12-05T10:03:00Z')), '2026-12-02', 'Saturday asks from Wednesday, so Thursday night\'s announcement is inside the window');
+  assertEquals(arxivOaiFrom(new Date('2026-12-06T23:59:00Z')), '2026-12-03', 'Sunday night still reaches it');
+  assertEquals(arxivOaiFrom(new Date('2026-01-01T00:30:00Z')), '2025-12-29', 'the subtraction crosses a year');
+  assert(!ARXIV_OAI_SETS.includes('cs') && !ARXIV_OAI_SETS.includes('math') && !ARXIV_OAI_SETS.includes('physics'), 'the big archives (1,300 records and 4 MB a day for cs) stay out');
+  assertEquals(arxivOaiSet(() => 0), ARXIV_OAI_SETS[0]);
+  assertEquals(arxivOaiSet(() => 0.999999), ARXIV_OAI_SETS[ARXIV_OAI_SETS.length - 1]);
+  assertEquals(arxivOaiSet(() => 1), ARXIV_OAI_SETS[ARXIV_OAI_SETS.length - 1], 'a draw of exactly 1 stays inside the list');
+  for (const set of ARXIV_OAI_SETS) assert(/^[a-z-]+$/.test(set), set);
 });
 
 Deno.test('arxiv feed: a paper has the same external_id, url and revision from either route', async () => {
