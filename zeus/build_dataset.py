@@ -967,10 +967,22 @@ RELATION_SHIFTS = [("directed by", "produced by", FILM_MUSIC), ("produced by", "
                    ("detects", "predicts", None), ("detect", "predict", None)]
 # Added clauses only go on sentences that report a finding (research) or an event (everything else),
 # so the clause reads as a plausible extra detail rather than as noise a model could spot by its oddness.
+# Each pool is drawn in a seeded random order and the first clause whose content words are absent from every
+# passage is used, so a wider pool means fewer sentences refused and fewer repeats of one string: with the four
+# general and three research clauses of hard-v2 the 676 added_clause rows of the 5 December 2026 build used six
+# strings, the commonest 165 times, a shortcut a model can learn as "this ending means not covered". The cause
+# clauses ("after an engine failure") answer the near-miss gold lines that add a cause the passage never gives.
 ADDONS_RESEARCH = [", a result later replicated in a second independent cohort", ", according to a later independent review",
-                   ", a finding that held in every subgroup analysed"]
+                   ", a finding that held in every subgroup analysed", ", with the effect strongest among older participants",
+                   ", although the authors caution that the sample was small", ", a pattern that disappeared after adjusting for income",
+                   ", an effect confirmed in a follow-up trial two years later", ", with no difference between male and female participants",
+                   ", which the authors attribute to a change in diet", ", a result the funding agency has since disputed"]
 ADDONS_GENERAL = [", according to a later independent review", " despite strong public opposition", " after years of delays",
-                  " with support from the national government"]
+                  " with support from the national government", " after a lengthy legal dispute", " following a public referendum",
+                  " at a ceremony attended by foreign dignitaries", " as part of a wider programme of reforms",
+                  " under a scheme funded by private donors", ", the first of its kind in the country", " in response to a court ruling",
+                  " after a fire destroyed its predecessor", " because of an engine failure", " to replace an earlier wooden structure",
+                  " following a merger with its main rival", " after the original architect resigned"]
 FINDING_RE = re.compile(r"\b(found|find|finds|showed|shows|show|demonstrated|demonstrates|revealed|reveals|observed|improved|improves|reduced|reduces|increased|increases|achieved|achieves|outperformed|outperforms|associated)\b")
 EVENT_RE = re.compile(r"\b(founded|opened|built|released|elected|formed|established|published|launched|signed|appointed|completed|introduced|created|began|premiered|inaugurated|constructed|acquired)\b")
 RESEARCH_SOURCES = {"arxiv", "pubmed"}

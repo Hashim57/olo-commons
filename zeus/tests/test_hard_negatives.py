@@ -365,6 +365,32 @@ def test_added_clause_only_on_events_and_findings_with_absent_words():
     assert new[len(s) - 1:-1].strip(", ") in [a.strip(", ") for a in bd.ADDONS_RESEARCH]
 
 
+def test_added_clause_pools_are_varied_and_each_clause_carries_absent_checkable_words():
+    """Ten research and sixteen general clauses (5 Dec 2026; four and three before), none repeated, each with
+    a content word of four letters or more for _nc_ok to check, none holding a dash, and every one used by some
+    sentence: a pool a model could memorise as six endings was the shortcut this widening removes."""
+    for pool in (bd.ADDONS_RESEARCH, bd.ADDONS_GENERAL):
+        assert len(pool) == len(set(pool))
+        for add in pool:
+            assert [w for w in bd.content_words(add) if len(w) >= 4], add
+            assert "\u2013" not in add and "\u2014" not in add
+            assert add.startswith((", ", " ")) and not add.endswith(".")
+    assert len(bd.ADDONS_RESEARCH) >= 10 and len(bd.ADDONS_GENERAL) >= 16
+    s = "The bridge was opened in 1931 by the mayor of the city."
+    seen = set()
+    for seed in range(200):
+        r = bd.hard_added_clause(s, [s], random.Random(seed), source="wikipedia")
+        assert r is not None
+        seen.add(r[1])
+    assert seen == {"added:" + a.strip(", ") for a in bd.ADDONS_GENERAL}, seen
+    # a clause whose content words the passages hold is passed over for the next one
+    texts = [s, "The engine failure of 1931 is remembered at a ceremony each year, as is the referendum."]
+    for seed in range(50):
+        new, what = bd.hard_added_clause(s, texts, random.Random(seed), source="wikipedia")
+        assert "engine" not in what and "ceremony" not in what and "referendum" not in what, what
+        assert all(bd._absent(w, texts) for w in bd.content_words(new[len(s) - 1:-1]) if len(w) >= 4)
+
+
 def test_absent_checks_stems_too():
     assert not bd._absent("humans", ["Results in human volunteers were mixed."])
     assert bd._absent("humans", ["Results in mice were mixed."])
