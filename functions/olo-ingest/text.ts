@@ -263,6 +263,37 @@ export function withoutPhysicalDescription(body: string): string {
   return body.slice(m[0].length).replace(CATALOGUE_NOTES_RE, ' ').replace(/\s+/g, ' ').trim();
 }
 
+/**
+ * A sentence that credits whoever made or uploaded the digital copy, or points
+ * the reader to another page for the description: "Book digitized by Google
+ * from the library of Harvard University and uploaded to the Internet Archive
+ * by user tpb.", "Uploaded by Public.Resource.Org. Please see our page on the
+ * California Building Standards Commission for more information on these
+ * documents.", "This best novel is uploaded by Shaaheen Institute.", "Digital
+ * copy created and uploaded by Gerard Arthus". It says who scanned the item,
+ * nothing about the work, and the Archive's bulk uploaders write it as the
+ * whole description, after the title. The sentence must start with the credit
+ * (an optional subject such as "This book is", then the verb and "by"), at the
+ * start of the body or after a sentence end, so a description that mentions a
+ * scan in passing ("the plates were digitised by hand in 1990, and ...") is
+ * left alone; the pointer must name a page or site. A dot inside a name
+ * ("Public.Resource.Org") does not end the sentence. On the 2026-12-06 snapshot
+ * (19,792 atoms) the rule turned 18 archive_org atoms into stubs and no atom
+ * of any other source: 14 were the title and the Public.Resource.Org line (one
+ * for each volume of the California Code of Regulations stored since 27
+ * November, served as verified), 2 the Google credit alone, 2 an uploader's
+ * name and a file name.
+ */
+export const UPLOAD_CREDIT_RE = /(?:^|(?<=[.!?]\s))(?:(?:this |the )?(?:best |digital )?(?:book|item|text|volume|novel|file|copy|scan|pdf)s?\s+(?:was\s+|is\s+|has been\s+|were\s+|are\s+)?)?(?:created and uploaded|digiti[sz]ed|scanned|uploaded|contributed|archived)\s+by\s+(?:[^.!?]|[.!?](?!\s|$))*(?:[.!?](?=\s|$)|$)|(?:^|(?<=[.!?]\s))please (?:see|visit) (?:our|the|this) (?:page|website|site|homepage)\b[^.!?]*(?:[.!?](?=\s|$)|$)/gi;
+
+/** A body with its upload credits and "please see our page" pointers taken out; a body without one comes back unchanged. */
+export function withoutUploadCredit(body: string): string {
+  UPLOAD_CREDIT_RE.lastIndex = 0;
+  if (!UPLOAD_CREDIT_RE.test(body)) return body;
+  UPLOAD_CREDIT_RE.lastIndex = 0;
+  return body.replace(UPLOAD_CREDIT_RE, ' ').replace(/\s+/g, ' ').trim();
+}
+
 export const FILE_MAX_WORDS_PER_TAG = 6; // a part between commas longer than this is a phrase, not a collection tag
 
 /**
@@ -452,11 +483,11 @@ export function isStub(title: unknown, summary: unknown, content: unknown, autho
   if (isFileRecord(body)) return true;
   if (isItemRecord(body)) return true;
   if (isLibraryRecord(body)) return true;
-  // What the body says once the physical description, the title and the authors are taken out of it.
+  // What the body says once the physical description, the title, the authors and the upload credits are taken out of it.
   let rest = ' ' + withoutPhysicalDescription(body).toLowerCase() + ' ';
   const names = [title, ...(Array.isArray(authors) ? authors : [])].map(x => clean(x).toLowerCase()).filter(x => x.length >= 3);
   for (const n of names) rest = rest.split(n).join(' ');
-  return rest.replace(/\s+/g, ' ').trim().length < STUB_MIN_REST;
+  return withoutUploadCredit(rest.replace(/\s+/g, ' ').trim()).length < STUB_MIN_REST;
 }
 
 // LaTeX commands that are safe to replace by a plain-text spelling. Anything
