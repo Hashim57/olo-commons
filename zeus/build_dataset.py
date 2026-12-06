@@ -626,7 +626,8 @@ def hard_order_swap(s, texts, rng):
     "10 and 20, respectively" -> "20 and 10, respectively", "A is larger than B" -> "B is larger than A",
     "A defeated B" -> "B defeated A" (a role swap), "a flight from Toronto to London" -> "from London to Toronto"
     (a direction swap, after a verb of movement only), "developed by A and published by B" -> "developed by B and
-    published by A" (a credits swap: two different roles, two names)."""
+    published by A" (a credits swap: two different roles, two names), "A, the son of B" -> "B, the son of A" (a
+    kinship swap: a relation with a direction, two names)."""
     pats = []
     m = re.search(r"\bfrom (" + VAL + r") to (" + VAL + r")(?![\w])", s)
     if m and CHANGE_VERBS.search(s) and m.group(1) != m.group(2):
@@ -663,6 +664,15 @@ def hard_order_swap(s, texts, rng):
             and not re.match(r"\s(?:del|de|la|von|van|der|of|y|&)\b", s[m.end("a"):]) and not re.match(r"\s(?:del|de|la|von|van|der|of|y|&)\b", s[m.end("b"):]) \
             and m.group("a").split()[0] not in LEAD_WORDS and m.group("b").split()[0] not in LEAD_WORDS:
         pats.append((m.span("a"), m.span("b"), "credits"))
+    # Who is whose: "Yamato Takeru, the son of Emperor Keiko" -> "Emperor Keiko, the son of Yamato Takeru". Only
+    # relations that cannot hold both ways (a son's father is not his son; a brother's brother is), two different
+    # names (a father and a son share a surname, so one shared word is allowed here, unlike the credits above),
+    # neither cut short by a particle or a regnal number ("son of Henry VIII", "Duke of Kent").
+    m = KIN_RE.search(s)
+    if m and m.group("a") != m.group("b") \
+            and not re.match(r"\s(?:del|de|la|von|van|der|of|y|&|[IVX]+\b)", s[m.end("b"):]) and not re.match(r"\s(?:del|de|la|von|van|der|of|y|&|[IVX]+\b)", s[m.end("a"):]) \
+            and m.group("a").split()[0] not in LEAD_WORDS and m.group("b").split()[0] not in LEAD_WORDS:
+        pats.append((m.span("a"), m.span("b"), "kinship"))
     rng.shuffle(pats)
     for (s1, e1), (s2, e2), what in pats:
         a, b = s[s1:e1], s[s2:e2]
@@ -670,6 +680,20 @@ def hard_order_swap(s, texts, rng):
         if not _blocked_before(s, s1) and _contra_ok(s, new, s1, e2, texts):
             return new, f"order swapped ({what}): {a} and {b}"
     return None
+
+
+# "NAME, the son of NAME" and "NAME was the son of NAME": the kinship, teaching and succession lines of biographies.
+# Each relation here has a direction (a father is not his son's son, a successor not her predecessor's successor), so
+# the two names trading places states a fact the passage denies while every word stays. Symmetric relations (brother,
+# sister, wife, husband, cousin, partner, rival, ally) are left out: "A, the brother of B" holds the other way too.
+# The second name must end the phrase (a stop, a conjunction, a verb, a preposition or an article follows), so "the
+# daughter of Lebanese immigrants" and "a disciple of the Greek philosopher" give no name; a four-word run such as
+# "British Prime Minister Tony Blair" is longer than a name and gives none either, which loses a swap but never
+# makes a wrong one. On the 2026-12-06 Commons (19,792 atoms) 7 sentences carry the shape and 4 swap; the shape is
+# rare in the Commons and common in the gold set's relation contradictions, which is why it is taught.
+KIN_ROLES = r"(?:son|daughter|father|mother|grandson|granddaughter|grandfather|grandmother|nephew|niece|uncle|aunt|student|pupil|teacher|mentor|successor|predecessor|widow|widower|heir|heiress|disciple|apprentice|godson|goddaughter|godfather|godmother|stepson|stepdaughter|stepfather|stepmother|father-in-law|mother-in-law|son-in-law|daughter-in-law)"
+KIN_ADJ = r"(?:(?:eldest|elder|oldest|older|younger|youngest|only|first|second|third|fourth|adopted|illegitimate|natural|surviving|posthumous|favourite|favorite|former|future) )?"
+KIN_RE = re.compile(r"\b(?P<a>" + NAME + r")(?:,| (?:is|was|became)) (?:the |an? )?" + KIN_ADJ + r"(?P<rel>" + KIN_ROLES + r") of (?:the )?(?P<b>" + NAME + r")(?=[,.;:!?)]|$|\s(?:and|or|who|whom|whose|which|was|is|were|are|has|had|have|became|died|born|in|at|on|by|from|since|until|during|after|before|when|while|for|with|as|to|but|that|the|an?|his|her|their|its|[IVX]+|de|del|la|von|van|der|of|y|&)\b)")
 
 
 # "<role> by NAME, and <other role> by NAME": the credit lines of films, games, books, buildings and records. The

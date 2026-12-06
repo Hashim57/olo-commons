@@ -86,6 +86,34 @@ def test_order_swap_credits():
     assert bd.hard_order_swap(s, [s, other], rng()) is None  # the swapped sentence is in a passage
 
 
+def test_order_swap_kinship():
+    s = "Yamato Takeru, the son of Emperor Keiko, was a semi-legendary prince of the Yamato dynasty."
+    assert bd.hard_order_swap(s, [s], rng()) == (
+        "Emperor Keiko, the son of Yamato Takeru, was a semi-legendary prince of the Yamato dynasty.",
+        "order swapped (kinship): Yamato Takeru and Emperor Keiko")
+    s = "Agnes Smith was the eldest daughter of Thomas Brown and inherited the estate in 1850."
+    assert bd.hard_order_swap(s, [s], rng())[0] == "Thomas Brown was the eldest daughter of Agnes Smith and inherited the estate in 1850."
+    s = "Plato was a student of Socrates and the teacher of Aristotle."
+    assert bd.hard_order_swap(s, [s], rng())[0] == "Socrates was a student of Plato and the teacher of Aristotle."
+    s = "Robert Hill, the brother of Thomas Hill, played for the club."
+    assert bd.hard_order_swap(s, [s], rng()) is None  # a brother's brother is a brother: no direction to reverse (and a shared word)
+    s = "Elizabeth, the daughter of Henry VIII, became queen in 1558."
+    assert bd.hard_order_swap(s, [s], rng()) is None  # the second name is cut short by a regnal number
+    s = "Jones, the son of the Duke of Kent, was born in London."
+    assert bd.hard_order_swap(s, [s], rng()) is None  # "Duke" is cut short by "of Kent"
+    s = "Maria Garcia, the niece of Pedro de Alvarado, died young."
+    assert bd.hard_order_swap(s, [s], rng()) is None  # cut short by a particle
+    s = "He was the son of a carpenter and a seamstress."
+    assert bd.hard_order_swap(s, [s], rng()) is None  # no names
+    s = "After Smith, the son of Jones, moved away, the firm closed."
+    assert bd.hard_order_swap(s, [s], rng()) is None  # "After Smith" is not a name
+    s = "Aguibou Tall, son of Cheikh Oumar Tall, was the Faama of Dinguiraye in the late 19th century."
+    assert bd.hard_order_swap(s, [s], rng())[0] == "Cheikh Oumar Tall, son of Aguibou Tall, was the Faama of Dinguiraye in the late 19th century."  # a shared surname is allowed
+    s = "Juana, the daughter of Isabella, ruled Castile."
+    other = "Isabella, the daughter of Juana, ruled Castile."
+    assert bd.hard_order_swap(s, [s, other], rng()) is None  # the swapped sentence is in a passage
+
+
 def test_order_swap_role():
     s = "In the 1858 Senate race Stephen Douglas defeated Abraham Lincoln by a small margin."
     assert bd.hard_order_swap(s, [s], rng())[0] == "In the 1858 Senate race Abraham Lincoln defeated Stephen Douglas by a small margin."
