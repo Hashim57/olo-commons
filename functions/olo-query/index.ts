@@ -6,6 +6,7 @@
 //   POST /functions/v1/olo-query   { "q": "how do coral reefs recover", "k": 8 }
 //   GET  /functions/v1/olo-query?q=...&k=8
 //   GET  /functions/v1/olo-query?status=1      the Commons' health, no key needed
+//   ...&source=pubmed,doaj  (or POST "sources": [...])  only those sources (filter.ts, sql/029)
 //
 // Returns atoms with full provenance (source, URL, licence, retrieved_at,
 // content hash) so the caller can cite. Meaning search (embedding computed in
@@ -25,6 +26,7 @@
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { exportAfter, exportLimit } from './export.ts';
+import { missingFunction, onlySources, sourceFilter, wantFor } from './filter.ts';
 import { looseQuery, rank } from './rank.ts';
 import { resultOf } from './shape.ts';
 
@@ -44,9 +46,10 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: H });
   if (req.method !== 'GET' && req.method !== 'POST') return new Response(JSON.stringify({ error: 'method_not_allowed' }), { status: 405, headers: H });
 
-  let q = '', k = 8, mode = 'hybrid', status = false;
-  if (req.method === 'POST') { const b = await req.json().catch(() => ({})); q = String(b.q || ''); k = Number(b.k) || 8; mode = String(b.mode || 'hybrid'); status = b.status === true || b.status === 1; }
-  else { const u = new URL(req.url); q = u.searchParams.get('q') || ''; k = Number(u.searchParams.get('k')) || 8; mode = u.searchParams.get('mode') || 'hybrid'; status = u.searchParams.has('status'); }
+  let q = '', k = 8, mode = 'hybrid', status = false, sources: string[] = [];
+  // `source` (a comma-separated list) or `sources` (an array) narrows the search to those registry slugs (filter.ts, sql/029).
+  if (req.method === 'POST') { const b = await req.json().catch(() => ({})); q = String(b.q || ''); k = Number(b.k) || 8; mode = String(b.mode || 'hybrid'); status = b.status === true || b.status === 1; sources = sourceFilter([b.source, b.sources]); }
+  else { const u = new URL(req.url); q = u.searchParams.get('q') || ''; k = Number(u.searchParams.get('k')) || 8; mode = u.searchParams.get('mode') || 'hybrid'; status = u.searchParams.has('status'); sources = sourceFilter([u.searchParams.get('source'), u.searchParams.get('sources')]); }
 
   // Bulk export without a key: the same pages olo_export() already gives anyone with the public anon key,
   // so the offline snapshot (and anyone mirroring the Commons) needs no key in a URL or a CI secret.
@@ -94,21 +97,43 @@ Deno.serve(async (req) => {
 
   // Ask each retriever for more than k so the fusion has something to reorder;
   // both SQL functions cap their own limits, so this stays bounded.
-  const want = Math.min(k * 2, 30);
+  // With a source filter the overloads of sql/029 search only those atoms. Until that file is run on the project
+  // they do not exist (PostgREST says so), and the whole-Commons search with the largest k is thinned to the sources
+  // asked for instead (filter.ts), so the parameter works either way.
+  let filteredRpc = sources.length > 0;
+  const want = wantFor(k, sources.length > 0, filteredRpc);
   let semantic: any[] = [], keyword: any[] = [];
+  const match = async (emb: number[]) => {
+    if (filteredRpc) {
+      const r = await sb.rpc('olo_match', { p_embedding: emb, p_k: want, p_min: 0.5, p_sources: sources });
+      if (!missingFunction(r.error)) return r.data;
+      filteredRpc = false;
+    }
+    const { data } = await sb.rpc('olo_match', { p_embedding: emb, p_k: wantFor(k, sources.length > 0, false), p_min: 0.5 });
+    return onlySources(Array.isArray(data) ? data : [], sources);
+  };
+  const searchText = async (text: string) => {
+    if (filteredRpc) {
+      const r = await sb.rpc('olo_search_text', { p_q: text, p_k: want, p_sources: sources });
+      if (!missingFunction(r.error)) return r.data;
+      filteredRpc = false;
+    }
+    const { data } = await sb.rpc('olo_search_text', { p_q: text, p_k: wantFor(k, sources.length > 0, false) });
+    return onlySources(Array.isArray(data) ? data : [], sources);
+  };
   if (mode !== 'keyword') {
     try {
       // @ts-ignore provided by the Edge runtime
       const model = new Supabase.ai.Session('gte-small');
       const emb: number[] = await model.run(q, { mean_pool: true, normalize: true });
-      const { data } = await sb.rpc('olo_match', { p_embedding: emb, p_k: want, p_min: 0.5 });
+      const data = await match(emb);
       semantic = Array.isArray(data) ? data : [];
     } catch (_) { /* fall through to keyword */ }
   }
   if (mode !== 'semantic') {
-    const { data } = await sb.rpc('olo_search_text', { p_q: q, p_k: want }); keyword = Array.isArray(data) ? data : [];
+    const data = await searchText(q); keyword = Array.isArray(data) ? data : [];
     // the strict query ANDs every word; when it finds nothing, retry with the content words ORed
-    if (!keyword.length) { const loose = looseQuery(q); if (loose) { const { data: d2 } = await sb.rpc('olo_search_text', { p_q: loose, p_k: want }); keyword = Array.isArray(d2) ? d2 : []; } }
+    if (!keyword.length) { const loose = looseQuery(q); if (loose) { const d2 = await searchText(loose); keyword = Array.isArray(d2) ? d2 : []; } }
   }
 
   // merge by reciprocal rank fusion (an atom found by both retrievers rises), then rerank the whole
@@ -116,5 +141,5 @@ Deno.serve(async (req) => {
   // shape.ts: the fields the API has always returned, plus each atom's trust and time fields (status, credibility, ...)
   const results = rank(q, semantic, keyword, k).map(resultOf);
   await sb.from('olo_query_log').insert({ ip_hash: ipHash, q_len: q.length, results: results.length, client: keyed ? 'keyed' : (req.headers.get('origin') || 'api').slice(0, 80) });
-  return new Response(JSON.stringify({ q, k, mode, results, attribution: 'Olo Commons by Helius Network. Each result carries its own source and licence; cite them.', api: 'https://heliusnetwork.app/olo/#api' }), { headers: H });
+  return new Response(JSON.stringify({ q, k, mode, ...(sources.length ? { sources } : {}), results, attribution: 'Olo Commons by Helius Network. Each result carries its own source and licence; cite them.', api: 'https://heliusnetwork.app/olo/#api' }), { headers: H });
 });
