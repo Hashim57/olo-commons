@@ -534,3 +534,32 @@ def test_main_keeps_eval_files_byte_identical(tmp_path):
     assert meta_on["train_generators"] == ["rules-v1", bd.HARD_NEGATIVES_VERSION]
     assert meta_off["train_generators"] == ["rules-v1"] and meta_off["train_hard_by_kind"] == {}
     assert sum(meta_on["train_hard_by_kind"].values()) == len(on) - len(off)
+
+
+def test_antonym_flip_turns_a_concession_into_a_cause_and_back():
+    s = "The chapel survived despite the fire of 1842 and still stands today."
+    assert bd.hard_antonym_flip(s, [s], rng()) == ("The chapel survived because of the fire of 1842 and still stands today.", "despite -> because of")
+    s = "Although the sample was small, the authors found a significant effect in the treated group."
+    assert bd.hard_antonym_flip(s, [s], rng()) == ("Because the sample was small, the authors found a significant effect in the treated group.", "Although -> Because")
+    s = "The match went ahead even though heavy rain had fallen all morning in the city."
+    assert bd.hard_antonym_flip(s, [s], rng()) == ("The match went ahead because heavy rain had fallen all morning in the city.", "even though -> because")
+    s = "The bridge was closed because of structural damage found during an inspection."
+    assert bd.hard_antonym_flip(s, [s], rng()) == ("The bridge was closed despite structural damage found during an inspection.", "because of -> despite")
+    s = "The crop failed due to the drought that lasted through the summer months."
+    assert bd.concession_flips(s) == [(16, 22, "despite")]
+    # "because of" is never read as "because", and the capital is kept at the sentence start
+    assert bd.concession_flips("Because of the strike, the port stayed shut for a week.") == [(0, 10, "Despite")]
+
+
+def test_antonym_flip_leaves_schedules_qualified_causes_quotes_and_one_word_concessions_alone():
+    for s in ["The train is due to arrive in Leeds at noon after a long delay.",                      # a schedule, not a cause
+              "The plan was adopted not because of its cost but despite it, the minister said.",   # negated, and both phrases present
+              "Sales fell partly because the shop closed during the winter season.",               # qualified cause
+              "Despite of the rich literature, an efficient method is still lacking.",             # would read "because of of"
+              "Although common, such strikes have little effect on oil producers.",               # no clause to turn
+              "He wrote that the team \"won because of the weather\" in the final game."]:         # inside a quotation
+        assert bd.concession_flips(s) == [] or bd.hard_antonym_flip(s, [s], rng()) is None, s
+    # a sentence without a concession draws exactly as before: the candidate list is the same length
+    s = "Exports of copper rose sharply after the new port was completed."
+    assert bd.hard_antonym_flip(s, [s], rng()) == ("Exports of copper fell sharply after the new port was completed.", "rose -> fell")
+    assert bd.concession_flips(s) == []

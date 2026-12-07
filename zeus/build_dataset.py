@@ -511,6 +511,53 @@ for _a, _b in EXTRA_ONE_WAY:
 # never re-flip a word that FLIPS already flips: those negatives exist already
 EXTRA_FLIP_MAP = {k: v for k, v in EXTRA_FLIP_MAP.items() if k not in FLIP_MAP}
 
+# Concession and cause trade places (2026-12-07): "survived despite the fire" -> "survived because of the fire",
+# "although the sample was small" -> "because the sample was small". Every name, number and verb stays; only the
+# link between the two halves turns, which is the shape of a third of the hand-written contradictions (the gold
+# of 6 and 7 December: "despite" made "because", a refusal kept "even though" the condition held). The phrase is
+# matched whole, at the sentence start or after a space, and keeps its capital; "not because of", "not only
+# because" and "partly because" are left alone (a negated or qualified cause does not reverse cleanly), and so
+# is a phrase inside a quotation (_contra_ok). Each pair is one way: a cause becomes a concession and a
+# concession a cause, never "despite" -> "in spite of".
+CONCESSION_FLIPS = [("despite", "because of"), ("in spite of", "because of"), ("although", "because"), ("even though", "because"),
+                    ("because of", "despite"), ("owing to", "despite"), ("thanks to", "despite"), ("due to", "despite"),
+                    ("because", "although")]
+CONCESSION_RE = re.compile(r"(?<![\w-])(?:" + "|".join(re.escape(a) for a in sorted((a for a, _ in CONCESSION_FLIPS), key=len, reverse=True)) + r")(?![\w-])", re.I)
+CONCESSION_MAP = {a: b for a, b in CONCESSION_FLIPS}
+CONCESSION_QUALIFIERS = {"not", "only", "partly", "partially", "mainly", "largely", "mostly", "solely", "simply", "just", "precisely", "perhaps", "possibly", "probably", "if", "but"}
+
+
+def concession_flips(s):
+    """The (start, end, replacement) edits that turn a cause into a concession or back in sentence s
+    (CONCESSION_FLIPS); the longest phrase wins at each position, so "because of" is never read as
+    "because". A phrase is skipped when a qualifier or a negation sits just before it, or when the
+    replacement already occurs in s (the sentence may then state both)."""
+    out = []
+    lower = s.lower()
+    for m in CONCESSION_RE.finditer(s):
+        start, end = m.start(), m.end()
+        phrase = lower[start:end]
+        repl = CONCESSION_MAP.get(phrase)
+        if not repl:
+            continue
+        before = _words(s[:start])
+        if before and (before[-1] in CONCESSION_QUALIFIERS or before[-1] in NEGATORS):
+            continue
+        # "due to open in May" is a schedule, not a cause: "due to" counts only before a noun phrase
+        if phrase == "due to" and not re.match(r"\s+(?:(?:the|an?|its|their|his|her|this|that|these|those|lack|poor|heavy|severe|high|low|rising|falling|increased|reduced|strong|weak|bad)\b|[A-Z])", s[end:]):
+            continue
+        # "despite of the rich literature" would read "because of of"; "Although common, ..." has no clause to turn
+        if phrase in ("despite", "in spite of") and re.match(r"\s+of\b", s[end:]):
+            continue
+        if phrase in ("although", "even though", "because") and re.match(r"\s+[\w-]+,", s[end:]):
+            continue
+        if re.search(r"(?<![\w-])" + re.escape(repl) + r"(?![\w-])", lower):
+            continue
+        if s[start].isupper():
+            repl = repl[0].upper() + repl[1:]
+        out.append((start, end, repl))
+    return out
+
 NEGATORS = {"not", "no", "never", "neither", "nor", "none", "without", "cannot", "nobody", "nothing", "nowhere"}
 HEDGES = {"may", "might", "could", "would", "can", "whether", "if", "possibly", "perhaps", "probably", "likely", "unlikely",
           "hypothesis", "hypothesized", "hypothesised", "hypothesize", "suggest", "suggests", "suggested", "speculated", "or"}
@@ -591,16 +638,18 @@ def hard_antonym_flip(s, texts, rng):
     activates -> inhibits, earlier -> later). Refused when the antonym is already in the sentence
     (it may hold too), when a negation or hedge comes just before, or inside a quotation."""
     lower = s.lower()
-    cands = [m for m in re.finditer(r"(?<![\w-])[a-z]+(?![\w-])", s) if m.group(0) in EXTRA_FLIP_MAP
+    cands = [(m.start(), m.end(), EXTRA_FLIP_MAP[m.group(0)]) for m in re.finditer(r"(?<![\w-])[a-z]+(?![\w-])", s) if m.group(0) in EXTRA_FLIP_MAP
              and not re.search(r"\b" + re.escape(EXTRA_FLIP_MAP[m.group(0)]) + r"\b", lower) and not _blocked_before(s, m.start())
              and not (m.group(0).startswith("allow") and s[m.end():m.end() + 4] == " for")
              and not re.search(r"[a-z]\s[A-Z][a-z]+\s$", s[:m.start()])]  # "Ulmus minor", "Asia Minor": part of a name
+    # A cause made a concession or the reverse (CONCESSION_FLIPS). Appended only when the sentence holds one, so
+    # every other sentence shuffles and draws exactly as before and the generator stays hard-v2.
+    cands += concession_flips(s)
     rng.shuffle(cands)
-    for m in cands:
-        repl = EXTRA_FLIP_MAP[m.group(0)]
-        new, ne = _apply(s, m.start(), m.end(), repl)
-        if _contra_ok(s, new, m.start(), ne, texts):
-            return new, f"{m.group(0)} -> {repl}"
+    for start, end, repl in cands:
+        new, ne = _apply(s, start, end, repl)
+        if _contra_ok(s, new, start, ne, texts):
+            return new, f"{s[start:end]} -> {repl}"
     return None
 
 
