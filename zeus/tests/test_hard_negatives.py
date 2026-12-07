@@ -86,6 +86,34 @@ def test_order_swap_credits():
     assert bd.hard_order_swap(s, [s, other], rng()) is None  # the swapped sentence is in a passage
 
 
+def test_order_swap_kinship():
+    s = "Yamato Takeru, the son of Emperor Keiko, was a semi-legendary prince of the Yamato dynasty."
+    assert bd.hard_order_swap(s, [s], rng()) == (
+        "Emperor Keiko, the son of Yamato Takeru, was a semi-legendary prince of the Yamato dynasty.",
+        "order swapped (kinship): Yamato Takeru and Emperor Keiko")
+    s = "Agnes Smith was the eldest daughter of Thomas Brown and inherited the estate in 1850."
+    assert bd.hard_order_swap(s, [s], rng())[0] == "Thomas Brown was the eldest daughter of Agnes Smith and inherited the estate in 1850."
+    s = "Plato was a student of Socrates and the teacher of Aristotle."
+    assert bd.hard_order_swap(s, [s], rng())[0] == "Socrates was a student of Plato and the teacher of Aristotle."
+    s = "Robert Hill, the brother of Thomas Hill, played for the club."
+    assert bd.hard_order_swap(s, [s], rng()) is None  # a brother's brother is a brother: no direction to reverse (and a shared word)
+    s = "Elizabeth, the daughter of Henry VIII, became queen in 1558."
+    assert bd.hard_order_swap(s, [s], rng()) is None  # the second name is cut short by a regnal number
+    s = "Jones, the son of the Duke of Kent, was born in London."
+    assert bd.hard_order_swap(s, [s], rng()) is None  # "Duke" is cut short by "of Kent"
+    s = "Maria Garcia, the niece of Pedro de Alvarado, died young."
+    assert bd.hard_order_swap(s, [s], rng()) is None  # cut short by a particle
+    s = "He was the son of a carpenter and a seamstress."
+    assert bd.hard_order_swap(s, [s], rng()) is None  # no names
+    s = "After Smith, the son of Jones, moved away, the firm closed."
+    assert bd.hard_order_swap(s, [s], rng()) is None  # "After Smith" is not a name
+    s = "Aguibou Tall, son of Cheikh Oumar Tall, was the Faama of Dinguiraye in the late 19th century."
+    assert bd.hard_order_swap(s, [s], rng())[0] == "Cheikh Oumar Tall, son of Aguibou Tall, was the Faama of Dinguiraye in the late 19th century."  # a shared surname is allowed
+    s = "Juana, the daughter of Isabella, ruled Castile."
+    other = "Isabella, the daughter of Juana, ruled Castile."
+    assert bd.hard_order_swap(s, [s, other], rng()) is None  # the swapped sentence is in a passage
+
+
 def test_order_swap_role():
     s = "In the 1858 Senate race Stephen Douglas defeated Abraham Lincoln by a small margin."
     assert bd.hard_order_swap(s, [s], rng())[0] == "In the 1858 Senate race Abraham Lincoln defeated Stephen Douglas by a small margin."
@@ -365,6 +393,32 @@ def test_added_clause_only_on_events_and_findings_with_absent_words():
     assert new[len(s) - 1:-1].strip(", ") in [a.strip(", ") for a in bd.ADDONS_RESEARCH]
 
 
+def test_added_clause_pools_are_varied_and_each_clause_carries_absent_checkable_words():
+    """Ten research and sixteen general clauses (5 Dec 2026; four and three before), none repeated, each with
+    a content word of four letters or more for _nc_ok to check, none holding a dash, and every one used by some
+    sentence: a pool a model could memorise as six endings was the shortcut this widening removes."""
+    for pool in (bd.ADDONS_RESEARCH, bd.ADDONS_GENERAL):
+        assert len(pool) == len(set(pool))
+        for add in pool:
+            assert [w for w in bd.content_words(add) if len(w) >= 4], add
+            assert "\u2013" not in add and "\u2014" not in add
+            assert add.startswith((", ", " ")) and not add.endswith(".")
+    assert len(bd.ADDONS_RESEARCH) >= 10 and len(bd.ADDONS_GENERAL) >= 16
+    s = "The bridge was opened in 1931 by the mayor of the city."
+    seen = set()
+    for seed in range(200):
+        r = bd.hard_added_clause(s, [s], random.Random(seed), source="wikipedia")
+        assert r is not None
+        seen.add(r[1])
+    assert seen == {"added:" + a.strip(", ") for a in bd.ADDONS_GENERAL}, seen
+    # a clause whose content words the passages hold is passed over for the next one
+    texts = [s, "The engine failure of 1931 is remembered at a ceremony each year, as is the referendum."]
+    for seed in range(50):
+        new, what = bd.hard_added_clause(s, texts, random.Random(seed), source="wikipedia")
+        assert "engine" not in what and "ceremony" not in what and "referendum" not in what, what
+        assert all(bd._absent(w, texts) for w in bd.content_words(new[len(s) - 1:-1]) if len(w) >= 4)
+
+
 def test_absent_checks_stems_too():
     assert not bd._absent("humans", ["Results in human volunteers were mixed."])
     assert bd._absent("humans", ["Results in mice were mixed."])
@@ -480,3 +534,32 @@ def test_main_keeps_eval_files_byte_identical(tmp_path):
     assert meta_on["train_generators"] == ["rules-v1", bd.HARD_NEGATIVES_VERSION]
     assert meta_off["train_generators"] == ["rules-v1"] and meta_off["train_hard_by_kind"] == {}
     assert sum(meta_on["train_hard_by_kind"].values()) == len(on) - len(off)
+
+
+def test_antonym_flip_turns_a_concession_into_a_cause_and_back():
+    s = "The chapel survived despite the fire of 1842 and still stands today."
+    assert bd.hard_antonym_flip(s, [s], rng()) == ("The chapel survived because of the fire of 1842 and still stands today.", "despite -> because of")
+    s = "Although the sample was small, the authors found a significant effect in the treated group."
+    assert bd.hard_antonym_flip(s, [s], rng()) == ("Because the sample was small, the authors found a significant effect in the treated group.", "Although -> Because")
+    s = "The match went ahead even though heavy rain had fallen all morning in the city."
+    assert bd.hard_antonym_flip(s, [s], rng()) == ("The match went ahead because heavy rain had fallen all morning in the city.", "even though -> because")
+    s = "The bridge was closed because of structural damage found during an inspection."
+    assert bd.hard_antonym_flip(s, [s], rng()) == ("The bridge was closed despite structural damage found during an inspection.", "because of -> despite")
+    s = "The crop failed due to the drought that lasted through the summer months."
+    assert bd.concession_flips(s) == [(16, 22, "despite")]
+    # "because of" is never read as "because", and the capital is kept at the sentence start
+    assert bd.concession_flips("Because of the strike, the port stayed shut for a week.") == [(0, 10, "Despite")]
+
+
+def test_antonym_flip_leaves_schedules_qualified_causes_quotes_and_one_word_concessions_alone():
+    for s in ["The train is due to arrive in Leeds at noon after a long delay.",                      # a schedule, not a cause
+              "The plan was adopted not because of its cost but despite it, the minister said.",   # negated, and both phrases present
+              "Sales fell partly because the shop closed during the winter season.",               # qualified cause
+              "Despite of the rich literature, an efficient method is still lacking.",             # would read "because of of"
+              "Although common, such strikes have little effect on oil producers.",               # no clause to turn
+              "He wrote that the team \"won because of the weather\" in the final game."]:         # inside a quotation
+        assert bd.concession_flips(s) == [] or bd.hard_antonym_flip(s, [s], rng()) is None, s
+    # a sentence without a concession draws exactly as before: the candidate list is the same length
+    s = "Exports of copper rose sharply after the new port was completed."
+    assert bd.hard_antonym_flip(s, [s], rng()) == ("Exports of copper fell sharply after the new port was completed.", "rose -> fell")
+    assert bd.concession_flips(s) == []

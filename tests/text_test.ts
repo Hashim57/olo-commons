@@ -1,6 +1,6 @@
 // deno test tests/
 import { assert, assertEquals } from './_assert.ts';
-import { clean, delatex, distinctWords, hasEmailAddress, isCatalogueRecord, isCourtRecord, isFileRecord, isItemRecord, isLibraryRecord, isLinkNotice, isRightsNotice, isShelfMark, isStub, joinParts, oncely, SCAN_NOTICE_RE, withoutPhysicalDescription, withoutScanNotice, words } from '../functions/olo-ingest/text.ts';
+import { clean, delatex, distinctWords, hasEmailAddress, isCatalogueRecord, isCourtRecord, isFileRecord, isItemRecord, isLibraryRecord, isLinkNotice, isRightsNotice, isShelfMark, isStub, joinParts, oncely, SCAN_NOTICE_RE, UPLOAD_CREDIT_RE, withoutPhysicalDescription, withoutScanNotice, withoutUploadCredit, words } from '../functions/olo-ingest/text.ts';
 
 Deno.test('clean strips tags, decodes entities and collapses whitespace', () => {
   assertEquals(clean('<p>Tom &amp; Jerry</p>\n\n  <b>run</b>'), 'Tom & Jerry run');
@@ -95,6 +95,44 @@ Deno.test('isStub: one word or one line repeated is a stub, as are a label and a
 Deno.test('isStub: a body that only repeats the title and the author is a stub', () => {
   assert(isStub('Hydropower Engineering Module 5 CE IIT Kharagpur', 'Hydropower Engineering Module 5 CE IIT Kharagpur', 'Hydropower Engineering Module 5 CE IIT Kharagpur', ['IIT Kharagpur']));
   assert(isStub('A Short Title', 'A Short Title by Jane Q. Writer', 'A Short Title by Jane Q. Writer', ['Jane Q. Writer']));
+});
+
+/* ---------- withoutUploadCredit: an upload credit or a pointer to another page is not a description ---------- */
+
+Deno.test('isStub: a body that is the title and an upload credit is a stub', () => {
+  // archive_org atoms stored between 26 October and 6 December 2026, read through the public REST API on 6 December.
+  const ccr = 'California Code of Regulations, (Vol. 20), Title 15, Crime Prevention and Corrections';
+  const pro = ccr + ' Uploaded by Public.Resource.Org. Please see our page on the California Building Standards Commission for more information on these documents.';
+  assert(isStub(ccr, pro.slice(0, 600), pro), 'the Public.Resource.Org line (14 volumes, one served as verified)');
+  const google = 'Book digitized by Google from the library of Harvard University and uploaded to the Internet Archive by user tpb.';
+  assert(isStub('Su i principii direttivi di un nuovo Codice di procedura penale', google, google), 'the Google credit alone');
+  const jaal = 'This best novel is uploaded by Shaaheen Institute . All Right Reserved.';
+  assert(isStub('Jaal Ka Muqabla', jaal, jaal), 'an uploader and a rights line');
+  const tantric = "Collection of Tantric Works. Uploaded by Yogendra Sharma, 'Baglamukhi Rahasyam 1st Edition 1964 - Pitambara Peeth'";
+  assert(isStub('Baglamukhi Rahasyam 1st Edition 1964 Pitambara Peeth', tantric, tantric), 'a collection name, an uploader and the file name');
+  // The credit is cut from the measure only, not from the text: a real description with a credit after it is kept.
+  const gimbels = 'Gimbels, letter dated 26 November, 1958, to a customer about the delivery of a winter coat ordered from the catalogue, with the store manager\'s apology for the delay and a credit note for the postage. Digital copy created and uploaded by Gerard Arthus.';
+  assert(!isStub('Gimbels Letter 26 November 1958', gimbels, gimbels), 'a description followed by a credit');
+  assertEquals(withoutUploadCredit(gimbels), gimbels.replace(' Digital copy created and uploaded by Gerard Arthus.', ''));
+  // The pointer sentence goes on its own; the credit after the title is mid-sentence, and it is isStub that takes the title out first.
+  assertEquals(withoutUploadCredit(pro), ccr + ' Uploaded by Public.Resource.Org.');
+  assertEquals(withoutUploadCredit('Uploaded by Public.Resource.Org. Please see our page on the California Building Standards Commission for more information on these documents.'), '');
+});
+
+Deno.test('withoutUploadCredit leaves a description that mentions a scan or a contributor in passing', () => {
+  // data_gov, arxiv, openalex, wikinews and gutenberg texts the rule must not touch (none of the 19,213 atoms of other sources on the 2026-12-06 snapshot matched).
+  for (const prose of [
+    'The plates were digitised by hand in 1990, and the text was checked against the first edition.',
+    'Games uploaded by human players of all levels are won 11-20% of the time at the same difficulty.',
+    'The rise was contributed by the response of autotrophic respiration, which was closely correlated with the increase in belowground NPP.',
+    'Please see the Data Set Revisions section of this document for detailed information.',
+    'For the full schedule please visit our website at the address below.',
+  ]) {
+    assertEquals(withoutUploadCredit(prose), prose, prose);
+    assertEquals(UPLOAD_CREDIT_RE.test(prose), false, prose);
+    UPLOAD_CREDIT_RE.lastIndex = 0;
+  }
+  assertEquals(withoutUploadCredit(''), '');
 });
 
 Deno.test('isStub: real atoms of every source pass, Wikidata one-liners included', () => {

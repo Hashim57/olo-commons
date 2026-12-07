@@ -511,6 +511,53 @@ for _a, _b in EXTRA_ONE_WAY:
 # never re-flip a word that FLIPS already flips: those negatives exist already
 EXTRA_FLIP_MAP = {k: v for k, v in EXTRA_FLIP_MAP.items() if k not in FLIP_MAP}
 
+# Concession and cause trade places (2026-12-07): "survived despite the fire" -> "survived because of the fire",
+# "although the sample was small" -> "because the sample was small". Every name, number and verb stays; only the
+# link between the two halves turns, which is the shape of a third of the hand-written contradictions (the gold
+# of 6 and 7 December: "despite" made "because", a refusal kept "even though" the condition held). The phrase is
+# matched whole, at the sentence start or after a space, and keeps its capital; "not because of", "not only
+# because" and "partly because" are left alone (a negated or qualified cause does not reverse cleanly), and so
+# is a phrase inside a quotation (_contra_ok). Each pair is one way: a cause becomes a concession and a
+# concession a cause, never "despite" -> "in spite of".
+CONCESSION_FLIPS = [("despite", "because of"), ("in spite of", "because of"), ("although", "because"), ("even though", "because"),
+                    ("because of", "despite"), ("owing to", "despite"), ("thanks to", "despite"), ("due to", "despite"),
+                    ("because", "although")]
+CONCESSION_RE = re.compile(r"(?<![\w-])(?:" + "|".join(re.escape(a) for a in sorted((a for a, _ in CONCESSION_FLIPS), key=len, reverse=True)) + r")(?![\w-])", re.I)
+CONCESSION_MAP = {a: b for a, b in CONCESSION_FLIPS}
+CONCESSION_QUALIFIERS = {"not", "only", "partly", "partially", "mainly", "largely", "mostly", "solely", "simply", "just", "precisely", "perhaps", "possibly", "probably", "if", "but"}
+
+
+def concession_flips(s):
+    """The (start, end, replacement) edits that turn a cause into a concession or back in sentence s
+    (CONCESSION_FLIPS); the longest phrase wins at each position, so "because of" is never read as
+    "because". A phrase is skipped when a qualifier or a negation sits just before it, or when the
+    replacement already occurs in s (the sentence may then state both)."""
+    out = []
+    lower = s.lower()
+    for m in CONCESSION_RE.finditer(s):
+        start, end = m.start(), m.end()
+        phrase = lower[start:end]
+        repl = CONCESSION_MAP.get(phrase)
+        if not repl:
+            continue
+        before = _words(s[:start])
+        if before and (before[-1] in CONCESSION_QUALIFIERS or before[-1] in NEGATORS):
+            continue
+        # "due to open in May" is a schedule, not a cause: "due to" counts only before a noun phrase
+        if phrase == "due to" and not re.match(r"\s+(?:(?:the|an?|its|their|his|her|this|that|these|those|lack|poor|heavy|severe|high|low|rising|falling|increased|reduced|strong|weak|bad)\b|[A-Z])", s[end:]):
+            continue
+        # "despite of the rich literature" would read "because of of"; "Although common, ..." has no clause to turn
+        if phrase in ("despite", "in spite of") and re.match(r"\s+of\b", s[end:]):
+            continue
+        if phrase in ("although", "even though", "because") and re.match(r"\s+[\w-]+,", s[end:]):
+            continue
+        if re.search(r"(?<![\w-])" + re.escape(repl) + r"(?![\w-])", lower):
+            continue
+        if s[start].isupper():
+            repl = repl[0].upper() + repl[1:]
+        out.append((start, end, repl))
+    return out
+
 NEGATORS = {"not", "no", "never", "neither", "nor", "none", "without", "cannot", "nobody", "nothing", "nowhere"}
 HEDGES = {"may", "might", "could", "would", "can", "whether", "if", "possibly", "perhaps", "probably", "likely", "unlikely",
           "hypothesis", "hypothesized", "hypothesised", "hypothesize", "suggest", "suggests", "suggested", "speculated", "or"}
@@ -591,16 +638,18 @@ def hard_antonym_flip(s, texts, rng):
     activates -> inhibits, earlier -> later). Refused when the antonym is already in the sentence
     (it may hold too), when a negation or hedge comes just before, or inside a quotation."""
     lower = s.lower()
-    cands = [m for m in re.finditer(r"(?<![\w-])[a-z]+(?![\w-])", s) if m.group(0) in EXTRA_FLIP_MAP
+    cands = [(m.start(), m.end(), EXTRA_FLIP_MAP[m.group(0)]) for m in re.finditer(r"(?<![\w-])[a-z]+(?![\w-])", s) if m.group(0) in EXTRA_FLIP_MAP
              and not re.search(r"\b" + re.escape(EXTRA_FLIP_MAP[m.group(0)]) + r"\b", lower) and not _blocked_before(s, m.start())
              and not (m.group(0).startswith("allow") and s[m.end():m.end() + 4] == " for")
              and not re.search(r"[a-z]\s[A-Z][a-z]+\s$", s[:m.start()])]  # "Ulmus minor", "Asia Minor": part of a name
+    # A cause made a concession or the reverse (CONCESSION_FLIPS). Appended only when the sentence holds one, so
+    # every other sentence shuffles and draws exactly as before and the generator stays hard-v2.
+    cands += concession_flips(s)
     rng.shuffle(cands)
-    for m in cands:
-        repl = EXTRA_FLIP_MAP[m.group(0)]
-        new, ne = _apply(s, m.start(), m.end(), repl)
-        if _contra_ok(s, new, m.start(), ne, texts):
-            return new, f"{m.group(0)} -> {repl}"
+    for start, end, repl in cands:
+        new, ne = _apply(s, start, end, repl)
+        if _contra_ok(s, new, start, ne, texts):
+            return new, f"{s[start:end]} -> {repl}"
     return None
 
 
@@ -626,7 +675,8 @@ def hard_order_swap(s, texts, rng):
     "10 and 20, respectively" -> "20 and 10, respectively", "A is larger than B" -> "B is larger than A",
     "A defeated B" -> "B defeated A" (a role swap), "a flight from Toronto to London" -> "from London to Toronto"
     (a direction swap, after a verb of movement only), "developed by A and published by B" -> "developed by B and
-    published by A" (a credits swap: two different roles, two names)."""
+    published by A" (a credits swap: two different roles, two names), "A, the son of B" -> "B, the son of A" (a
+    kinship swap: a relation with a direction, two names)."""
     pats = []
     m = re.search(r"\bfrom (" + VAL + r") to (" + VAL + r")(?![\w])", s)
     if m and CHANGE_VERBS.search(s) and m.group(1) != m.group(2):
@@ -663,6 +713,15 @@ def hard_order_swap(s, texts, rng):
             and not re.match(r"\s(?:del|de|la|von|van|der|of|y|&)\b", s[m.end("a"):]) and not re.match(r"\s(?:del|de|la|von|van|der|of|y|&)\b", s[m.end("b"):]) \
             and m.group("a").split()[0] not in LEAD_WORDS and m.group("b").split()[0] not in LEAD_WORDS:
         pats.append((m.span("a"), m.span("b"), "credits"))
+    # Who is whose: "Yamato Takeru, the son of Emperor Keiko" -> "Emperor Keiko, the son of Yamato Takeru". Only
+    # relations that cannot hold both ways (a son's father is not his son; a brother's brother is), two different
+    # names (a father and a son share a surname, so one shared word is allowed here, unlike the credits above),
+    # neither cut short by a particle or a regnal number ("son of Henry VIII", "Duke of Kent").
+    m = KIN_RE.search(s)
+    if m and m.group("a") != m.group("b") \
+            and not re.match(r"\s(?:del|de|la|von|van|der|of|y|&|[IVX]+\b)", s[m.end("b"):]) and not re.match(r"\s(?:del|de|la|von|van|der|of|y|&|[IVX]+\b)", s[m.end("a"):]) \
+            and m.group("a").split()[0] not in LEAD_WORDS and m.group("b").split()[0] not in LEAD_WORDS:
+        pats.append((m.span("a"), m.span("b"), "kinship"))
     rng.shuffle(pats)
     for (s1, e1), (s2, e2), what in pats:
         a, b = s[s1:e1], s[s2:e2]
@@ -670,6 +729,20 @@ def hard_order_swap(s, texts, rng):
         if not _blocked_before(s, s1) and _contra_ok(s, new, s1, e2, texts):
             return new, f"order swapped ({what}): {a} and {b}"
     return None
+
+
+# "NAME, the son of NAME" and "NAME was the son of NAME": the kinship, teaching and succession lines of biographies.
+# Each relation here has a direction (a father is not his son's son, a successor not her predecessor's successor), so
+# the two names trading places states a fact the passage denies while every word stays. Symmetric relations (brother,
+# sister, wife, husband, cousin, partner, rival, ally) are left out: "A, the brother of B" holds the other way too.
+# The second name must end the phrase (a stop, a conjunction, a verb, a preposition or an article follows), so "the
+# daughter of Lebanese immigrants" and "a disciple of the Greek philosopher" give no name; a four-word run such as
+# "British Prime Minister Tony Blair" is longer than a name and gives none either, which loses a swap but never
+# makes a wrong one. On the 2026-12-06 Commons (19,792 atoms) 7 sentences carry the shape and 4 swap; the shape is
+# rare in the Commons and common in the gold set's relation contradictions, which is why it is taught.
+KIN_ROLES = r"(?:son|daughter|father|mother|grandson|granddaughter|grandfather|grandmother|nephew|niece|uncle|aunt|student|pupil|teacher|mentor|successor|predecessor|widow|widower|heir|heiress|disciple|apprentice|godson|goddaughter|godfather|godmother|stepson|stepdaughter|stepfather|stepmother|father-in-law|mother-in-law|son-in-law|daughter-in-law)"
+KIN_ADJ = r"(?:(?:eldest|elder|oldest|older|younger|youngest|only|first|second|third|fourth|adopted|illegitimate|natural|surviving|posthumous|favourite|favorite|former|future) )?"
+KIN_RE = re.compile(r"\b(?P<a>" + NAME + r")(?:,| (?:is|was|became)) (?:the |an? )?" + KIN_ADJ + r"(?P<rel>" + KIN_ROLES + r") of (?:the )?(?P<b>" + NAME + r")(?=[,.;:!?)]|$|\s(?:and|or|who|whom|whose|which|was|is|were|are|has|had|have|became|died|born|in|at|on|by|from|since|until|during|after|before|when|while|for|with|as|to|but|that|the|an?|his|her|their|its|[IVX]+|de|del|la|von|van|der|of|y|&)\b)")
 
 
 # "<role> by NAME, and <other role> by NAME": the credit lines of films, games, books, buildings and records. The
@@ -967,10 +1040,22 @@ RELATION_SHIFTS = [("directed by", "produced by", FILM_MUSIC), ("produced by", "
                    ("detects", "predicts", None), ("detect", "predict", None)]
 # Added clauses only go on sentences that report a finding (research) or an event (everything else),
 # so the clause reads as a plausible extra detail rather than as noise a model could spot by its oddness.
+# Each pool is drawn in a seeded random order and the first clause whose content words are absent from every
+# passage is used, so a wider pool means fewer sentences refused and fewer repeats of one string: with the four
+# general and three research clauses of hard-v2 the 676 added_clause rows of the 5 December 2026 build used six
+# strings, the commonest 165 times, a shortcut a model can learn as "this ending means not covered". The cause
+# clauses ("after an engine failure") answer the near-miss gold lines that add a cause the passage never gives.
 ADDONS_RESEARCH = [", a result later replicated in a second independent cohort", ", according to a later independent review",
-                   ", a finding that held in every subgroup analysed"]
+                   ", a finding that held in every subgroup analysed", ", with the effect strongest among older participants",
+                   ", although the authors caution that the sample was small", ", a pattern that disappeared after adjusting for income",
+                   ", an effect confirmed in a follow-up trial two years later", ", with no difference between male and female participants",
+                   ", which the authors attribute to a change in diet", ", a result the funding agency has since disputed"]
 ADDONS_GENERAL = [", according to a later independent review", " despite strong public opposition", " after years of delays",
-                  " with support from the national government"]
+                  " with support from the national government", " after a lengthy legal dispute", " following a public referendum",
+                  " at a ceremony attended by foreign dignitaries", " as part of a wider programme of reforms",
+                  " under a scheme funded by private donors", ", the first of its kind in the country", " in response to a court ruling",
+                  " after a fire destroyed its predecessor", " because of an engine failure", " to replace an earlier wooden structure",
+                  " following a merger with its main rival", " after the original architect resigned"]
 FINDING_RE = re.compile(r"\b(found|find|finds|showed|shows|show|demonstrated|demonstrates|revealed|reveals|observed|improved|improves|reduced|reduces|increased|increases|achieved|achieves|outperformed|outperforms|associated)\b")
 EVENT_RE = re.compile(r"\b(founded|opened|built|released|elected|formed|established|published|launched|signed|appointed|completed|introduced|created|began|premiered|inaugurated|constructed|acquired)\b")
 RESEARCH_SOURCES = {"arxiv", "pubmed"}

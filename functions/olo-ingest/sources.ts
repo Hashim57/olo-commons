@@ -324,7 +324,28 @@ export function wikidataSearchIds(r: any): string[] {
  * percent) against 67 of 160 (42 percent) before, and what is kept comes from
  * americana and university library scans, government documents, the National
  * Security Archive, NASA technical reports, dictionaries and manuals.
+ *
+ * The window, measured on 2026-12-04: the cron budget is 8 candidates a run
+ * over 11 sources, so each source is asked for one, and until today the search
+ * asked for `n * 4` rows, four, from a random page in 1 to 200. That is a pool
+ * of 800 items, the most downloaded, and the source had stored 563 of them:
+ * ten random pages of four gave 40 docs, 19 candidates, 10 already stored, 6
+ * stubs and 3 new, and the source added 7 atoms in the day (96 runs). The
+ * search's deep paging limit is 10,000 results (page times rows; beyond it the
+ * Archive answers 507 DEEP_PAGING), so the window is now ARCHIVE_ROWS rows,
+ * 50, from a random page in 1 to ARCHIVE_PAGES, 200, whatever the budget: the
+ * whole 10,000 the search will page. The same ten pages at 50 rows gave 500
+ * docs, 207 candidates, 23 stored, 43 stubs, 1 with an email address and 140
+ * new, so a run that asks for one candidate has about 14 to choose from
+ * instead of a 7 percent chance of one.
  */
+export const ARCHIVE_ROWS = 50;
+export const ARCHIVE_PAGES = 200;
+export const ARCHIVE_DEEP_PAGING_LIMIT = 10000;
+/** The random page one run reads, in 1 to ARCHIVE_PAGES. */
+export function archivePage(random: () => number = Math.random, pages = ARCHIVE_PAGES): number {
+  return 1 + Math.floor(Math.min(0.999999, Math.max(0, random())) * pages);
+}
 export const ARCHIVE_EXCLUDED_COLLECTIONS = [
   'opensource', 'community', 'opensource_media', // Community Texts, as uploaded
   'booksbylanguage', 'folkscanomy',              // Community Texts, re-shelved by language and by subject
@@ -335,12 +356,12 @@ export const ARCHIVE_EXCLUDED_COLLECTIONS = [
 ];
 export const ARCHIVE_QUERY = `mediatype:texts AND description:* AND licenseurl:(*publicdomain* OR *zero* OR *by*) AND NOT licenseurl:(*nc* OR *nd*) AND NOT collection:(${ARCHIVE_EXCLUDED_COLLECTIONS.join(' OR ')})`;
 
-export function archiveSearchUrl(n: number, page: number): string {
+export function archiveSearchUrl(page: number, rows = ARCHIVE_ROWS): string {
   const p = new URLSearchParams();
   p.set('q', ARCHIVE_QUERY);
   for (const f of ['identifier', 'title', 'description', 'creator', 'date', 'licenseurl']) p.append('fl[]', f);
   p.append('sort[]', 'downloads desc');
-  p.set('rows', String(Math.min(n * 4, 40)));
+  p.set('rows', String(rows));
   p.set('page', String(page));
   p.set('output', 'json');
   return `https://archive.org/advancedsearch.php?${p.toString()}`;
@@ -421,6 +442,63 @@ export function arxivFeedCandidates(xml: string): (Candidate & { announce?: stri
     if (!id || !/^(?:[a-z-]+(?:\.[A-Z]{2})?\/)?\d{4}\.?\d{3,5}(?:v\d+)?$/.test(id) || !title || abs.length < 100) continue;
     const ver = (id.match(/v(\d+)$/) || [])[1];
     out.push({ external_id: id, url: `https://arxiv.org/abs/${id}`, title, summary: abs.slice(0, 600), content: abs, authors: authors.length ? authors : undefined, published_at: pub ? pub.slice(0, 10) : undefined, licence: 'arXiv.org perpetual non-exclusive licence (abstract)', source_revision: ver ? `v${ver}` : undefined, doi, announce: announce || undefined });
+  }
+  return out;
+}
+
+/**
+ * arXiv's OAI-PMH interface (oaipmh.arxiv.org, a third host beside the listing feed and the export API): the
+ * records of one archive updated since a date, in the arXivRaw format, which carries every version with its date,
+ * the licence URL, the DOI and the abstract. The listing feed is empty from Saturday 05:00 UTC until Monday's
+ * announcement (arXiv announces Sunday to Thursday nights; measured 5 December 2026: `<feed>` with no entry for
+ * cs.AI, econ, q-bio and math.OC, and every run from 05:48 UTC fell to the export API, which the shared egress IP
+ * gets 429 from). The OAI route fills the weekend from the last announcement days. Only the small archives are
+ * asked: the ARXIV_OAI_DAYS-day window measured on Saturday 5 December 2026 at 300 to 360 KB in 0.6 to 2.1 s for
+ * econ, q-bio and q-fin (116 to 150 records, every one a candidate) and 1.1 to 1.3 MB in 2.5 to 3.4 s for eess and
+ * stat (418 and 475); `cs` is 1,300 records and 4.2 MB for a single day, too heavy for a 15-minute run, `math` 2 MB.
+ */
+export const ARXIV_OAI_SETS = ['econ', 'q-bio', 'q-fin', 'stat', 'eess'];
+export const ARXIV_OAI_DAYS = 3;
+
+export function arxivOaiUrl(set: string, from: string): string {
+  return `https://oaipmh.arxiv.org/oai?verb=ListRecords&metadataPrefix=arXivRaw&set=${encodeURIComponent(set)}&from=${encodeURIComponent(from)}`;
+}
+
+/** The `from` date for the OAI route: ARXIV_OAI_DAYS days before `now`, as YYYY-MM-DD (UTC), so the window always
+ *  holds at least one announcement day (Thursday night's from a Sunday run). */
+export function arxivOaiFrom(now: Date = new Date()): string {
+  return new Date(now.getTime() - ARXIV_OAI_DAYS * 86400e3).toISOString().slice(0, 10);
+}
+
+/** One of ARXIV_OAI_SETS at random. */
+export function arxivOaiSet(random: () => number = Math.random): string {
+  return ARXIV_OAI_SETS[Math.min(ARXIV_OAI_SETS.length - 1, Math.floor(random() * ARXIV_OAI_SETS.length))];
+}
+
+/**
+ * arXivRaw OAI records -> candidates, the same shape as `arxivCandidates` gives for the export API and
+ * `arxivFeedCandidates` for the listing feed, so a paper found by any route is one atom: external_id `2612.05905v1`
+ * from the record's `<id>` and its last `<version>`, the same url, revision and licence line, published_at from the
+ * first version's date (the API's `<published>`), authors from the one `<authors>` line split on commas and "and"
+ * (affiliations in brackets dropped first, as in the feed), the DOI from `<doi>`. A record whose abstract is under
+ * 100 characters is a stub and is dropped, as on the other routes.
+ */
+export function arxivOaiCandidates(xml: string): Candidate[] {
+  const out: Candidate[] = [];
+  for (const m of String(xml || '').matchAll(/<record>([\s\S]*?)<\/record>/g)) {
+    const e = m[1];
+    const id = ((e.match(/<id>(.*?)<\/id>/) || [])[1] || '').trim();
+    const versions = Array.from(e.matchAll(/<version version="(v\d+)">([\s\S]*?)<\/version>/g));
+    const ver = versions.length ? versions[versions.length - 1][1] : '';
+    const firstDate = versions.length ? (versions[0][2].match(/<date>(.*?)<\/date>/) || [])[1] : undefined;
+    const title = clean(delatex((e.match(/<title>([\s\S]*?)<\/title>/) || [])[1]));
+    const abs = clean(delatex((e.match(/<abstract>([\s\S]*?)<\/abstract>/) || [])[1]));
+    const line = clean(delatex((e.match(/<authors>([\s\S]*?)<\/authors>/) || [])[1]));
+    const authors = line.replace(/\s*\([^()]*(?:\([^()]*\)[^()]*)*\)/g, '').split(/\s*,\s*|\s+and\s+/).map(a => a.trim()).filter(Boolean);
+    const doi = bareDoi((e.match(/<doi>(.*?)<\/doi>/) || [])[1]);
+    if (!id || !ver || !/^(?:[a-z-]+(?:\.[A-Z]{2})?\/)?\d{4}\.?\d{3,5}$/.test(id) || !title || abs.length < 100) continue;
+    const pub = firstDate && !isNaN(Date.parse(firstDate)) ? new Date(firstDate).toISOString().slice(0, 10) : undefined;
+    out.push({ external_id: `${id}${ver}`, url: `https://arxiv.org/abs/${id}${ver}`, title, summary: abs.slice(0, 600), content: abs, authors: authors.length ? authors : undefined, published_at: pub, licence: 'arXiv.org perpetual non-exclusive licence (abstract)', source_revision: ver, doi });
   }
   return out;
 }
