@@ -92,7 +92,7 @@ async function wikidataByIds(ids: string[], n: number): Promise<Candidate[]> {
 async function getOpenAlex(url: string) {
   try { return await get(url); } catch (e) {
     const m = e instanceof Error ? e.message : String(e);
-    throw new Error(/^429 /.test(m) ? `${m} (OpenAlex daily budget used up: set the OPENALEX_KEY secret)` : m);
+    throw new Error(/^429 /.test(m) ? `${m} (daily budget used up: set OPENALEX_KEY)` : m);
   }
 }
 // Europeana takes its key in the query string; keep it out of error messages, which end up in the run note.

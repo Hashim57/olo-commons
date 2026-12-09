@@ -1,6 +1,6 @@
 // deno test tests/
 import { assert, assertEquals } from './_assert.ts';
-import { collect, composeNote, errorNote, errorText, failedInNote, redactSecrets, restingInNote, restingNote, restingSources } from '../functions/olo-ingest/runlog.ts';
+import { collect, composeNote, errorNote, errorText, failedInNote, foldQueries, redactSecrets, restingInNote, restingNote, restingSources } from '../functions/olo-ingest/runlog.ts';
 
 Deno.test('errorText flattens an Error to one bounded line', () => {
   assertEquals(errorText(new Error('403 https://catalog.data.gov/api/3/action/package_search?rows=9')), '403 https://catalog.data.gov/api/3/action/package_search?rows=9');
@@ -136,4 +136,25 @@ Deno.test('a resting run neither ends nor counts in the streak, so a dead source
   assertEquals(restingSources(notes, slugs, new Date('2026-11-20T12:03:00Z')).size, 0);
   // Three failures and no rest is not yet a streak.
   assertEquals(restingSources(notes.slice(0, 1).concat(notes.slice(2)), slugs, new Date('2026-11-20T11:18:00Z')).size, 0);
+});
+
+Deno.test('errorText folds a long URL query string so the fix named after it still fits', () => {
+  const url = 'https://api.openalex.org/works?filter=has_abstract:true,is_oa:true,is_retracted:false,type:article&sample=8&seed=41';
+  const msg = `429 ${url} (daily budget used up: set OPENALEX_KEY)`;
+  assertEquals(errorText(new Error(msg)), '429 https://api.openalex.org/works?… (daily budget used up: set OPENALEX_KEY)');
+  // A message that fits keeps its query string.
+  assertEquals(errorText(new Error('403 https://catalog.data.gov/api/3/action/package_search?rows=9')), '403 https://catalog.data.gov/api/3/action/package_search?rows=9');
+  // Still bounded when the folded message is too long, and a credential never comes back.
+  assert(errorText(new Error(`500 ${url}&api_key=SECRET123 ${'y'.repeat(200)}`)).length <= 90);
+  assert(!errorText(new Error(`500 ${url}&api_key=SECRET123 ${'y'.repeat(200)}`)).includes('SECRET123'));
+  // The source is still read as failed from the note, so resting is unchanged.
+  const note = 'cron' + errorNote([{ slug: 'openalex', message: msg }]);
+  assert(failedInNote(note, ['openalex', 'arxiv']).has('openalex'));
+  assert(note.includes('OPENALEX_KEY'));
+});
+
+Deno.test('foldQueries keeps the host and path and leaves text without a query alone', () => {
+  assertEquals(foldQueries('a https://x.org/p?q=1&r=2 b https://y.org/z c'), 'a https://x.org/p?… b https://y.org/z c');
+  assertEquals(foldQueries('(see https://x.org/p?q=1)'), '(see https://x.org/p?…)');
+  assertEquals(foldQueries('no url here?'), 'no url here?');
 });
