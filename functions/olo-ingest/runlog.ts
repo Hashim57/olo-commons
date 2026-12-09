@@ -18,11 +18,26 @@ export function redactSecrets(s: string): string {
   return s.replace(SECRET_PARAM, '$1***');
 }
 
-/** One line of text for an error thrown by a connector: no newlines, no stack, no credentials, bounded. */
+/** A URL's query string, from the ? to the next space or closing bracket. */
+const QUERY = /(https?:\/\/[^\s?()]+)\?[^\s()]*/g;
+
+/** The message with every URL query string folded to "?…", so the words after a long URL still fit. */
+export function foldQueries(s: string): string {
+  return s.replace(QUERY, '$1?…');
+}
+
+/**
+ * One line of text for an error thrown by a connector: no newlines, no stack, no credentials, bounded. A message
+ * over the bound has its URL query strings folded before it is cut. Why: on 9 December 2026 every OpenAlex error in
+ * the run log read "429 https://api.openalex.org/works?filter=has_abstract:true,is_oa:true,is_retracted:false…",
+ * because the query string used up the 90 characters and cut off the clause getOpenAlex appends to name the fix
+ * ("daily budget used up: set OPENALEX_KEY", now shorter too). A message that fits is kept as it is.
+ */
 export function errorText(e: unknown): string {
   const raw = e instanceof Error ? e.message : typeof e === 'string' ? e : (() => { try { return JSON.stringify(e); } catch { return String(e); } })();
-  const flat = redactSecrets(String(raw ?? '')).replace(/\s+/g, ' ').trim();
+  let flat = redactSecrets(String(raw ?? '')).replace(/\s+/g, ' ').trim();
   if (!flat) return 'unknown error';
+  if (flat.length > PER_MESSAGE) flat = foldQueries(flat);
   return flat.length > PER_MESSAGE ? flat.slice(0, PER_MESSAGE - 1) + '…' : flat;
 }
 
