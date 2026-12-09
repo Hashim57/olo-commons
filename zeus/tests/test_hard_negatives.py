@@ -563,3 +563,18 @@ def test_antonym_flip_leaves_schedules_qualified_causes_quotes_and_one_word_conc
     s = "Exports of copper rose sharply after the new port was completed."
     assert bd.hard_antonym_flip(s, [s], rng()) == ("Exports of copper fell sharply after the new port was completed.", "rose -> fell")
     assert bd.concession_flips(s) == []
+
+
+def test_antonym_flip_turns_a_verdict():
+    s = "The jury convicted the former director of fraud after a six week trial in Leeds."
+    new, what = bd.hard_antonym_flip(s, [s], rng())
+    assert new == "The jury acquitted the former director of fraud after a six week trial in Leeds."
+    assert what == "convicted -> acquitted"
+    s = "The appeal court upheld the ruling against the mining company in March."
+    assert bd.hard_antonym_flip(s, [s], rng())[0] == "The appeal court overturned the ruling against the mining company in March."
+    s = "New tests on the executed man find him guilty of committing the crime."
+    assert bd.hard_antonym_flip(s, [s], rng())[0] == "New tests on the executed man find him innocent of committing the crime."
+    # one way and negation-aware: innocent never becomes guilty, and "not guilty" is left alone
+    assert "innocent" not in bd.EXTRA_FLIP_MAP
+    s = "The court found the two men not guilty of the charges brought in Leeds."
+    assert bd.hard_antonym_flip(s, [s], rng()) is None

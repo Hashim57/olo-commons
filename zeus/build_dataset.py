@@ -498,10 +498,19 @@ EXTRA_FLIPS = [("rose", "fell"), ("rises", "falls"), ("risen", "fallen"), ("grew
                ("victory", "defeat"), ("predecessor", "successor"), ("preceded", "followed"),
                ("senior", "junior"), ("acute", "chronic"), ("benign", "malignant"), ("dominant", "recessive"),
                ("hydrophobic", "hydrophilic"), ("aerobic", "anaerobic"), ("voluntary", "mandatory"),
-               ("declined", "rose"), ("declining", "rising"), ("richer", "poorer")]
+               ("declined", "rose"), ("declining", "rising"), ("richer", "poorer"),
+               # Verdicts (2026-12-09): a confirmation of guilt read as an exoneration is the shape of the first
+               # gold line of 9 December ("find him guilty" against "cleared him"); Wikinews and court records
+               # carry many such sentences and no pair here turned one. Not "conviction": "his religious
+               # conviction" is a belief, not a verdict.
+               ("convicted", "acquitted"),
+               ("upheld", "overturned"), ("upholds", "overturns"), ("uphold", "overturn")]
 EXTRA_ONE_WAY = [("early", "late"), ("less", "more"), ("upper", "lower"), ("approved", "rejected"), ("defeated", "lost to"),
                  ("reduced", "increased"), ("reduces", "increases"), ("reduce", "increase"), ("reduction", "increase"),
-                 ("northeast", "southwest"), ("northwest", "southeast"), ("southeast", "northwest"), ("southwest", "northeast")]
+                 ("northeast", "southwest"), ("northwest", "southeast"), ("southeast", "northwest"), ("southwest", "northeast"),
+                 # one way: "innocent civilians" must never become "guilty civilians"; "not guilty" is refused by
+                 # the negation check before the word
+                 ("guilty", "innocent")]
 EXTRA_FLIP_MAP = {}
 for _a, _b in EXTRA_FLIPS:
     EXTRA_FLIP_MAP.setdefault(_a, _b)
