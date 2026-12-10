@@ -9,7 +9,9 @@ struct RootView: View {
     @EnvironmentObject var voice: Voice
     @EnvironmentObject var companion: Companion
     @EnvironmentObject var hands: HandsFree
+    @EnvironmentObject var places: PrivatePlaces
     @ObservedObject private var pending = PendingAsk.shared
+    @ObservedObject private var screens = PendingScreen.shared
     @ObservedObject private var entries = PendingEntry.shared
     @Environment(\.scenePhase) private var phase
     @State private var tab: AppTab = .olo
@@ -28,6 +30,8 @@ struct RootView: View {
         .sheet(isPresented: $model.showPlans) { PlansView(store: model.purchases) }
         .sheet(item: $hands.quickAsk) { request in QuickAskView(request: request).id(request.id) }
         .fullScreenCover(item: $hands.talk) { request in TalkToOloView(request: request).id(request.id) }
+        .sheet(item: $hands.look) { request in LookAndCheckView(request: request, sent: { tab = .olo }).id(request.id) }
+        .fullScreenCover(isPresented: $hands.liveCheck) { LiveCheckView() }
         .onOpenURL { url in
             // olo://ask?listen=1 and olo://talk are voice; every other olo:// link is as before.
             if let entry = VoiceEntry.parse(url) { hands.handle(entry); return }
@@ -52,7 +56,12 @@ struct RootView: View {
                 UserDefaults.standard.set(l.google != nil && l.google?.brokenReason == nil, forKey: AppModel.googleLinkedKey)
             }
             refreshCompanion()
+            takeScreen()
+            await dayHelpers()
+            await places.apply(to: model)
+            await model.checkWatchedClaims()
         }
+        .onChange(of: screens.screen) { _, _ in takeScreen() }
         .onChange(of: pending.question) { _, question in
             guard let question, !question.isEmpty else { return }
             pending.question = nil
@@ -64,12 +73,38 @@ struct RootView: View {
             if now == .active {
                 // The Ask Olo control and shortcut leave a note for the app to open Quick Ask.
                 if QuickAskSignal.take() { hands.openQuickAsk() }
-                Task { await calendar.reload(); refreshCompanion() }
+                Task {
+                    await calendar.reload(); refreshCompanion()
+                    await dayHelpers()
+                    await places.apply(to: model)
+                }
             }
         }
         .onChange(of: entries.entry) { _, _ in takeEntry() }
         .onChange(of: hands.showChat) { _, _ in tab = .olo }
         .onChange(of: model.mood) { _, _ in refreshCompanion() }
+    }
+
+    /// A shortcut asked for Silent Ask, Live check, or Fact-check and Point and ask.
+    private func takeScreen() {
+        guard let screen = screens.screen, !model.needsTerms else { return }
+        screens.screen = nil
+        switch screen {
+        case .silentAsk: hands.openQuickAsk(listen: false, silent: true)
+        case .liveCheck: hands.quickAsk = nil; hands.talk = nil; hands.liveCheck = true
+        case .look(let request): hands.look = request
+        }
+    }
+
+    /// Rewrites the pre-meeting briefs and tonight's replay from the calendar as it stands.
+    private func dayHelpers() async {
+        await companion.scheduleMeetingBriefs(upcoming: calendar.upcoming)
+        if UserDefaults.standard.bool(forKey: Companion.replayKey) {
+            let open = await calendar.openReminderTitles()
+            let done = await calendar.completedToday()
+            let text = DayAssist.replay(day: Date(), events: calendar.upcoming, openTasks: open, doneTasks: done, tomorrow: calendar.upcoming)
+            await companion.scheduleReplay(text: text)
+        }
     }
 
     /// A home-screen action or the Talk to Olo shortcut asked for a voice screen.

@@ -11,7 +11,7 @@ options:
 settings:
   base:
     MARKETING_VERSION: "2.0.0"
-    CURRENT_PROJECT_VERSION: "2"
+    CURRENT_PROJECT_VERSION: "7"
     SWIFT_VERSION: "5.0"
     DEVELOPMENT_TEAM: ""
     TARGETED_DEVICE_FAMILY: "1"
@@ -48,6 +48,10 @@ targets:
         NSRemindersFullAccessUsageDescription: Olo shows the reminders due today and adds the ones you ask for.
         NSMicrophoneUsageDescription: "Olo uses the microphone so you can ask by voice: dictation, Quick Ask, Talk to Olo, and Hey Olo when you turn it on."
         NSSpeechRecognitionUsageDescription: Olo turns what you say into text for your question. Hey Olo listens only when you turn it on, and recognises speech on this iPhone.
+        NSPhotoLibraryUsageDescription: Olo reads the text in the screenshot or photo you choose to fact-check, on this iPhone. Only the text is sent, never the picture.
+        NSCameraUsageDescription: Point and ask takes a photo so Olo can read the text in it on this iPhone. The photo is not sent or kept.
+        NSLocationWhenInUseUsageDescription: Olo checks on this iPhone whether you are in one of your private places, to turn Private on. Your location is never sent.
+        NSMotionUsageDescription: With AirPods in, Olo reads your head movement on this iPhone so you can answer yes or no with a nod or a shake. It is never sent.
         # "Keep listening on the Home Screen" (Settings, Hands free, off until turned on): Hey Olo keeps the
         # microphone while Olo is still running in the background and reads the answer aloud.
         UIBackgroundModes: [audio]

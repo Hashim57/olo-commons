@@ -197,6 +197,7 @@ final class AppModel: ObservableObject {
     /// name so the screen can say it was used.
     func spokenContent(_ text: String) async -> (content: String, calendar: String?) {
         guard let day = await dayAttachment(for: text).attachment else { return (text, nil) }
+        recordCalendarShare(text)
         return (MessageComposer.compose(question: text, attachments: [day]).content, day.name)
     }
 
@@ -229,6 +230,7 @@ final class AppModel: ObservableObject {
                 calendarNote = day.notes
                 if let a = day.attachment {
                     sent.append(a)
+                    self.recordCalendarShare(text)
                     if self.items.indices.contains(userIndex) { self.items[userIndex].attached.append(a.name) }
                 }
                 if self.items.indices.contains(index) { self.items[index].status = "Thinking"; self.items[index].notices = calendarNote }

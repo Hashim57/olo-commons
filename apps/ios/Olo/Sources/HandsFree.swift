@@ -23,6 +23,8 @@ final class HandsFree: ObservableObject {
         var listen = true
         /// Say "Go ahead, I'm listening." before listening (a shake does; a tap does not).
         var cue = false
+        /// Silent Ask: typed, answered on screen, never read aloud (the Silent Ask shortcut).
+        var silent = false
     }
 
     struct TalkRequest: Identifiable, Equatable {
@@ -39,6 +41,10 @@ final class HandsFree: ObservableObject {
 
     @Published var quickAsk: QuickAskRequest? { didSet { if quickAsk != oldValue { refresh() } } }
     @Published var talk: TalkRequest? { didSet { if talk != oldValue { refresh() } } }
+    /// Live check is open and holds the microphone: Hey Olo and shake to ask wait until it closes.
+    @Published var liveCheck = false { didSet { if liveCheck != oldValue { refresh() } } }
+    /// Fact-check a screenshot or a photo, or point the camera and ask (LookAndCheck.swift).
+    @Published var look: LookRequest?
     /// Set when a voice screen wants the chat to show a conversation; RootView switches tab.
     @Published var showChat = 0
 
@@ -116,10 +122,10 @@ final class HandsFree: ObservableObject {
 
     // MARK: Opening the voice screens
 
-    func openQuickAsk(question: String = "", listen: Bool = true, cue: Bool = false) {
+    func openQuickAsk(question: String = "", listen: Bool = true, cue: Bool = false, silent: Bool = false) {
         guard model?.needsTerms == false else { return }
         talk = nil
-        quickAsk = QuickAskRequest(question: question, listen: listen && question.isEmpty, cue: cue)
+        quickAsk = QuickAskRequest(question: question, listen: listen && question.isEmpty && !silent, cue: cue && !silent, silent: silent)
     }
 
     func openTalk(conversationId: Int? = nil) {
@@ -154,9 +160,9 @@ final class HandsFree: ObservableObject {
     // MARK: What should be running
 
     private var termsAccepted: Bool { model?.needsTerms == false }
-    private var wakeWanted: Bool { termsAccepted && heyOlo && quickAsk == nil && talk == nil && (foreground || heyOloBackground) }
+    private var wakeWanted: Bool { termsAccepted && heyOlo && quickAsk == nil && talk == nil && !liveCheck && (foreground || heyOloBackground) }
     private var shakeWanted: Bool {
-        termsAccepted && shakeToAsk && quickAsk == nil && talk == nil && (foreground || (heyOlo && heyOloBackground))
+        termsAccepted && shakeToAsk && quickAsk == nil && talk == nil && !liveCheck && (foreground || (heyOlo && heyOloBackground))
     }
 
     /// Starts and stops Hey Olo and the shake watcher to match the settings and what is on screen.

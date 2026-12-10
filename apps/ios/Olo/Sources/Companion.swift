@@ -69,6 +69,49 @@ final class Companion: ObservableObject {
         }
     }
 
+    // MARK: Pre-meeting briefs and the evening replay (10 December 2026)
+
+    static let meetingBriefsKey = "olo.meetingBriefs"
+    static let replayKey = "olo.eveningReplay"
+    /// iOS keeps at most 64 pending notifications per app; the briefs take no more than this.
+    static let maxMeetingBriefs = 20
+
+    /// A notification ten minutes before each meeting in the week ahead: what it is, where, and what
+    /// follows it. Rewritten from the calendar as it stands each time Olo opens.
+    func scheduleMeetingBriefs(upcoming: [PlanEvent]) async {
+        let center = UNUserNotificationCenter.current()
+        let pending = await center.pendingNotificationRequests()
+        center.removePendingNotificationRequests(withIdentifiers: pending.map(\.identifier).filter { $0.hasPrefix("olo.meeting.") })
+        guard UserDefaults.standard.bool(forKey: Companion.meetingBriefsKey) else { return }
+        let granted = (try? await center.requestAuthorization(options: [.alert, .sound])) ?? false
+        guard granted else { return }
+        for note in DayAssist.meetingBriefs(upcoming, now: Date(), limit: Companion.maxMeetingBriefs) {
+            let content = UNMutableNotificationContent()
+            content.title = note.title
+            content.body = note.body
+            content.sound = .default
+            let when = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: note.at)
+            try? await center.add(UNNotificationRequest(identifier: note.id, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: false)))
+        }
+    }
+
+    /// Tonight's replay at 21:00 as a notification. Replay my day on the Today tab reads it aloud.
+    func scheduleReplay(text: String) async {
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: ["olo.replay"])
+        guard UserDefaults.standard.bool(forKey: Companion.replayKey) else { return }
+        let granted = (try? await center.requestAuthorization(options: [.alert, .sound])) ?? false
+        guard granted else { return }
+        let cal = Calendar.current
+        guard let at = cal.date(bySettingHour: 21, minute: 0, second: 0, of: Date()), at > Date() else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "Your day in a minute"
+        content.body = text
+        content.sound = .default
+        let when = cal.dateComponents([.year, .month, .day, .hour, .minute], from: at)
+        try? await center.add(UNNotificationRequest(identifier: "olo.replay", content: content, trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: false)))
+    }
+
     func cancelBriefs() {
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: (0..<3).map { "olo.brief.\($0)" })
     }

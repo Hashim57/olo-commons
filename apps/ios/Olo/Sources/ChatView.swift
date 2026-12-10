@@ -102,6 +102,9 @@ struct ChatView: View {
                 // The fastest ways in, said where people first look (Settings, Ask Olo in a second, has the steps).
                 Label("Shake your iPhone to ask, or set the Action Button to Ask Olo", systemImage: "iphone.radiowaves.left.and.right")
                     .font(.footnote.weight(.medium)).foregroundStyle(Color.accentColor).multilineTextAlignment(.center).padding(.horizontal, 28)
+                // New on 10 December 2026: the + button checks what other apps show you, and what is said around you.
+                Label("Tap + to fact-check a screenshot, point the camera and ask, or live check a conversation", systemImage: "checkmark.seal")
+                    .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.horizontal, 28)
                 VStack(spacing: 8) {
                     ForEach(0..<starters.count, id: \.self) { i in
                         Button { model.ask(starterPrompts[i]) } label: {
@@ -151,10 +154,19 @@ struct ChatView: View {
             if let problem = voice.problem { Text(problem).font(.caption).foregroundStyle(.red).frame(maxWidth: .infinity, alignment: .leading) }
             AttachmentBar(picking: $pickingFiles)
             HStack(alignment: .bottom, spacing: 8) {
-                Button { focused = false; pickingFiles = true } label: {
-                    Image(systemName: "paperclip.circle").font(.system(size: 32))
+                Menu {
+                    Button { focused = false; pickingFiles = true } label: { Label("Attach a file", systemImage: "paperclip") }
+                    Divider()
+                    Button { focused = false; hands.look = LookRequest(mode: .factCheck, start: .latestScreenshot) } label: {
+                        Label("Fact-check my latest screenshot", systemImage: "camera.viewfinder")
+                    }
+                    Button { focused = false; hands.look = LookRequest(mode: .factCheck) } label: { Label("Fact-check a photo", systemImage: "photo") }
+                    Button { focused = false; hands.look = LookRequest(mode: .ask, start: .camera) } label: { Label("Point and ask", systemImage: "camera") }
+                    Button { focused = false; hands.liveCheck = true } label: { Label("Live check a conversation", systemImage: "checkmark.bubble") }
+                } label: {
+                    Image(systemName: "plus.circle").font(.system(size: 32))
                 }
-                .accessibilityLabel("Attach a file")
+                .accessibilityLabel("Attach, fact-check or live check")
                 TextField("Ask Olo", text: $draft, axis: .vertical).lineLimit(1...5).focused($focused)
                     .padding(.horizontal, 14).padding(.vertical, 10)
                     .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 18))
@@ -268,7 +280,7 @@ struct MessageView: View {
                         }
                     }
                 }
-                if !item.streaming && !item.text.isEmpty { AnswerActions(text: item.text) }
+                if !item.streaming && !item.text.isEmpty { AnswerActions(text: item.text, verification: item.verification, sources: item.sources, question: model.question(before: item.id)) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }

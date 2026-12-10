@@ -6,7 +6,7 @@ import UIKit
 
 /// Who is using the speech recogniser. iOS gives an app one recognition session at a time, and
 /// four things want it: dictation in the composer, Quick Ask, Talk to Olo and "Hey Olo".
-enum MicOwner: String { case dictation, quickAsk, talk, wake }
+enum MicOwner: String { case dictation, quickAsk, talk, wake, liveCheck }
 
 /// The audio session, in one place. Recording uses play and record out of the speaker at normal
 /// volume (the "measurement" mode is quiet) with Bluetooth headsets allowed; "Hey Olo" mixes with
