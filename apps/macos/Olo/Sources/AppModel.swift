@@ -23,7 +23,9 @@ final class AppModel {
     let commons: CommonsLibrary
     let folders = FolderLibrary()
     /// The Mac's calendar, for a question about the asker's own day (MacCalendar).
-    let dayCalendar = MacCalendar()
+    @ObservationIgnored let dayCalendar = MacCalendar()
+    /// Google Calendar through olo-connect (OloKit CalendarConnect), with this session.
+    @ObservationIgnored let calendarConnect: CalendarConnect
 
     var user: SessionUser?
     var conversations: [LocalConversation] = []
@@ -90,7 +92,9 @@ final class AppModel {
     @ObservationIgnored private var bootstrapped = false
 
     init() {
-        api = OloAPI(token: Keychain.read("session"))
+        let api = OloAPI(token: Keychain.read("session"))
+        self.api = api
+        calendarConnect = CalendarConnect(token: { [api] in api.token })
         commons = CommonsLibrary(store: store)
         buildWorkspace = BuildWorkspace(api: api)
         if let data = UserDefaults.standard.data(forKey: "user.v1") { user = try? JSONDecoder().decode(SessionUser.self, from: data) }
@@ -125,6 +129,10 @@ final class AppModel {
             await refreshConversations()
             await commons.refreshIfStale()
             await flushPending()
+            // Whether Google Calendar is connected, so a question about the day knows to ask it (quietly).
+            if api.token != nil, let l = try? await calendarConnect.status() {
+                UserDefaults.standard.set(l.google != nil && l.google?.brokenReason == nil, forKey: MacCalendar.googleLinkedKey)
+            }
             await refreshLibrary()
             await refreshBrainSharing()
             resumeBackgroundBuilds()
@@ -409,13 +417,12 @@ final class AppModel {
             for p in folders.search(question) { attached.append(Attachment(kind: .folderPassage, name: p.title, text: p.text)) }
         }
         // A question about your own day carries the calendar on this Mac, and says so under the answer.
-        let day = await dayCalendar.attachment(for: question)
+        let day = await dayCalendar.attachment(for: question, google: api.token == nil ? nil : calendarConnect)
         if let a = day.attachment {
             attached.append(a)
-            updateTurn(cid, tid) { $0.notices.append("Used \(a.name) from this Mac.") }
-        } else if let why = day.withheld {
-            updateTurn(cid, tid) { $0.notices.append(why) }
+            updateTurn(cid, tid) { $0.notices.append("Used \(a.name).") }
         }
+        for note in day.notes { updateTurn(cid, tid) { $0.notices.append(note) } }
         let composed = MessageComposer.compose(question: question, attachments: attached)
         if !composed.trimmed.isEmpty {
             updateTurn(cid, tid) { $0.notices.append("Only the start of \(composed.trimmed.joined(separator: ", ")) was sent, to keep the question a sensible size.") }

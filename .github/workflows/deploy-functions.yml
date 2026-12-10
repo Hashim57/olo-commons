@@ -26,7 +26,7 @@ on:
     inputs:
       functions:
         description: 'Space-separated function names to deploy'
-        default: 'olo-ingest olo-query olo-answer olo-feedback olo-brain-ask'
+        default: 'olo-ingest olo-query olo-answer olo-feedback olo-brain-ask olo-connect'
         required: true
 
 permissions:
@@ -54,6 +54,7 @@ jobs:
           npx --yes esbuild functions/olo-answer/index.ts --format=esm --log-level=error --outfile=/tmp/answer.js
           npx --yes esbuild functions/olo-feedback/index.ts --format=esm --log-level=error --outfile=/tmp/feedback.js
           npx --yes esbuild functions/olo-brain-ask/index.ts --format=esm --log-level=error --outfile=/tmp/brain-ask.js
+          npx --yes esbuild functions/olo-connect/index.ts --format=esm --log-level=error --outfile=/tmp/connect.js
           deno test --allow-read tests/
 
   deploy:
@@ -79,7 +80,7 @@ jobs:
           else
             changed=$(git diff --name-only "${{ github.event.before }}" "${{ github.sha }}" -- functions/ 2>/dev/null | cut -d/ -f2 | sort -u | tr '\n' ' ' || true)
             # A force push or a new branch has no usable "before" commit: deploy every function.
-            [ -n "$changed" ] || changed="olo-ingest olo-query olo-answer olo-feedback olo-brain-ask"
+            [ -n "$changed" ] || changed="olo-ingest olo-query olo-answer olo-feedback olo-brain-ask olo-connect"
             echo "list=$changed" >> "$GITHUB_OUTPUT"
           fi
       - name: Lay the repo out the way the CLI expects (supabase/functions/<name>)

@@ -194,7 +194,7 @@ final class TalkSession: ObservableObject {
         do {
             try await model.ensureSession()
             // A question about your own day carries the calendar on this iPhone (AppModel.spokenContent).
-            var input = OloAPI.AskInput(conversationId: conversationId, content: model.spokenContent(content).content, brain: model.brain)
+            var input = OloAPI.AskInput(conversationId: conversationId, content: await model.spokenContent(content).content, brain: model.brain)
             input.client = "ios"
             input.tier = VoiceMode.answerTier
             input.autoTier = false

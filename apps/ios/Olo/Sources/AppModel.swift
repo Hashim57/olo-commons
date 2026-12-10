@@ -57,13 +57,66 @@ final class AppModel: ObservableObject {
     let purchases = StoreController()
     private var task: Task<Void, Never>?
     var onAnswer: ((String) -> Void)?
-    /// The calendar on this iPhone for a question about the asker's own day, or nil (set by RootView).
-    var dayContext: (@MainActor (String) -> Attachment?)?
+    /// The next eight days on this iPhone's calendar and today's reminders, or nil when not allowed or
+    /// turned off (set by RootView from CalendarBridge.deviceDay).
+    var deviceDay: (@MainActor () -> (events: [PlanEvent], reminders: [String])?)?
     /// Why the calendar did not go with a question about the day (not allowed, or turned off), or nil.
     var dayWithheld: (@MainActor () -> String?)?
+    /// Google Calendar through olo-connect (OloKit CalendarConnect), with this session.
+    let connect: CalendarConnect
+    /// Set by the Connectors screen when Google Calendar is connected and working; a question about the day
+    /// asks Google only then, so nobody without Google waits on it.
+    static let googleLinkedKey = "olo.googleCalendar"
 
     init() {
-        api = OloAPI(token: Keychain.read("session"))
+        let api = OloAPI(token: Keychain.read("session"))
+        self.api = api
+        connect = CalendarConnect(token: { [api] in api.token })
+    }
+
+    /// The calendar to send with a question about the asker's own day: this iPhone's and, when connected,
+    /// Google's, merged without the same event twice; and a line for each one that could not be read, to
+    /// show under the answer. Nothing for any other question.
+    func dayAttachment(for text: String) async -> (attachment: Attachment?, notes: [String]) {
+        guard DayQuestion.span(text) != nil else { return (nil, []) }
+        guard CalendarBridge.inChat else { return (nil, [dayWithheld?() ?? "Your calendar was not sent because Use my calendar is off in Settings."]) }
+        let device = deviceDay?()
+        var events = device?.events ?? []
+        var notes: [String] = []
+        var usedGoogle = false
+        if UserDefaults.standard.bool(forKey: AppModel.googleLinkedKey), api.token != nil {
+            let cal = Calendar.current
+            let start = cal.startOfDay(for: Date())
+            let end = cal.date(byAdding: .day, value: 8, to: start) ?? Date()
+            let connect = self.connect
+            // At most four seconds: a slow Google must not hold up the answer.
+            let google = await AppModel.within(4) { try await connect.events(from: start, to: end) }
+            switch google {
+            case .some(let g) where g.brokenReason != nil:
+                notes.append("Google Calendar was not read: \(g.brokenReason ?? ""). Reconnect it in Settings, Connectors.")
+            case .some(let g) where g.connected:
+                events = DayPlan.merge(events, g.events)
+                usedGoogle = true
+            case .some:
+                UserDefaults.standard.set(false, forKey: AppModel.googleLinkedKey)
+            case .none:
+                notes.append("Google Calendar could not be read just now, so only this iPhone's calendar was used.")
+            }
+        }
+        if device == nil, !usedGoogle, let why = dayWithheld?() { notes.append(why) }
+        guard device != nil || usedGoogle else { return (nil, notes) }
+        return (DayPlan.attachment(for: text, now: Date(), events: events, reminders: device?.reminders ?? []), notes)
+    }
+
+    /// The value of `work`, or nil if it failed or took longer than `seconds`.
+    static func within<T: Sendable>(_ seconds: Double, _ work: @escaping @Sendable () async throws -> T) async -> T? {
+        await withTaskGroup(of: T?.self) { group in
+            group.addTask { try? await work() }
+            group.addTask { try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000)); return nil }
+            let first = await group.next() ?? nil
+            group.cancelAll()
+            return first
+        }
     }
 
     var needsTerms: Bool { termsAccepted != Legal.termsVersion }
@@ -142,8 +195,8 @@ final class AppModel: ObservableObject {
     /// The content to send for a spoken question (Quick Ask, Talk to Olo, Hey Olo): the question, with the
     /// calendar on this iPhone in front of it when it is about the asker's own day, and the calendar's
     /// name so the screen can say it was used.
-    func spokenContent(_ text: String) -> (content: String, calendar: String?) {
-        guard let day = dayContext?(text) else { return (text, nil) }
+    func spokenContent(_ text: String) async -> (content: String, calendar: String?) {
+        guard let day = await dayAttachment(for: text).attachment else { return (text, nil) }
         return (MessageComposer.compose(question: text, attachments: [day]).content, day.name)
     }
 
@@ -152,20 +205,14 @@ final class AppModel: ObservableObject {
     /// put the day in the question, after showing it).
     func ask(_ raw: String, shareCalendar: Bool = true) {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        var files = attachments
-        var withheld: String?
-        if shareCalendar, DayQuestion.span(text) != nil {
-            if let day = dayContext?(text) { files.append(day) } else { withheld = dayWithheld?() }
-        }
-        let calendarNote = withheld.map { [$0] } ?? []
+        let files = attachments
         guard !(text.isEmpty && files.isEmpty), !sending else { return }
         banner = nil
         attachments = []
-        let composed = MessageComposer.compose(question: text, attachments: files)
-        if !composed.trimmed.isEmpty { banner = "Too long to send whole, so the end was left out: " + composed.trimmed.joined(separator: ", ") + "." }
         let project = activeProject?.id
         items.append(ChatItem(role: "user", text: text.isEmpty ? "Explain this." : text, attached: files.map(\.name)))
-        items.append(ChatItem(role: "assistant", text: "", status: "Thinking", streaming: true))
+        let userIndex = items.count - 1
+        items.append(ChatItem(role: "assistant", text: "", status: shareCalendar && DayQuestion.span(text) != nil ? "Reading your calendar" : "Thinking", streaming: true))
         let index = items.count - 1
         sending = true; mood = .thinking
         let privateNow = isPrivate
@@ -173,6 +220,21 @@ final class AppModel: ObservableObject {
         task = Task { [weak self] in
             guard let self else { return }
             var outcome = StreamOutcome()
+            // A question about your own day carries the calendar (this iPhone's and Google's); the question
+            // then names it, and anything that could not be read is said under the answer.
+            var sent = files
+            var calendarNote: [String] = []
+            if shareCalendar {
+                let day = await self.dayAttachment(for: text)
+                calendarNote = day.notes
+                if let a = day.attachment {
+                    sent.append(a)
+                    if self.items.indices.contains(userIndex) { self.items[userIndex].attached.append(a.name) }
+                }
+                if self.items.indices.contains(index) { self.items[index].status = "Thinking"; self.items[index].notices = calendarNote }
+            }
+            let composed = MessageComposer.compose(question: text, attachments: sent)
+            if !composed.trimmed.isEmpty { self.banner = "Too long to send whole, so the end was left out: " + composed.trimmed.joined(separator: ", ") + "." }
             do {
                 try await self.ensureSession()
                 var input = OloAPI.AskInput(conversationId: privateNow ? nil : self.conversationId, content: composed.content, grounded: self.grounded,

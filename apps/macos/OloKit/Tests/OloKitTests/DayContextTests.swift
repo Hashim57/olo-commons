@@ -68,7 +68,7 @@ final class DayContextTests: XCTestCase {
         XCTAssertNil(DayPlan.attachment(for: "Who won the 1966 World Cup?", now: at(10, 9), events: events, calendar: cal))
         XCTAssertEqual(DayPlan.contextName(span: .week, count: 1), "Your calendar, the next 7 days (1 event)")
         let composed = MessageComposer.compose(question: "What's on my calendar today?", attachments: [a!])
-        XCTAssertTrue(composed.content.hasPrefix("--- From my own calendar on this device, shared because I asked about my day: Your calendar, today (2 events) ---"))
+        XCTAssertTrue(composed.content.hasPrefix("--- From my own calendar, shared because I asked about my day: Your calendar, today (2 events) ---"))
         XCTAssertTrue(composed.content.hasSuffix("What's on my calendar today?"))
     }
 }

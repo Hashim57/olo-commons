@@ -369,7 +369,7 @@ final class HandsFree: ObservableObject {
         var said = false
         do {
             try await model.ensureSession()
-            var input = OloAPI.AskInput(conversationId: nil, content: model.spokenContent(question).content)
+            var input = OloAPI.AskInput(conversationId: nil, content: await model.spokenContent(question).content)
             input.client = "ios"
             input.tier = VoiceMode.answerTier
             input.autoTier = false

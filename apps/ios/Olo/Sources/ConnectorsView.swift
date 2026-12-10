@@ -2,11 +2,11 @@ import OloKit
 import SwiftUI
 import UIKit
 
-/// Connected accounts (connectors.*), the same as the Mac: Google first, Gmail and Calendar read
-/// only. Connect opens Google's consent page in the browser; the callback lands on helius-olo.io,
-/// which sends the browser back to olo://connected, and this screen checks connectors.list until
-/// the account appears. Tokens never reach the phone. This is how Olo reads email: when a
-/// question is about your mail, the server fetches the messages that match and cites them.
+/// Connected accounts, the same as the Mac: Google Calendar, read only, through Olo Commons' olo-connect
+/// function (OloKit CalendarConnect). Connect opens Google's consent page in the browser; Google sends the
+/// browser back to olo://connected, and this screen checks the status until the account appears. Tokens
+/// never reach the phone. When a question is about your day, the app asks for that day's events (times and
+/// titles only) and sends them with the question, alongside the calendar on this iPhone.
 struct ConnectorsView: View {
     @EnvironmentObject var model: AppModel
     @State private var list: ConnectorList?
@@ -18,7 +18,7 @@ struct ConnectorsView: View {
     var body: some View {
         List {
             Section {
-                Text("Accounts Olo may read on your behalf when you ask about them: your mail or your calendar, say. Read only. Nothing is read until a question calls for it, and every reply says what was used.")
+                Text("Accounts Olo may read on your behalf when you ask about them. Read only. Nothing is read until a question about your day calls for it, and the question shows that your calendar was used.")
                     .font(.subheadline).foregroundStyle(.secondary)
             }
             if let problem { Section { Text(problem).foregroundStyle(.secondary) } }
@@ -47,7 +47,7 @@ struct ConnectorsView: View {
         .onChange(of: model.connectorReturns) { _, _ in Task { await load() } }
     }
 
-    static let examples = ["Summarise my unread email from the last two days.", "Did anyone email me about an invoice this week?", "What is in my calendar tomorrow?"]
+    static let examples = ["What is in my calendar today?", "When am I free tomorrow?", "How busy is my week?"]
 
     @ViewBuilder private func google(_ l: ConnectorList) -> some View {
         if let g = l.google {
@@ -59,11 +59,11 @@ struct ConnectorsView: View {
             if g.brokenReason != nil { Button("Reconnect") { Task { await connect() } }.disabled(waiting) }
             Button("Disconnect", role: .destructive) { Task { await disconnect() } }
         } else {
-            Text("Gmail and Calendar, read only.").font(.subheadline).foregroundStyle(.secondary)
+            Text("Google Calendar, read only. Only times and titles are read: no descriptions, places or guests.").font(.subheadline).foregroundStyle(.secondary)
             Button("Connect Google") { Task { await connect() } }
                 .disabled(!l.available || !l.googleConfigured || waiting)
             if !l.available {
-                Text("This server has no database for connectors.").font(.caption).foregroundStyle(.secondary)
+                Text("Connectors are not switched on on the server yet.").font(.caption).foregroundStyle(.secondary)
             } else if !l.googleConfigured {
                 Text("Google is not set up on this server yet.").font(.caption).foregroundStyle(.secondary)
             }
@@ -75,10 +75,12 @@ struct ConnectorsView: View {
         loading = true
         defer { loading = false }
         do {
-            list = try await model.api.listConnectors()
+            let fresh = try await model.connect.status()
+            list = fresh
+            remember(fresh)
             problem = nil
-        } catch let e as TRPC.RemoteError where e.isNotFound {
-            problem = "This server has no connectors yet."
+        } catch let e as CalendarConnect.Failure where e.isMissing {
+            problem = "Google Calendar is not switched on on the server yet."
         } catch {
             problem = error.localizedDescription
         }
@@ -88,7 +90,7 @@ struct ConnectorsView: View {
     private func connect() async {
         guard model.signedIn else { note = "Sign in first, so the account is tied to yours."; model.showSignIn = true; return }
         do {
-            let url = try await model.api.startGoogle()
+            let url = try await model.connect.start()
             guard LinkPolicy.isSafeExternal(url) else { return }
             _ = await UIApplication.shared.open(url)
             waiting = true
@@ -96,10 +98,11 @@ struct ConnectorsView: View {
             let before = list?.google?.account
             for _ in 0..<60 {
                 try await Task.sleep(nanoseconds: 3_000_000_000)
-                if let fresh = try? await model.api.listConnectors() {
+                if let fresh = try? await model.connect.status() {
                     list = fresh
+                    remember(fresh)
                     if let g = fresh.google, g.brokenReason == nil, g.account != before || before == nil {
-                        note = "Google connected. Ask about your mail or calendar."
+                        note = "Google Calendar connected. Ask about your day."
                         return
                     }
                 }
@@ -110,11 +113,17 @@ struct ConnectorsView: View {
         }
     }
 
+    /// A question about the day asks Google only when a working connection is known.
+    private func remember(_ l: ConnectorList) {
+        UserDefaults.standard.set(l.google != nil && l.google?.brokenReason == nil, forKey: AppModel.googleLinkedKey)
+    }
+
     private func disconnect() async {
         do {
-            try await model.api.disconnect()
+            try await model.connect.disconnect()
+            UserDefaults.standard.set(false, forKey: AppModel.googleLinkedKey)
             await load()
-            note = "Disconnected. Olo can no longer read that account."
+            note = "Disconnected. Olo can no longer read that calendar, and Google has been told to forget the access."
         } catch {
             note = "Could not disconnect: \(error.localizedDescription)"
         }

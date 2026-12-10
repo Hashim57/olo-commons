@@ -228,8 +228,8 @@ final class TalkToOloSession {
         var spokenAny = false
         do {
             // Spoken turns ask for the quick tier, with no automatic move to a slower model (VoiceMode.answerTier).
-            // A question about your own day carries the calendar on this Mac (MacCalendar), as in the chat.
-            let day = await AppModel.shared.dayCalendar.attachment(for: content)
+            // A question about your own day carries the calendar on this Mac and Google's (MacCalendar), as in the chat.
+            let day = await AppModel.shared.dayCalendar.attachment(for: content, google: api.token == nil ? nil : AppModel.shared.calendarConnect)
             let sent = day.attachment.map { MessageComposer.compose(question: content, attachments: [$0]).content } ?? content
             var input = OloAPI.AskInput(conversationId: conversationId, content: sent)
             input.tier = VoiceMode.answerTier
