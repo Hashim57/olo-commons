@@ -99,6 +99,9 @@ struct ChatView: View {
                 Text("Ask Olo").font(.largeTitle.bold())
                 Text("Answers from sources you can open, with every sentence checked. Olo says so when something cannot be verified.")
                     .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.horizontal, 28)
+                // The fastest ways in, said where people first look (Settings, Ask Olo in a second, has the steps).
+                Label("Shake your iPhone to ask, or set the Action Button to Ask Olo", systemImage: "iphone.radiowaves.left.and.right")
+                    .font(.footnote.weight(.medium)).foregroundStyle(Color.accentColor).multilineTextAlignment(.center).padding(.horizontal, 28)
                 VStack(spacing: 8) {
                     ForEach(0..<starters.count, id: \.self) { i in
                         Button { model.ask(starterPrompts[i]) } label: {

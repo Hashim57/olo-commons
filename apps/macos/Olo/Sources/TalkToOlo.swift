@@ -5,7 +5,7 @@ import OloKit
 /// Talk to Olo: a whole conversation by voice, hands free.
 ///
 /// Opened from the menu bar, the File menu (Cmd+Shift+T), the toolbar or Quick Ask.
-/// Olo says "Go ahead, I'm listening", the Mac's recogniser opens, a pause of 1.5 s
+/// Olo says "Go ahead, I'm listening", the Mac's recogniser opens, a pause of 1 s
 /// sends what was said, and Olo's voice reads the answer sentence by sentence while
 /// it is still being written. Then the mic opens again for the follow-up, in the same
 /// conversation, until the person presses Stop or says "stop", "that's all" or
@@ -143,7 +143,7 @@ final class TalkToOloSession {
             guard !said.isEmpty else { return }
             self.turnStartedAt = Date()
             self.silence = Task { [weak self] in
-                try? await Task.sleep(nanoseconds: final ? 300_000_000 : 1_500_000_000)
+                try? await Task.sleep(nanoseconds: final ? 300_000_000 : VoiceMode.endOfTurnPauseNanoseconds)
                 guard !Task.isCancelled, let self, self.phase == .listening else { return }
                 self.silence = nil
                 self.dictation.stop()
@@ -227,7 +227,14 @@ final class TalkToOloSession {
         var full = ""
         var spokenAny = false
         do {
-            for try await event in api.ask(OloAPI.AskInput(conversationId: conversationId, content: content)) {
+            // Spoken turns ask for the quick tier, with no automatic move to a slower model (VoiceMode.answerTier).
+            // A question about your own day carries the calendar on this Mac (MacCalendar), as in the chat.
+            let day = await AppModel.shared.dayCalendar.attachment(for: content)
+            let sent = day.attachment.map { MessageComposer.compose(question: content, attachments: [$0]).content } ?? content
+            var input = OloAPI.AskInput(conversationId: conversationId, content: sent)
+            input.tier = VoiceMode.answerTier
+            input.autoTier = false
+            for try await event in api.ask(input) {
                 try Task.checkCancellation()
                 switch event {
                 case .start(let id): if id > 0 { conversationId = id }

@@ -44,7 +44,7 @@ targets:
         NSSupportsLiveActivities: true
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
-        NSCalendarsFullAccessUsageDescription: Olo reads your calendar on this iPhone to show your day, find free time and learn your routine. Nothing is sent anywhere unless you choose to share your day with a question.
+        NSCalendarsFullAccessUsageDescription: Olo reads your calendar on this iPhone to show your day, find free time and learn your routine. When you ask Olo about your day, that day's times and titles go with the question, and nothing else.
         NSRemindersFullAccessUsageDescription: Olo shows the reminders due today and adds the ones you ask for.
         NSMicrophoneUsageDescription: "Olo uses the microphone so you can ask by voice: dictation, Quick Ask, Talk to Olo, and Hey Olo when you turn it on."
         NSSpeechRecognitionUsageDescription: Olo turns what you say into text for your question. Hey Olo listens only when you turn it on, and recognises speech on this iPhone.

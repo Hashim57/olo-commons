@@ -135,7 +135,7 @@ struct ShareDaySheet: View {
                 Section {
                     Button("Send to Olo") {
                         dismiss(); tab = .olo
-                        model.ask(question + "\n\n" + shared)
+                        model.ask(question + "\n\n" + shared, shareCalendar: false)
                     }
                     .disabled(question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }

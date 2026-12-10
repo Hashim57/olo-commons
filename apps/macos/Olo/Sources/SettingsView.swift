@@ -80,6 +80,7 @@ struct GeneralSettings: View {
     @AppStorage(Prefs.searchWebByDefault) private var searchWeb = false
     @AppStorage(Prefs.useFoldersByDefault) private var useFolders = false
     @AppStorage(Prefs.showUnverified) private var showUnverified = false
+    @AppStorage(MacCalendar.inChatKey) private var calendarInChat = true
     @State private var login = false
 
     var body: some View {
@@ -99,6 +100,9 @@ struct GeneralSettings: View {
             Text("Off: only sentences Zeus could support are shown; the rest wait behind a button, labelled.").font(.caption).foregroundStyle(.secondary)
             Toggle("Search the web for new questions", isOn: $searchWeb)
             Toggle("Use my folders for new questions", isOn: $useFolders)
+            Toggle("Use my calendar when I ask about my day", isOn: $calendarInChat)
+            Text("Ask \"what's in my calendar today?\" or \"when am I free tomorrow?\" and that day's times and titles from Calendar on this Mac go with the question, and the answer says so. Nothing else is read: no notes, places or people. macOS asks once before Olo can read it.")
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Section("Where Olo runs") {
                 Text("Every answer is written and checked in the cloud: Olo's API (Anthropic, OpenAI and open models on Cloudflare, with Zeus checking each sentence) and Olo Commons. No model runs on this Mac, so Olo stays light; offline, it only searches what is saved here.")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)

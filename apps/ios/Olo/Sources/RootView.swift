@@ -37,6 +37,10 @@ struct RootView: View {
         .fullScreenCover(isPresented: .constant(model.needsTerms)) { TermsGate() }
         .task {
             model.onAnswer = { text in if model.speakAnswers { voice.read(text, api: model.api) } }
+            // A question about your own day carries the calendar on this iPhone (CalendarBridge.attachment).
+            let bridge = calendar
+            model.dayContext = { [weak bridge] question in bridge?.attachment(for: question) }
+            model.dayWithheld = { [weak bridge] in bridge?.withheldReason() }
             hands.attach(model: model, voice: voice)
             takeEntry()
             await model.refreshProfile()

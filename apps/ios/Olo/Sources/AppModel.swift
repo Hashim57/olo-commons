@@ -57,6 +57,10 @@ final class AppModel: ObservableObject {
     let purchases = StoreController()
     private var task: Task<Void, Never>?
     var onAnswer: ((String) -> Void)?
+    /// The calendar on this iPhone for a question about the asker's own day, or nil (set by RootView).
+    var dayContext: (@MainActor (String) -> Attachment?)?
+    /// Why the calendar did not go with a question about the day (not allowed, or turned off), or nil.
+    var dayWithheld: (@MainActor () -> String?)?
 
     init() {
         api = OloAPI(token: Keychain.read("session"))
@@ -135,10 +139,25 @@ final class AppModel: ObservableObject {
         if let i = items.indices.last, items[i].streaming { items[i].streaming = false; items[i].status = nil }
     }
 
-    /// Sends a question and streams the answer as it is written and checked.
-    func ask(_ raw: String) {
+    /// The content to send for a spoken question (Quick Ask, Talk to Olo, Hey Olo): the question, with the
+    /// calendar on this iPhone in front of it when it is about the asker's own day, and the calendar's
+    /// name so the screen can say it was used.
+    func spokenContent(_ text: String) -> (content: String, calendar: String?) {
+        guard let day = dayContext?(text) else { return (text, nil) }
+        return (MessageComposer.compose(question: text, attachments: [day]).content, day.name)
+    }
+
+    /// Sends a question and streams the answer as it is written and checked. A question about your own
+    /// day carries the calendar on this iPhone unless `shareCalendar` is false (Plan my day has already
+    /// put the day in the question, after showing it).
+    func ask(_ raw: String, shareCalendar: Bool = true) {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        let files = attachments
+        var files = attachments
+        var withheld: String?
+        if shareCalendar, DayQuestion.span(text) != nil {
+            if let day = dayContext?(text) { files.append(day) } else { withheld = dayWithheld?() }
+        }
+        let calendarNote = withheld.map { [$0] } ?? []
         guard !(text.isEmpty && files.isEmpty), !sending else { return }
         banner = nil
         attachments = []
@@ -170,7 +189,7 @@ final class AppModel: ObservableObject {
                     self.items[index].verification = outcome.verification
                     self.items[index].sources = outcome.sources
                     self.items[index].followUps = outcome.followUps
-                    self.items[index].notices = outcome.notices
+                    self.items[index].notices = calendarNote + outcome.notices
                     self.items[index].artifacts = outcome.artifacts
                     if case .truncated(let jobId, _) = event, let jobId { self.items[index].buildJobId = jobId }
                     if case .error(let message, _, _) = event { self.items[index].failed = true; self.banner = message }

@@ -76,6 +76,16 @@ public enum VoiceMode {
         }.joined(separator: "\n")
     }
 
+    /// The model tier for a spoken question. Voice asks for a quick reply, not a long essay: "low" is the
+    /// Swift tier in the chat, and autoTier stays off so the server does not move a spoken question up to
+    /// a slower model. Why: on 10 December 2026 Hashim found Hey Olo and Talk to Olo slow to answer; every
+    /// spoken turn went as Standard with automatic escalation, the same as a typed research question.
+    public static let answerTier = "low"
+    /// How long a pause ends a spoken question (Quick Ask, Talk to Olo, Hey Olo): 1.0 s, down from 1.5 s,
+    /// about what phone assistants wait. A final result from the recogniser still sends after 0.3 s.
+    public static let endOfTurnPause: Double = 1.0
+    public static var endOfTurnPauseNanoseconds: UInt64 { UInt64(endOfTurnPause * 1_000_000_000) }
+
     public static let listeningWords = "Go ahead, I'm listening."
     public static let stopWords = "Okay. Talk to you later."
     public static let buildStarted = "I'm on it. I'll tell you when it's ready; you can keep asking me things meanwhile."

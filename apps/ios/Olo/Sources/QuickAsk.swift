@@ -5,7 +5,7 @@ import SwiftUI
 ///
 /// It opens from a shake, from "Hey Olo", from the Ask Olo control or shortcut (olo://ask?listen=1)
 /// and from the Quick Ask home-screen action. A big Olo to tap, a text field, and the answer
-/// streaming in underneath. Speaking ends with 1.5 s of silence and the question goes by itself;
+/// streaming in underneath. Speaking ends with 1 s of silence and the question goes by itself;
 /// typing ends with Send. A question that was spoken is answered aloud.
 ///
 /// The answer is a normal Olo answer, saved as a new conversation (so "Open in chat" continues it
@@ -30,7 +30,7 @@ final class QuickAskSession: ObservableObject {
     private var spoken = false
     private var closed = false
 
-    static let silenceSeconds: UInt64 = 1_500_000_000
+    static var silenceSeconds: UInt64 { VoiceMode.endOfTurnPauseNanoseconds }
 
     func begin(_ request: HandsFree.QuickAskRequest, model: AppModel, voice: Voice) {
         guard self.model == nil else { return }
@@ -123,22 +123,36 @@ final class QuickAskSession: ObservableObject {
         phase = .thinking
         item = ChatItem(role: "assistant", text: "", status: "Thinking", streaming: true)
         let readAloud = spoken || model.speakAnswers
+        let wasSpoken = spoken
+        // A question about your own day carries the calendar on this iPhone, and says so under the answer.
+        let (content, calendarUsed) = model.spokenContent(text)
+        let usedNote = calendarUsed.map { ["Used \($0) from this iPhone."] } ?? []
+        // Read aloud sentence by sentence while the answer is still being written, as Talk to Olo does,
+        // instead of waiting for the whole answer: the voice starts after the first sentence.
+        let speech = readAloud && !closed ? voice.stream(api: model.api) : nil
+        let sentences = SentenceStream()
         answering = Task { [weak self] in
             var outcome = StreamOutcome()
             var failure: String?
+            var spokenText = ""
             do {
                 try await model.ensureSession()
-                var input = OloAPI.AskInput(conversationId: nil, content: text, grounded: model.grounded, brain: model.brain)
+                var input = OloAPI.AskInput(conversationId: nil, content: content, grounded: model.grounded, brain: model.brain)
                 input.client = "ios"
+                if wasSpoken { input.tier = VoiceMode.answerTier; input.autoTier = false }
                 for try await event in model.api.ask(input) {
-                    if Task.isCancelled { return }
+                    if Task.isCancelled { speech?.stop(); return }
                     outcome.apply(event)
+                    if case .delta(let piece) = event, let speech {
+                        spokenText += piece
+                        for sentence in sentences.push(spokenText) { speech.push(sentence) }
+                    }
                     guard let self else { return }
                     self.item?.text = outcome.text
                     self.item?.status = outcome.completed ? nil : outcome.status
                     self.item?.verification = outcome.verification
                     self.item?.sources = outcome.sources
-                    self.item?.notices = outcome.notices
+                    self.item?.notices = usedNote + outcome.notices
                     self.item?.artifacts = outcome.artifacts
                     if let id = outcome.conversationId, id > 0 { self.conversationId = id }
                     if case .error(let message, _, let code) = event {
@@ -150,11 +164,12 @@ final class QuickAskSession: ObservableObject {
                 failure = stream.message
                 if stream.isQuota { self?.needsPlan = true }
             } catch is CancellationError {
+                speech?.stop()
                 return
             } catch {
                 failure = OloAPI.isTransientNetworkError(error) ? "Olo could not be reached. Check your connection and ask again." : error.localizedDescription
             }
-            guard let self, !Task.isCancelled else { return }
+            guard let self, !Task.isCancelled else { speech?.stop(); return }
             self.item?.streaming = false
             self.item?.status = nil
             if let failure {
@@ -162,7 +177,14 @@ final class QuickAskSession: ObservableObject {
                 if outcome.text.isEmpty { self.item = nil }
             }
             self.phase = .answered
-            if readAloud, failure == nil, !outcome.text.isEmpty, !self.closed { voice.read(outcome.text, api: model.api) }
+            if let speech {
+                if failure == nil, !self.closed {
+                    for sentence in sentences.flush(spokenText) { speech.push(sentence) }
+                    Task { await speech.end() }
+                } else {
+                    speech.stop()
+                }
+            }
             await model.loadConversations()
         }
     }

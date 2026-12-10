@@ -42,4 +42,10 @@ final class VoiceModeTests: XCTestCase {
         let shown = VoiceMode.plainForDisplay("## Facts\n\n- **Plasma** \u{2014} not gas.\n- Years 1990\u{2013}2000.\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\n```js\nx\n```")
         XCTAssertEqual(shown, "Facts\n\n\u{2022} Plasma, not gas.\n\u{2022} Years 1990-2000.\n\nA, B\n1, 2\n\n(Code is in the chat.)")
     }
+
+    func testSpokenQuestionsAskForTheQuickTierAndEndOnAShortPause() {
+        XCTAssertEqual(VoiceMode.answerTier, "low")
+        XCTAssertEqual(VoiceMode.endOfTurnPause, 1.0)
+        XCTAssertEqual(VoiceMode.endOfTurnPauseNanoseconds, 1_000_000_000)
+    }
 }

@@ -76,6 +76,32 @@ final class CalendarBridge: ObservableObject {
         }
     }
 
+    /// The preference behind "Use my calendar when I ask about my day". On unless turned off.
+    nonisolated static let inChatKey = "olo.calendarInChat"
+    nonisolated static var inChat: Bool { (UserDefaults.standard.object(forKey: inChatKey) as? Bool) ?? true }
+
+    /// The calendar to send with a question, read fresh from the device, when the question is about the
+    /// asker's own day, week or schedule (OloKit DayQuestion) and calendar access is allowed and wanted.
+    /// Times and titles only, plus today's reminders already on screen; nil for any other question.
+    func attachment(for question: String) -> Attachment? {
+        refreshStatus()
+        guard eventsAllowed, CalendarBridge.inChat, DayQuestion.span(question) != nil else { return nil }
+        let cal = Calendar.current
+        let now = Date()
+        let start = cal.startOfDay(for: now)
+        let end = cal.date(byAdding: .day, value: 8, to: start) ?? now
+        let reminderTitles = remindersAllowed ? reminders.filter { r in r.due.map { cal.isDate($0, inSameDayAs: now) || $0 < now } ?? true }.map(\.title) : []
+        return DayPlan.attachment(for: question, now: now, events: events(from: start, to: end), reminders: reminderTitles, calendar: cal)
+    }
+
+    /// Why a question about the day went without the calendar, to show under the answer; nil when it went.
+    func withheldReason() -> String? {
+        refreshStatus()
+        if !eventsAllowed { return "Your iPhone calendar was not sent because Olo is not allowed to read it. Allow it on the Today tab." }
+        if !CalendarBridge.inChat { return "Your iPhone calendar was not sent because Use my calendar is off in Settings." }
+        return nil
+    }
+
     func addReminder(_ title: String, due: Date?) async -> Bool {
         if !remindersAllowed { await requestReminders() }
         guard remindersAllowed, let list = store.defaultCalendarForNewReminders() else { return false }

@@ -7,6 +7,8 @@ struct SettingsView: View {
     @EnvironmentObject var hands: HandsFree
     /// The language Talk to Olo, Quick Ask and dictation listen for; "auto" follows the phone's language.
     @AppStorage(VoiceLanguage.preferenceKey) private var voiceLanguage: String = VoiceLanguage.auto
+    /// "Use my calendar when I ask about my day" (CalendarBridge.inChatKey). On unless turned off.
+    @AppStorage("olo.calendarInChat") private var calendarInChat: Bool = true
 
     private var version: String {
         let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
@@ -19,8 +21,6 @@ struct SettingsView: View {
         if hands.heyOlo {
             lines.append("Keep listening on the Home Screen: while Olo is still running in the background, say Hey Olo or shake the phone. Olo says \"Go ahead, I'm listening.\", then reads the answer aloud. iOS shows the orange microphone dot the whole time and it uses more battery. It stops if you close Olo from the app switcher or iOS closes it.")
         }
-        lines.append("Shake to ask: shake the phone while Olo is open. Olo says \"Go ahead, I'm listening.\" and Quick Ask takes your question. iOS does not let apps feel a shake when they are closed.")
-        lines.append("Anywhere else: use the Ask Olo and Quick Ask shortcuts, set the Action Button to one of them, or add the Ask Olo control to Control Center or the Lock Screen (iOS 18).")
         return lines.joined(separator: "\n\n")
     }
 
@@ -63,6 +63,14 @@ struct SettingsView: View {
                     Text("Answers are read in Olo's own voice when you are signed in, and in this iPhone's voice otherwise. A speech recogniser has to be told which language to listen for; Olo answers in the language you speak. Audio is not recorded or kept.")
                 }
                 Section {
+                    NavigationLink { AskInASecondView() } label: {
+                        Label("Ask Olo in a second", systemImage: "bolt.fill")
+                    }
+                    Toggle("Shake to ask", isOn: $hands.shakeToAsk)
+                } header: { Text("Ask Olo in a second") } footer: {
+                    Text("Shake your iPhone while Olo is open and Olo says \"Go ahead, I'm listening.\" Or set the Action Button to Ask Olo and press it from anywhere, even the Lock Screen.")
+                }
+                Section {
                     Toggle("Listen for Hey Olo", isOn: $hands.heyOlo)
                     if hands.heyOlo {
                         Toggle("Keep listening on the Home Screen", isOn: $hands.heyOloBackground)
@@ -70,7 +78,6 @@ struct SettingsView: View {
                     if case .unavailable(let reason) = hands.wakeState, hands.heyOlo {
                         Text(reason).font(.footnote).foregroundStyle(.red)
                     }
-                    Toggle("Shake to ask", isOn: $hands.shakeToAsk)
                     Toggle("Haptics", isOn: $hands.haptics)
                 } header: { Text("Hands free") } footer: {
                     Text(handsFreeNote)
@@ -78,9 +85,13 @@ struct SettingsView: View {
                 Section {
                     LabeledContent("Calendar", value: calendar.eventsAllowed ? "Allowed" : "Not allowed")
                     LabeledContent("Reminders", value: calendar.remindersAllowed ? "Allowed" : "Not allowed")
+                    Toggle("Use my calendar when I ask about my day", isOn: $calendarInChat)
+                        .disabled(!calendar.eventsAllowed)
                     if let url = URL(string: UIApplication.openSettingsURLString) { Link("Change in Settings", destination: url) }
                 } header: { Text("What Olo can see") } footer: {
-                    Text("Your calendar and reminders are read on this iPhone. They are sent to Olo only when you press Plan my day and confirm what is shared.")
+                    Text(calendarInChat
+                         ? "Your calendar and reminders are read on this iPhone. When you ask about your own day or week (\"what's in my calendar today?\", \"when am I free tomorrow?\"), the times and titles for that day go with the question, and the question shows that your calendar was used. Nothing else is sent: no notes, places or people. Plan my day shows you the text first."
+                         : "Your calendar and reminders are read on this iPhone. They are sent to Olo only when you press Plan my day and confirm what is shared.")
                 }
                 Section("Privacy and terms") {
                     Link("Privacy Policy", destination: Legal.privacyURL)
@@ -94,6 +105,54 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle("Settings")
+        }
+    }
+}
+
+/// How to reach Olo in a second, from anywhere: the Action Button, shake to ask, Control Center and the
+/// Lock Screen, Siri, and Hey Olo. iOS lets an app set none of these itself, so the steps are spelled out.
+struct AskInASecondView: View {
+    @EnvironmentObject var hands: HandsFree
+
+    var body: some View {
+        List {
+            Section {
+                Text("Press the Action Button and Olo is listening, from any app or the Lock Screen. Takes ten seconds to set up.")
+                    .font(.subheadline).foregroundStyle(.secondary)
+                step(1, "Open the Settings app and tap Action Button.")
+                step(2, "Swipe to Shortcut, then tap Choose a Shortcut.")
+                step(3, "Pick Olo, then Quick Ask (Olo listens at once) or Ask Olo (type or speak).")
+                if let url = URL(string: UIApplication.openSettingsURLString) {
+                    Link("Open Settings", destination: url)
+                }
+            } header: { Label("Action Button", systemImage: "button.horizontal.top.press") } footer: {
+                Text("On iPhone 15 Pro and later. On other iPhones, Back Tap does the same: Settings, Accessibility, Touch, Back Tap, then Double Tap and the Quick Ask shortcut.")
+            }
+            Section {
+                Toggle("Shake to ask", isOn: $hands.shakeToAsk)
+                Text("Shake your iPhone while Olo is open. You feel a tap, Olo says \"Go ahead, I'm listening.\" and your question goes as soon as you pause. No button, no typing.")
+                    .font(.subheadline).foregroundStyle(.secondary)
+            } header: { Label("Shake to ask", systemImage: "iphone.radiowaves.left.and.right") } footer: {
+                Text(hands.heyOlo && hands.heyOloBackground ? "With Keep listening on the Home Screen on, a shake works while Olo is still running in the background too." : "iOS does not let apps feel a shake when they are closed. Turn on Hey Olo and Keep listening on the Home Screen to shake while Olo runs in the background.")
+            }
+            Section {
+                Text("Say \"Hey Olo\" and then your question while Olo is open. Speech is recognised on this iPhone and the audio never leaves it.")
+                    .font(.subheadline).foregroundStyle(.secondary)
+                Toggle("Listen for Hey Olo", isOn: $hands.heyOlo)
+            } header: { Label("Hey Olo", systemImage: "ear") }
+            Section {
+                Text("Control Center and the Lock Screen: add the Ask Olo control (iOS 18). Siri: say \"Ask Olo\" or \"Olo my day\".")
+                    .font(.subheadline).foregroundStyle(.secondary)
+            } header: { Label("Everywhere else", systemImage: "square.grid.2x2") }
+        }
+        .navigationTitle("Ask Olo in a second")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func step(_ n: Int, _ text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text("\(n)").font(.subheadline.weight(.bold)).frame(width: 22, height: 22).background(Color.accentColor.opacity(0.18), in: Circle())
+            Text(text)
         }
     }
 }
