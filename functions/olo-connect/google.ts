@@ -136,6 +136,17 @@ export function accountFrom(body: unknown): { id: string; email: string | null }
   return { id: String(id), email };
 }
 
+/** The email from auth.profile's response ({result:{data:{json:{email}}}}). helius-olo.io's auth.me carries
+ *  the session's user, whose email is null for an account signed in by code; the email lives on the profile
+ *  (10 December 2026: a signed-in account was told to sign in with its email first). */
+export function profileEmail(body: unknown): string | null {
+  // deno-lint-ignore no-explicit-any
+  const b: any = body;
+  const json = b?.result?.data?.json ?? b?.result?.data ?? null;
+  const email = json?.email;
+  return typeof email === 'string' && email.includes('@') ? email : null;
+}
+
 /** The Google account's email from the id_token the token endpoint returned (read, not verified: it came
  *  straight from Google over TLS, which OpenID Connect allows for the code flow's own token response). */
 export function emailFromIdToken(idToken: unknown): string | null {

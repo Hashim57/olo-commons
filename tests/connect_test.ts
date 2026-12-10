@@ -1,6 +1,6 @@
 // deno test tests/
 import { assert, assertEquals } from './_assert.ts';
-import { accountFrom, authUrl, b64url, emailFromIdToken, eventsFrom, fromB64url, keyBytes, open, readState, safeReturnTo, seal, signState, userKey, window, withOutcome } from '../functions/olo-connect/google.ts';
+import { accountFrom, authUrl, profileEmail, b64url, emailFromIdToken, eventsFrom, fromB64url, keyBytes, open, readState, safeReturnTo, seal, signState, userKey, window, withOutcome } from '../functions/olo-connect/google.ts';
 
 const KEY = new Uint8Array(32).map((_, i) => i + 1);
 
@@ -98,4 +98,10 @@ Deno.test('events become times and titles; cancelled and declined ones are left 
     { title: 'Birthday', start: '2026-12-10', end: '2026-12-11', allDay: true },
     { title: 'Busy', start: '2026-12-10T14:00:00Z', end: '2026-12-10T15:00:00Z', allDay: false },
   ]);
+});
+
+Deno.test('the email comes from auth.profile when auth.me has none', () => {
+  assertEquals(profileEmail({ result: { data: { json: { email: 'person@example.com' } } } }), 'person@example.com');
+  assertEquals(profileEmail({ result: { data: { json: { email: null } } } }), null);
+  assertEquals(profileEmail({ error: { message: 'UNAUTHORIZED' } }), null);
 });
