@@ -80,7 +80,8 @@ final class HandsFree: ObservableObject {
     static let silence: TimeInterval = VoiceMode.endOfTurnPause
     static let nothingAfterWake: TimeInterval = 6
     /// A pause this long after "Hey Olo" gets "I'm listening"; carrying straight on into the question does not.
-    static let ackAfter: TimeInterval = 0.65
+    /// 0.45 s, down from 0.65 s (10 December 2026: Olo was slow to answer its name); a tap is felt at once.
+    static let ackAfter: TimeInterval = 0.45
     static let restartDelay: TimeInterval = 0.35
     /// More quick failures than this inside the window means something is wrong; stop rather than spin.
     static let maxRestarts = 8
@@ -268,6 +269,8 @@ final class HandsFree: ObservableObject {
                 voice.stopListening(notify: false)
                 scheduleRestart()
             case .woke:
+                // Felt the moment the name is recognised, before the spoken cue.
+                if haptics, foreground { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
                 ackTimer?.cancel()
                 ackTimer = after(HandsFree.ackAfter) { [weak self] in
                     guard let self, self.tracker.phase == .capturing, self.tracker.question.isEmpty else { return }
