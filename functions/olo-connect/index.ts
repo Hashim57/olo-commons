@@ -32,7 +32,7 @@
 // (--no-verify-jwt: the function checks the helius-olo.io session itself).
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { accountFrom, authUrl, emailFromIdToken, eventsFrom, keyBytes, open, readState, safeReturnTo, seal, signState, SCOPES, userKey, window, withOutcome, type DayEvent } from './google.ts';
+import { accountFrom, authUrl, profileEmail, emailFromIdToken, eventsFrom, keyBytes, open, readState, safeReturnTo, seal, signState, SCOPES, userKey, window, withOutcome, type DayEvent } from './google.ts';
 
 const ALLOWED_ORIGINS = ['https://helius-olo.io', 'https://www.helius-olo.io', 'https://heliusnetwork.app'];
 const PER_HOUR = 120;
@@ -96,6 +96,11 @@ Deno.serve(async (req) => {
   const me = await fetch(`${accountBase}/api/trpc/auth.me`, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' } }).catch(() => null);
   const account = me && me.ok ? accountFrom(await me.json().catch(() => null)) : null;
   if (!account) return reply({ error: 'sign_in_required', message: 'Your Olo session could not be checked. Sign in again.' }, 401);
+  // auth.me gives the session's user, whose email is null for an account signed in by code; the profile has it.
+  if (!account.email) {
+    const prof = await fetch(`${accountBase}/api/trpc/auth.profile`, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' } }).catch(() => null);
+    if (prof && prof.ok) account.email = profileEmail(await prof.json().catch(() => null));
+  }
   const key = await userKey(account.id);
 
   // Rate limit per account, whatever the route.
