@@ -122,7 +122,7 @@ struct LookRequest: Identifiable, Equatable {
 
 struct FactCheckScreenshotIntent: AppIntent {
     static var title: LocalizedStringResource = "Fact-check my latest screenshot"
-    static var description = IntentDescription("Olo reads the text in your newest screenshot on this iPhone and checks its claims against sources.")
+    static var description = IntentDescription("Olo reads the text in your newest screenshot on your device and checks its claims against sources.")
     static var openAppWhenRun: Bool = true
 
     @MainActor
