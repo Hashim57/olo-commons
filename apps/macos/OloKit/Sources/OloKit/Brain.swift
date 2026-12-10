@@ -110,6 +110,15 @@ public enum BrainAsk {
 public enum PrivateContext {
     public static let budget = 6_000
 
+    /// The earlier turns of a private chat as the history the server reads (olo-web v89): the newest ten
+    /// with text, each cut to 4,000 characters, oldest first.
+    public static func history(earlier turns: [(role: String, text: String)], limit: Int = 10) -> [OloAPI.AskInput.HistoryTurn] {
+        turns
+            .filter { ($0.role == "user" || $0.role == "assistant") && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            .suffix(limit)
+            .map { OloAPI.AskInput.HistoryTurn(role: $0.role, content: String($0.text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(4_000))) }
+    }
+
     /// The content to send: the earlier turns (newest kept when trimming), then the new message.
     public static func compose(earlier turns: [(role: String, text: String)], content: String, budget: Int = PrivateContext.budget) -> String {
         let usable = turns.filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }

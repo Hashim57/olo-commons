@@ -19,7 +19,7 @@ struct RootView: View {
     var body: some View {
         ZStack {
             TabView(selection: $tab) {
-                ChatView().tabItem { Label("Olo", systemImage: "bubble.left.and.text.bubble.right") }.tag(AppTab.olo)
+                ChatView(showSettings: { tab = .settings }).tabItem { Label("Olo", systemImage: "bubble.left.and.text.bubble.right") }.tag(AppTab.olo)
                 TodayView(tab: $tab).tabItem { Label("Today", systemImage: "calendar") }.tag(AppTab.today)
                 LibraryView().tabItem { Label("Library", systemImage: "books.vertical") }.tag(AppTab.library)
                 SettingsView().tabItem { Label("Settings", systemImage: "gearshape") }.tag(AppTab.settings)

@@ -5,6 +5,8 @@ import SwiftUI
 /// sentence by sentence, the switches under the composer.
 struct ChatView: View {
     @EnvironmentObject var model: AppModel
+    /// Switches to the Settings tab from the keyboard's toolbar.
+    var showSettings: () -> Void = {}
     @EnvironmentObject var voice: Voice
     @EnvironmentObject var hands: HandsFree
     @State private var draft = ""
@@ -48,6 +50,12 @@ struct ChatView: View {
                 ToolbarItem(placement: .topBarTrailing) { ExportMenu() }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { model.newConversation() } label: { Image(systemName: "square.and.pencil") }.accessibilityLabel("New conversation")
+                }
+                // Above the keyboard: put it away (the tabs come back), or go straight to Settings.
+                ToolbarItemGroup(placement: .keyboard) {
+                    Button { focused = false; showSettings() } label: { Label("Settings", systemImage: "gearshape") }
+                    Spacer()
+                    Button { focused = false } label: { Label("Hide keyboard", systemImage: "keyboard.chevron.compact.down") }
                 }
             }
             .sheet(isPresented: $showHistory) { HistoryView() }
@@ -133,7 +141,9 @@ struct ChatView: View {
                 }
                 .padding(16)
             }
-            .scrollDismissesKeyboard(.interactively)
+            .scrollDismissesKeyboard(.immediately)
+            // A tap on the conversation puts the keyboard away too (links and buttons still work).
+            .simultaneousGesture(TapGesture().onEnded { focused = false })
             .onChange(of: model.items.last?.text) { _, _ in proxy.scrollTo("end", anchor: .bottom) }
             .onChange(of: model.items.count) { _, _ in withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
         }
@@ -175,7 +185,8 @@ struct ChatView: View {
                 }
                 .accessibilityLabel(voice.isListening(.dictation) ? "Stop dictating" : "Dictate")
                 Button {
-                    if model.sending { model.stop() } else { let q = draft; draft = ""; model.ask(q) }
+                    // Sending puts the keyboard away, so the answer has the whole screen and the tabs show.
+                    if model.sending { model.stop() } else { let q = draft; draft = ""; focused = false; model.ask(q) }
                 } label: {
                     Image(systemName: model.sending ? "stop.circle.fill" : "arrow.up.circle.fill").font(.system(size: 32))
                 }

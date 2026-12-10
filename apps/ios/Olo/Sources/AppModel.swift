@@ -211,6 +211,11 @@ final class AppModel: ObservableObject {
         banner = nil
         attachments = []
         let project = activeProject?.id
+        // A private chat keeps nothing on the server, so its earlier turns go with the question as `history`
+        // (read for this answer only, never stored), and a follow-up is understood in context.
+        let earlier = isPrivate
+            ? PrivateContext.history(earlier: items.filter { !$0.failed && !$0.streaming }.map { (role: $0.role, text: $0.text) })
+            : nil
         items.append(ChatItem(role: "user", text: text.isEmpty ? "Explain this." : text, attached: files.map(\.name)))
         let userIndex = items.count - 1
         items.append(ChatItem(role: "assistant", text: "", status: shareCalendar && DayQuestion.span(text) != nil ? "Reading your calendar" : "Thinking", streaming: true))
@@ -244,6 +249,7 @@ final class AppModel: ObservableObject {
                 input.tier = self.tier
                 input.autoTier = self.tier == "medium"
                 input.client = "ios"
+                input.history = earlier
                 for try await event in self.api.ask(input) {
                     if Task.isCancelled { break }
                     outcome.apply(event)
