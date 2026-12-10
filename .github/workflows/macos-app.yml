@@ -77,6 +77,19 @@ jobs:
           name: Olo-macOS-unsigned
           path: apps/macos/Olo-macOS-unsigned.zip
           retention-days: 30
+      # A ready-to-open Xcode project (apps/macos with Olo.xcodeproj and OloKit), kept for 30 days on every
+      # run, pull requests included, so a branch can be archived from Xcode before it reaches main.
+      - name: Package the Xcode project
+        run: |
+          out="$RUNNER_TEMP/Olo-macOS-Xcode"
+          mkdir -p "$out"
+          rsync -a --exclude build --exclude .build --exclude '*.zip' --exclude '*.log' apps/macos/ "$out/"
+          cd "$RUNNER_TEMP" && ditto -c -k --keepParent Olo-macOS-Xcode "$GITHUB_WORKSPACE/Olo-macOS-Xcode.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Olo-macOS-Xcode
+          path: Olo-macOS-Xcode.zip
+          retention-days: 30
 
   xcode-project:
     # A ready-to-open Xcode project on the macos-xcode branch, so the app can be built and submitted
