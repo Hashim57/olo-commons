@@ -48,4 +48,22 @@ final class VoiceModeTests: XCTestCase {
         XCTAssertEqual(VoiceMode.endOfTurnPause, 1.0)
         XCTAssertEqual(VoiceMode.endOfTurnPauseNanoseconds, 1_000_000_000)
     }
+
+    func testASpokenQuestionSaysSoAndATypedOneDoesNot() throws {
+        var spoken = OloAPI.AskInput(conversationId: nil, content: "What is the capital of France?")
+        spoken.voice = true
+        let a = try JSONSerialization.jsonObject(with: JSONEncoder().encode(spoken)) as? [String: Any]
+        XCTAssertEqual(a?["voice"] as? Bool, true)
+        let b = try JSONSerialization.jsonObject(with: JSONEncoder().encode(OloAPI.AskInput(conversationId: nil, content: "x"))) as? [String: Any]
+        XCTAssertEqual(b?["voice"] as? Bool, false)
+    }
+
+    func testAOneSentenceAnswerIsReleasedWhenTheTextIsCompleteAndOnlyOnce() {
+        // No space follows the last full stop, so push() holds it; the apps flush on answer_complete.
+        let s = SentenceStream()
+        let full = "The capital of France is Paris."
+        XCTAssertEqual(s.push(full), [])
+        XCTAssertEqual(s.flush(full), ["The capital of France is Paris."])
+        XCTAssertEqual(s.flush(full), [])
+    }
 }

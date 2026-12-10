@@ -198,6 +198,7 @@ final class TalkSession: ObservableObject {
             input.client = "ios"
             input.tier = VoiceMode.answerTier
             input.autoTier = false
+            input.voice = true
             for try await event in model.api.ask(input) {
                 try Task.checkCancellation()
                 switch event {
@@ -208,6 +209,13 @@ final class TalkSession: ObservableObject {
                     let pieces = sentences.push(full)
                     for piece in pieces { s.push(piece) }
                     if !pieces.isEmpty, !spokenAny { spokenAny = true; phase = .speaking }
+                case .answerComplete:
+                    // The text is finished; Zeus's check can take seconds more before the stream ends. Speak
+                    // what is left now (a one-sentence answer has no space after its full stop, so push() never
+                    // releases it), and the flush after the loop finds nothing new.
+                    let rest = sentences.flush(full)
+                    for piece in rest { s.push(piece) }
+                    if !rest.isEmpty, !spokenAny { spokenAny = true; phase = .speaking }
                 case .done(let id, _): if let id, id > 0 { conversationId = id }
                 case .error(let message, _, let code):
                     if code == "quota_exceeded" {

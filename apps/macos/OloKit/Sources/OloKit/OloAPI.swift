@@ -166,9 +166,13 @@ public final class OloAPI: @unchecked Sendable {
         public var isPrivate: Bool = false
         /// Which client asked.
         public var client: String = "macos"
+        /// A spoken question (Talk to Olo, Hey Olo, spoken Quick Ask): helius-olo.io searches the web for it only
+        /// when it is about the present or near the person, so the voice starts sooner (olo-web v88). Older
+        /// servers ignore it.
+        public var voice: Bool = false
 
         enum CodingKeys: String, CodingKey {
-            case conversationId, content, tier, grounded, ghost, autoTier, computeMode, projectId, challenge, regenerate, brain, client
+            case conversationId, content, tier, grounded, ghost, autoTier, computeMode, projectId, challenge, regenerate, brain, client, voice
             case isPrivate = "private"
         }
 
