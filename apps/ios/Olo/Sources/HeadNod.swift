@@ -28,15 +28,15 @@ final class HeadNod {
             guard let motion else { return }
             let t = Date().timeIntervalSince1970
             let pitch = motion.attitude.pitch, yaw = motion.attitude.yaw
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                if let g = self.detector.push(t: t, pitch: pitch, yaw: yaw) {
-                    let h = self.handler
-                    self.stop()
-                    h?(g)
-                }
-            }
+            Task { @MainActor [weak self] in self?.reading(t: t, pitch: pitch, yaw: yaw) }
         }
+    }
+
+    private func reading(t: TimeInterval, pitch: Double, yaw: Double) {
+        guard handler != nil, let g = detector.push(t: t, pitch: pitch, yaw: yaw) else { return }
+        let h = handler
+        stop()
+        h?(g)
     }
 
     func stop() {
