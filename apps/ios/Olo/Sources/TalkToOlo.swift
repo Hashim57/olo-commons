@@ -6,7 +6,7 @@ import UIKit
 ///
 /// Opened from the waveform button in the chat, the Talk to Olo home-screen action, olo://talk, or
 /// "Hey Olo, let's talk". Olo says "Go ahead, I'm listening.", the microphone opens, a pause of
-/// 1.5 s sends what was said, and Olo's voice reads the answer sentence by sentence while it is
+/// 1 s sends what was said, and Olo's voice reads the answer sentence by sentence while it is
 /// still being written. Then the microphone opens again for the follow-up, in the same
 /// conversation, until the person taps Stop or says "stop", "that's all" or "goodbye". "Build me a
 /// landing page for a bakery" starts a build: Olo says it is on it, keeps talking, and reads the
@@ -115,7 +115,7 @@ final class TalkSession: ObservableObject {
         guard !said.isEmpty else { return }
         turnStartedAt = Date()
         silence = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: final ? 300_000_000 : 1_500_000_000)
+            try? await Task.sleep(nanoseconds: final ? 300_000_000 : VoiceMode.endOfTurnPauseNanoseconds)
             guard !Task.isCancelled, let self, self.phase == .listening else { return }
             self.silence = nil
             self.phase = .thinking
@@ -193,8 +193,11 @@ final class TalkSession: ObservableObject {
         var spokenAny = false
         do {
             try await model.ensureSession()
-            var input = OloAPI.AskInput(conversationId: conversationId, content: content, brain: model.brain)
+            // A question about your own day carries the calendar on this iPhone (AppModel.spokenContent).
+            var input = OloAPI.AskInput(conversationId: conversationId, content: model.spokenContent(content).content, brain: model.brain)
             input.client = "ios"
+            input.tier = VoiceMode.answerTier
+            input.autoTier = false
             for try await event in model.api.ask(input) {
                 try Task.checkCancellation()
                 switch event {

@@ -1,8 +1,10 @@
 import Foundation
 
-/// Text from a file, a selection or a folder search that goes with a question.
+/// Text from a file, a selection, a folder search or the device's calendar that goes with a question.
 public struct Attachment: Codable, Equatable, Identifiable, Sendable {
-    public enum Kind: String, Codable, Sendable { case file, selection, folderPassage }
+    /// `calendar`: times and titles from the calendar on this device, sent because the question is about
+    /// the asker's own day (DayQuestion); never sent for any other question.
+    public enum Kind: String, Codable, Sendable { case file, selection, folderPassage, calendar }
     public var id: UUID
     public var kind: Kind
     public var name: String
@@ -40,6 +42,7 @@ public enum MessageComposer {
             case .selection: label = "Selected text"
             case .file: label = "Attached: \(a.name)"
             case .folderPassage: label = "From my files: \(a.name)"
+            case .calendar: label = "From my own calendar on this device, shared because I asked about my day: \(a.name)"
             }
             blocks.append("--- \(label) ---\n\(body)\n--- End of \(a.kind == .selection ? "selected text" : a.name) ---")
         }

@@ -13,10 +13,22 @@ verdicts. It replaces the earlier React Native app under the same bundle id, `co
   screen of the app, can be dragged anywhere, looks where you drag it, and offers a suggestion that
   fits the screen when tapped. Its mood follows the answer: thinking, pleased, or unsure when part
   of an answer could not be verified.
+- **Ask Olo in a second** (Settings, Ask Olo in a second; `SettingsView.swift`): the fastest
+  ways in, spelled out because iOS lets no app set them itself. **Action Button**: Settings,
+  Action Button, Shortcut, Olo, Quick Ask, and one press from any app or the Lock Screen has Olo
+  listening (Back Tap does the same on older iPhones). **Shake to ask**: shake the phone while
+  Olo is open, feel a tap, hear "Go ahead, I'm listening." and speak. The empty chat says both.
+- **Your calendar in the chat** (`OloKit/DayContext.swift`, unit tested): ask about your own day
+  or week ("what's in my calendar today?", "when am I free tomorrow?", "plan my day") and the
+  times and titles for that day go with the question from the calendar on the phone, with the
+  time now and today's reminders. The question shows "Your calendar, today (21 events)" so you
+  can see it was used; when it was not (calendar not allowed, or "Use my calendar when I ask
+  about my day" off in Settings), the answer says why. Quick Ask, Talk to Olo and Hey Olo do the
+  same. Nothing else from the calendar is sent: no notes, places or people.
 - **Voice** (brought over from the earlier iPhone app; pure parts in `OloKit`, unit tested):
   - **Dictation**: the microphone in the composer puts your words in the box as they are
     recognised, for you to read and send.
-  - **Quick Ask** (`QuickAsk.swift`): one question, one answer. Tap Olo and speak; 1.5 s of
+  - **Quick Ask** (`QuickAsk.swift`): one question, one answer. Tap Olo and speak; 1 s of
     silence sends it; a spoken question is answered aloud; Open in chat continues it.
   - **Talk to Olo** (`TalkToOlo.swift`): a whole conversation by voice. Olo says "Go ahead,
     I'm listening.", reads each answer sentence by sentence while it is written, then listens
@@ -26,7 +38,10 @@ verdicts. It replaces the earlier React Native app under the same bundle id, `co
     button in the chat, or Settings, Hands free). While Olo is open, say "Hey Olo" and the
     question. Speech is recognised on the phone and the audio never leaves it; if the phone
     cannot do that for English, Hey Olo stays off and says why. A pause after "Hey Olo" gets
-    "Go ahead, I'm listening."; "Hey Olo, let's talk" opens Talk to Olo. With "Keep listening
+    "Go ahead, I'm listening."; "Hey Olo, let's talk" opens Talk to Olo. Spoken questions ask
+    for the Swift tier with no automatic move to a slower model (`VoiceMode.answerTier`), a 1 s
+    pause ends the question, and Quick Ask and background answers are read aloud sentence by
+    sentence while they are written, not after the whole answer. With "Keep listening
     on the Home Screen" on as well, it carries on while Olo is still running in the
     background and reads the answer aloud.
   - **Shake to ask** (`OloKit/Shake.swift`): on unless turned off. Shake the phone while Olo

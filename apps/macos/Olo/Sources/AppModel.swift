@@ -22,6 +22,8 @@ final class AppModel {
     private let connectivity = Connectivity()
     let commons: CommonsLibrary
     let folders = FolderLibrary()
+    /// The Mac's calendar, for a question about the asker's own day (MacCalendar).
+    let dayCalendar = MacCalendar()
 
     var user: SessionUser?
     var conversations: [LocalConversation] = []
@@ -405,6 +407,14 @@ final class AppModel {
             answering[cid] = "Searching your folders"
             await folders.ensureIndexed()
             for p in folders.search(question) { attached.append(Attachment(kind: .folderPassage, name: p.title, text: p.text)) }
+        }
+        // A question about your own day carries the calendar on this Mac, and says so under the answer.
+        let day = await dayCalendar.attachment(for: question)
+        if let a = day.attachment {
+            attached.append(a)
+            updateTurn(cid, tid) { $0.notices.append("Used \(a.name) from this Mac.") }
+        } else if let why = day.withheld {
+            updateTurn(cid, tid) { $0.notices.append(why) }
         }
         let composed = MessageComposer.compose(question: question, attachments: attached)
         if !composed.trimmed.isEmpty {

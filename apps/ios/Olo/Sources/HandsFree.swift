@@ -77,7 +77,7 @@ final class HandsFree: ObservableObject {
     private var restarts: [Date] = []
     private var sessionStartedAt = Date.distantPast
 
-    static let silence: TimeInterval = 1.5
+    static let silence: TimeInterval = VoiceMode.endOfTurnPause
     static let nothingAfterWake: TimeInterval = 6
     /// A pause this long after "Hey Olo" gets "I'm listening"; carrying straight on into the question does not.
     static let ackAfter: TimeInterval = 0.65
@@ -362,25 +362,38 @@ final class HandsFree: ObservableObject {
     private func answerOffScreen(_ question: String) async {
         guard let model, let voice else { return }
         let sorry = "Sorry, I could not get an answer just now."
+        // Spoken sentence by sentence while the answer is written, so the voice starts after the first one.
+        let speech = voice.stream(api: model.api)
+        let sentences = SentenceStream()
         var reply = ""
+        var said = false
         do {
             try await model.ensureSession()
-            var input = OloAPI.AskInput(conversationId: nil, content: question)
+            var input = OloAPI.AskInput(conversationId: nil, content: model.spokenContent(question).content)
             input.client = "ios"
+            input.tier = VoiceMode.answerTier
+            input.autoTier = false
             for try await event in model.api.ask(input) {
                 switch event {
-                case .delta(let text): reply += text
+                case .delta(let text):
+                    reply += text
+                    for sentence in sentences.push(reply) { speech.push(sentence); said = true }
                 case .error(let message, _, _): if reply.isEmpty { reply = message }
                 default: break
                 }
             }
             await model.loadConversations()
         } catch let failure as OloAPI.StreamFailure {
-            reply = failure.isQuota ? (failure.message.isEmpty ? "You have used today's free questions." : failure.message) : sorry
+            if !said { reply = failure.isQuota ? (failure.message.isEmpty ? "You have used today's free questions." : failure.message) : sorry }
         } catch {
-            reply = sorry
+            if !said { reply = sorry }
         }
-        await voice.say(reply.isEmpty ? sorry : reply, api: model.api)
+        if said {
+            for sentence in sentences.flush(reply) { speech.push(sentence) }
+        } else {
+            for piece in SpeechPieces.split(reply.isEmpty ? sorry : reply) { speech.push(piece) }
+        }
+        await speech.end()
     }
 
     // MARK: Shake to ask
