@@ -578,3 +578,23 @@ def test_antonym_flip_turns_a_verdict():
     assert "innocent" not in bd.EXTRA_FLIP_MAP
     s = "The court found the two men not guilty of the charges brought in Leeds."
     assert bd.hard_antonym_flip(s, [s], rng()) is None
+
+
+def test_antonym_flip_moves_a_kin_word_one_generation_nearer_or_further():
+    s = "Elizabeth II surpassed her great-great-grandmother Victoria to become the longest-serving monarch."
+    assert bd.hard_antonym_flip(s, [s], rng()) == ("Elizabeth II surpassed her great-grandmother Victoria to become the longest-serving monarch.", "great-great-grandmother -> great-grandmother")
+    s = "He was the grandson of Egyptian queen Cleopatra and Roman general Mark Antony through his mother."
+    assert bd.hard_antonym_flip(s, [s], rng()) == ("He was the great-grandson of Egyptian queen Cleopatra and Roman general Mark Antony through his mother.", "grandson -> great-grandson")
+    assert bd.generation_shifts("She lived to meet her great-grandchildren in Lisbon.") == [(22, 41, "grandchildren")]
+
+
+def test_generation_shift_leaves_clocks_clauses_surnames_and_both_generations_alone():
+    for s in ["The grandfather clock in the hall stopped at noon on the day of the fire.",   # not a person
+              "Existing plants were covered by a grandfather clause in the new law.",       # not a person
+              "Grandson scored twice in the second half for the visiting side.",            # a surname
+              "The firm was grandfathered in under the old rules for another decade.",      # a verb
+              "He was both the grandson and the great-grandson of kings of the same line."]:  # both already stated
+        assert bd.generation_shifts(s) == [], s
+    # a negation just before blocks the edit in the generator
+    s = "He was not the grandson of the founder, as several histories had claimed."
+    assert bd.hard_antonym_flip(s, [s], rng()) is None
