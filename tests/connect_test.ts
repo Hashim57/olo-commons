@@ -1,6 +1,6 @@
 // deno test tests/
 import { assert, assertEquals } from './_assert.ts';
-import { accountFrom, authUrl, profileEmail, b64url, emailFromIdToken, eventsFrom, fromB64url, keyBytes, open, readState, safeReturnTo, seal, signState, userKey, window, withOutcome } from '../functions/olo-connect/google.ts';
+import { accountFrom, authUrl, profileEmail, redirectFor, b64url, emailFromIdToken, eventsFrom, fromB64url, keyBytes, open, readState, safeReturnTo, seal, signState, userKey, window, withOutcome } from '../functions/olo-connect/google.ts';
 
 const KEY = new Uint8Array(32).map((_, i) => i + 1);
 
@@ -104,4 +104,13 @@ Deno.test('the email comes from auth.profile when auth.me has none', () => {
   assertEquals(profileEmail({ result: { data: { json: { email: 'person@example.com' } } } }), 'person@example.com');
   assertEquals(profileEmail({ result: { data: { json: { email: null } } } }), null);
   assertEquals(profileEmail({ error: { message: 'UNAUTHORIZED' } }), null);
+});
+
+Deno.test('Google returns to helius-olo.io when configured, and to the function otherwise', () => {
+  const sb = 'https://qykgvrbpwylqnpncqvto.supabase.co';
+  assertEquals(redirectFor(sb, 'https://helius-olo.io/api/connect/google/callback'), 'https://helius-olo.io/api/connect/google/callback');
+  assertEquals(redirectFor(sb + '/', undefined), sb + '/functions/v1/olo-connect/callback');
+  assertEquals(redirectFor(sb, 'https://evil.example/callback'), sb + '/functions/v1/olo-connect/callback');
+  assertEquals(redirectFor(sb, 'http://helius-olo.io/api/connect/google/callback'), sb + '/functions/v1/olo-connect/callback');
+  assertEquals(redirectFor(sb, 'https://helius-olo.io/cb?x=1'), sb + '/functions/v1/olo-connect/callback');
 });

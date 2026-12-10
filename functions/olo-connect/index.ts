@@ -27,12 +27,13 @@
 //
 // Secrets (supabase secrets set ...): GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, CONNECT_TOKEN_KEY and
 // CONNECT_STATE_KEY (each 32 random bytes as base64: openssl rand -base64 32). Optional: OLO_ACCOUNT_URL
-// (default https://helius-olo.io). Without the Google secrets, status says googleConfigured: false.
+// (default https://helius-olo.io) and CONNECT_REDIRECT_URI (https://helius-olo.io/api/connect/google/callback,
+// which helius-olo.io's netlify.toml proxies to this function, so Google returns to a domain we own). Without the Google secrets, status says googleConfigured: false.
 // Deploy: supabase functions deploy olo-connect --no-verify-jwt --project-ref qykgvrbpwylqnpncqvto
 // (--no-verify-jwt: the function checks the helius-olo.io session itself).
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { accountFrom, authUrl, profileEmail, emailFromIdToken, eventsFrom, keyBytes, open, readState, safeReturnTo, seal, signState, SCOPES, userKey, window, withOutcome, type DayEvent } from './google.ts';
+import { accountFrom, authUrl, profileEmail, redirectFor, emailFromIdToken, eventsFrom, keyBytes, open, readState, safeReturnTo, seal, signState, SCOPES, userKey, window, withOutcome, type DayEvent } from './google.ts';
 
 const ALLOWED_ORIGINS = ['https://helius-olo.io', 'https://www.helius-olo.io', 'https://heliusnetwork.app'];
 const PER_HOUR = 120;
@@ -58,7 +59,8 @@ Deno.serve(async (req) => {
   const clientId = Deno.env.get('GOOGLE_CLIENT_ID') || '', clientSecret = Deno.env.get('GOOGLE_CLIENT_SECRET') || '';
   const tokenKey = keyBytes(Deno.env.get('CONNECT_TOKEN_KEY')), stateKey = keyBytes(Deno.env.get('CONNECT_STATE_KEY'));
   const googleConfigured = !!(clientId && clientSecret && tokenKey && stateKey);
-  const redirectUri = `${supabaseUrl.replace(/\/+$/, '')}/functions/v1/olo-connect/callback`;
+  // Optional CONNECT_REDIRECT_URI: https://helius-olo.io/api/connect/google/callback, proxied here by Netlify.
+  const redirectUri = redirectFor(supabaseUrl, Deno.env.get('CONNECT_REDIRECT_URI'));
 
   // -------------------------------------------------------------------------------------------------
   // Google sends the browser back here. No Olo session: the signed state says who started it.

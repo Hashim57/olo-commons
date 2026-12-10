@@ -14,6 +14,15 @@ export function safeReturnTo(raw: unknown): string {
   return 'olo://connected';
 }
 
+/** Where Google sends the browser back: CONNECT_REDIRECT_URI when it is an https address on helius-olo.io (a
+ *  proxy to this function on a domain we own, which Google's verification requires), else the function's own
+ *  callback on Supabase. Anything else in the secret is ignored rather than trusted. */
+export function redirectFor(supabaseUrl: string, configured: string | undefined): string {
+  const own = `${supabaseUrl.replace(/\/+$/, '')}/functions/v1/olo-connect/callback`;
+  const c = (configured || '').trim();
+  return /^https:\/\/(www\.)?helius-olo\.io\/[\w\-./]+$/.test(c) ? c : own;
+}
+
 /** The return address with the outcome added, so the app can say what happened. */
 export function withOutcome(returnTo: string, outcome: 'ok' | string): string {
   const sep = returnTo.includes('?') ? '&' : '?';

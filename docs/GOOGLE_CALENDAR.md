@@ -84,6 +84,33 @@ have to reconnect). It never goes in the repo or the database. `supabase/` is ig
 Google's consent page; after you allow it, the screen shows your Google account, and "what's in my calendar
 today?" names "Your calendar, today (N events)" on the question.
 
+## Production and Google verification
+
+Google's verification needs every domain the sign-in returns to to be one you own, and supabase.co is not.
+So in production Google returns to `https://helius-olo.io/api/connect/google/callback`, which helius-olo.io's
+`netlify.toml` (olo-web v87) proxies to this function with the query string; the function's redirect back
+to the app passes through unchanged. The function uses that address when the secret `CONNECT_REDIRECT_URI`
+is set to it (`redirectFor` accepts only an https helius-olo.io address; anything else falls back to the
+Supabase callback).
+
+Order, so nobody is ever sent to an address Google does not know:
+
+1. Deploy olo-web v87 to helius-olo.io (Netlify), so the proxy exists.
+2. Google client: add `https://helius-olo.io/api/connect/google/callback` as a second Authorised redirect
+   URI (keep the Supabase one until step 4 is checked).
+3. `supabase secrets set --project-ref qykgvrbpwylqnpncqvto CONNECT_REDIRECT_URI="https://helius-olo.io/api/connect/google/callback"`
+   and redeploy olo-connect.
+4. Connect Google once from the app. When it works, the Supabase redirect URI can be removed from the client.
+5. Google Auth Platform: Audience, User type **External**, then **Publish app** (In production). Branding:
+   authorised domain `helius-olo.io` only (remove `supabase.co`), verified in Google Search Console under
+   the same Google account. Then submit for verification: the scope justification ("Olo reads the times and
+   titles of the signed-in person's events, read only, only when they ask about their own day, to answer
+   that question"), and a short video showing Connect Google, the consent screen with the calendar scope,
+   and a question about the day being answered with "Your calendar, today" on it.
+
+Until Google approves, production shows the "unverified app" screen and allows at most 100 people to
+connect; there is no 7-day expiry in production.
+
 ## One rule for helius-olo.io
 
 The privacy policy promises that calendar details are never used for training. A message that carries
