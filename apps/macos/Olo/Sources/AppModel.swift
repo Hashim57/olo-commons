@@ -474,20 +474,22 @@ final class AppModel {
     private func streamFromOlo(content: String, cid: UUID, tid: UUID, searchWeb: Bool, retryOnAuth: Bool) async throws {
         let conv = conversation(cid)
         // A private chat is never stored on the server: no conversation id goes or comes back, and the
-        // earlier turns travel inside the message (the server sees only this turn).
+        // earlier turns go as `history`, which helius-olo.io reads for this answer and never keeps (v89), so
+        // a follow-up is understood and searched with the conversation.
         let isPrivate = conv?.isPrivate ?? false
         let serverId = isPrivate ? nil : conv?.serverId
-        var sendContent = content
+        var history: [OloAPI.AskInput.HistoryTurn]?
         if isPrivate, let turns = conv?.turns {
             let at = turns.firstIndex { $0.id == tid } ?? turns.count
             let earlier = turns.prefix(max(0, at - 1)).map { (role: $0.role.rawValue, text: $0.text) }
-            sendContent = PrivateContext.compose(earlier: Array(earlier), content: content)
+            history = PrivateContext.history(earlier: Array(earlier))
         }
         var outcome = StreamOutcome()
         do {
-            let input = OloAPI.AskInput(conversationId: serverId, content: sendContent, grounded: searchWeb,
+            var input = OloAPI.AskInput(conversationId: serverId, content: content, grounded: searchWeb,
                                         projectId: activeProjectId, challenge: challengeMode,
                                         brain: brainEnabled(for: cid), isPrivate: isPrivate)
+            input.history = history
             for try await event in api.ask(input) {
                 try Task.checkCancellation()
                 outcome.apply(event)

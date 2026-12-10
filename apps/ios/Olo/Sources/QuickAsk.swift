@@ -111,7 +111,7 @@ final class QuickAskSession: ObservableObject {
         voice?.hush()
         item = nil
         question = ""
-        conversationId = nil
+        // The conversation is kept, so the next question can follow on from this one.
         needsPlan = false
         if silent { phase = .idle; return }
         Task { await listen() }
@@ -132,6 +132,7 @@ final class QuickAskSession: ObservableObject {
         // instead of waiting for the whole answer: the voice starts after the first sentence.
         let speech = readAloud && !closed ? voice.stream(api: model.api) : nil
         let sentences = SentenceStream()
+        let continuing = conversationId
         answering = Task { [weak self] in
             var outcome = StreamOutcome()
             var failure: String?
@@ -142,7 +143,8 @@ final class QuickAskSession: ObservableObject {
             let usedNote = (day.attachment.map { ["Used \($0.name)."] } ?? []) + day.notes
             do {
                 try await model.ensureSession()
-                var input = OloAPI.AskInput(conversationId: nil, content: content, grounded: model.grounded, brain: model.brain)
+                // Ask another follows on in the same conversation, so "and what about..." works.
+                var input = OloAPI.AskInput(conversationId: continuing, content: content, grounded: model.grounded, brain: model.brain)
                 input.client = "ios"
                 if wasSpoken { input.tier = VoiceMode.answerTier; input.autoTier = false; input.voice = true }
                 for try await event in model.api.ask(input) {
@@ -305,6 +307,10 @@ struct QuickAskView: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
                 ToolbarItem(placement: .primaryAction) {
                     Button { hands.openTalk() } label: { Image(systemName: "waveform") }.accessibilityLabel("Talk to Olo")
+                }
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button { typing = false } label: { Label("Hide keyboard", systemImage: "keyboard.chevron.compact.down") }
                 }
             }
         }

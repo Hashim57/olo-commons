@@ -170,9 +170,18 @@ public final class OloAPI: @unchecked Sendable {
         /// when it is about the present or near the person, so the voice starts sooner (olo-web v88). Older
         /// servers ignore it.
         public var voice: Bool = false
+        /// A private chat's earlier turns, held by the app because the server keeps nothing. helius-olo.io
+        /// (v89 and later) reads them for this answer only and never stores them; older servers ignore them.
+        public var history: [HistoryTurn]?
+
+        public struct HistoryTurn: Codable, Equatable, Sendable {
+            public var role: String
+            public var content: String
+            public init(role: String, content: String) { self.role = role; self.content = content }
+        }
 
         enum CodingKeys: String, CodingKey {
-            case conversationId, content, tier, grounded, ghost, autoTier, computeMode, projectId, challenge, regenerate, brain, client, voice
+            case conversationId, content, tier, grounded, ghost, autoTier, computeMode, projectId, challenge, regenerate, brain, client, voice, history
             case isPrivate = "private"
         }
 

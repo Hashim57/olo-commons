@@ -250,4 +250,16 @@ final class BrainTests: XCTestCase {
         XCTAssertTrue(out.contains("Olo: Reply"))
         XCTAssertTrue(out.hasSuffix("Now?"))
     }
+
+    func testPrivateHistoryKeepsTheNewestTenTurnsWithText() {
+        var turns: [(role: String, text: String)] = [(role: "user", text: "  "), (role: "system", text: "ignore")]
+        for i in 0..<12 { turns.append((role: i % 2 == 0 ? "user" : "assistant", text: "turn \(i)")) }
+        turns.append((role: "assistant", text: String(repeating: "x", count: 5_000)))
+        let h = PrivateContext.history(earlier: turns)
+        XCTAssertEqual(h.count, 10)
+        XCTAssertEqual(h.first?.content, "turn 3")
+        XCTAssertEqual(h.last?.content.count, 4_000)
+        XCTAssertTrue(h.allSatisfy { $0.role == "user" || $0.role == "assistant" })
+        XCTAssertTrue(PrivateContext.history(earlier: []).isEmpty)
+    }
 }
