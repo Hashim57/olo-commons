@@ -92,6 +92,30 @@ verdicts. It replaces the earlier React Native app under the same bundle id, `co
 - **Plans**: Starter and Growth bought through the App Store with StoreKit 2, checked by
   helius-olo.io before the purchase is finished, with Restore Purchases and the renewal terms.
   A plan bought on the web or the Mac works here too, because the plan belongs to the account.
+- **Added 10 December 2026** (pure rules in `OloKit/Innovations.swift`, tested in
+  `InnovationsTests.swift`):
+  - **Fact-check a screenshot or photo, and Point and ask** (`LookAndCheck.swift`): the + button
+    in the composer, or the Fact-check my latest screenshot and Point and ask shortcuts (good on
+    the Action Button). The text is read on the phone with Vision and shown, editable, before it
+    is sent; the picture never leaves the phone.
+  - **Live check** (`LiveCheck.swift`): Olo listens to a conversation and checks it a few
+    sentences at a time as private questions; a contradicted claim taps the phone and turns Olo
+    amber in the Dynamic Island. Nothing is recorded. Stops after 45 minutes.
+  - **Prove it and Watch these claims**: under any answer, the ... menu exports an evidence card
+    (each claim, its verdict and its sources) as a PDF, and watches the filed claims with Zeus;
+    a change shows at the top of the chat when Olo opens.
+  - **Brief me before meetings, Fill a gap, Replay my day** (Today tab): a notification ten
+    minutes before each meeting, open reminders matched to free time with Block it, and the day
+    read aloud in about a minute (or as a 9 pm notification). All made on the phone.
+  - **Silent Ask**: a shortcut for the Action Button that opens Quick Ask with the keyboard up
+    and never reads aloud.
+  - **Answer with a nod** (`HeadNod.swift`): in Talk to Olo, nod or shake your head to answer a
+    yes or no question, with AirPods that report head motion.
+  - **Private places** (`PrivatePlaces.swift`): Private turns on by itself in places you name.
+    Location is read once when Olo comes to the front, while in use, and never sent.
+  - **What Olo knows about me** (`WhatOloKnows.swift`, Settings): permissions, when the calendar
+    was sent, memories, watched claims, Google Calendar and private places, each with a way to
+    take it back.
 
 ## What iOS does not allow, and what is used instead
 
@@ -105,6 +129,10 @@ verdicts. It replaces the earlier React Native app under the same bundle id, `co
   the shortcuts and the Ask Olo control do the job.
 - An app cannot read other apps' data. "Learning the schedule" means the calendar and reminders
   the person allows.
+- An app cannot see another app's screen, so fact-checking works on a screenshot or a photo you
+  hand it. The Action Button cannot tell a hold from a press, so Silent Ask is its own shortcut.
+  A Live Activity cannot be woken on a schedule without a push server, so meeting briefs are
+  notifications.
 
 ## Smaller than the Mac, on purpose or for now
 

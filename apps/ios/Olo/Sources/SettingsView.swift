@@ -9,6 +9,9 @@ struct SettingsView: View {
     @AppStorage(VoiceLanguage.preferenceKey) private var voiceLanguage: String = VoiceLanguage.auto
     /// "Use my calendar when I ask about my day" (CalendarBridge.inChatKey). On unless turned off.
     @AppStorage("olo.calendarInChat") private var calendarInChat: Bool = true
+    /// Pocket mode: answer Olo's yes or no questions in Talk to Olo with a nod or a head shake (AirPods).
+    @AppStorage(HeadNod.preferenceKey) private var answerWithNod: Bool = false
+    @EnvironmentObject var places: PrivatePlaces
 
     private var version: String {
         let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
@@ -79,8 +82,9 @@ struct SettingsView: View {
                         Text(reason).font(.footnote).foregroundStyle(.red)
                     }
                     Toggle("Haptics", isOn: $hands.haptics)
+                    Toggle("Answer with a nod (AirPods)", isOn: $answerWithNod)
                 } header: { Text("Hands free") } footer: {
-                    Text(handsFreeNote)
+                    Text(handsFreeNote + "\n\nAnswer with a nod: when Olo asks you a yes or no question in Talk to Olo, nod for yes or shake your head for no, with AirPods Pro, AirPods Max or AirPods (3rd generation) in. Head motion is read on this iPhone only while Olo waits for your answer.")
                 }
                 Section {
                     LabeledContent("Calendar", value: calendar.eventsAllowed ? "Allowed" : "Not allowed")
@@ -92,6 +96,14 @@ struct SettingsView: View {
                     Text(calendarInChat
                          ? "Your calendar and reminders are read on this iPhone. When you ask about your own day or week (\"what's in my calendar today?\", \"when am I free tomorrow?\"), the times and titles for that day go with the question, and the question shows that your calendar was used. Nothing else is sent: no notes, places or people. Plan my day shows you the text first."
                          : "Your calendar and reminders are read on this iPhone. They are sent to Olo only when you press Plan my day and confirm what is shared.")
+                }
+                Section {
+                    NavigationLink { WhatOloKnowsView() } label: { Label("What Olo knows about me", systemImage: "person.text.rectangle") }
+                    NavigationLink { PrivatePlacesView() } label: {
+                        LabeledContent { Text(places.places.isEmpty ? "None" : "\(places.places.count)") } label: { Label("Private places", systemImage: "location.slash") }
+                    }
+                } header: { Text("Your data") } footer: {
+                    Text("Everything Olo can see, has been sent and keeps, with a way to take each back. Private places turn Private on by themselves where you choose.")
                 }
                 Section("Privacy and terms") {
                     Link("Privacy Policy", destination: Legal.privacyURL)
@@ -140,6 +152,12 @@ struct AskInASecondView: View {
                     .font(.subheadline).foregroundStyle(.secondary)
                 Toggle("Listen for Hey Olo", isOn: $hands.heyOlo)
             } header: { Label("Hey Olo", systemImage: "ear") }
+            Section {
+                Text("For a meeting or a train: set the Action Button (or Back Tap) to Olo's Silent Ask shortcut. Olo opens with the keyboard up and the answer stays on screen, never read aloud.")
+                    .font(.subheadline).foregroundStyle(.secondary)
+            } header: { Label("Silent Ask", systemImage: "keyboard") } footer: {
+                Text("iOS cannot tell a held Action Button from a press, so Silent Ask is its own shortcut. Other Olo shortcuts for the Action Button: Fact-check my latest screenshot, Point and ask, and Live check.")
+            }
             Section {
                 Text("Control Center and the Lock Screen: add the Ask Olo control (iOS 18). Siri: say \"Ask Olo\" or \"Olo my day\".")
                     .font(.subheadline).foregroundStyle(.secondary)

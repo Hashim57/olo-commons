@@ -7,10 +7,16 @@ struct TodayView: View {
     @EnvironmentObject var model: AppModel
     @EnvironmentObject var calendar: CalendarBridge
     @EnvironmentObject var companion: Companion
+    @EnvironmentObject var voice: Voice
     @Binding var tab: AppTab
     @State private var newReminder = ""
     @State private var showShare = false
     @State private var briefOn: Bool = UserDefaults.standard.bool(forKey: "olo.brief")
+    @State private var meetingBriefs: Bool = UserDefaults.standard.bool(forKey: Companion.meetingBriefsKey)
+    @State private var eveningReplay: Bool = UserDefaults.standard.bool(forKey: Companion.replayKey)
+    @State private var openTasks: [String] = []
+    @State private var blocked: Set<String> = []
+    @State private var replaying = false
 
     private var cal: Calendar { Calendar.current }
     private var next: PlanEvent? { DayPlan.next(calendar.upcoming, after: Date()) }
@@ -62,6 +68,26 @@ struct TodayView: View {
                             }
                         }
                     }
+                    if !gapIdeas.isEmpty {
+                        Section {
+                            ForEach(Array(gapIdeas.enumerated()), id: \.offset) { _, idea in
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(idea.task)
+                                        Text("\(time(idea.block.start)) to \(time(idea.block.end))").font(.footnote).foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    if blocked.contains(idea.task) {
+                                        Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).accessibilityLabel("Blocked")
+                                    } else {
+                                        Button("Block it") { block(idea) }.buttonStyle(.bordered).controlSize(.small)
+                                    }
+                                }
+                            }
+                        } header: { Text("Fill a gap") } footer: {
+                            Text("Olo matches your open reminders to today's free time. Block it puts the reminder in your calendar for that time, on this iPhone.")
+                        }
+                    }
                     if !calendar.habits.isEmpty {
                         Section {
                             ForEach(calendar.habits, id: \.self) { Text($0).font(.subheadline) }
@@ -97,8 +123,11 @@ struct TodayView: View {
                         if on { companion.start(line: next == nil ? "Nothing else in your calendar today." : "Next in your day", next: next) } else { companion.stop() }
                     }))
                     Toggle("Morning brief", isOn: $briefOn)
+                    Toggle("Brief me before meetings", isOn: $meetingBriefs)
+                    Toggle("Evening replay at 9 pm", isOn: $eveningReplay)
+                    Button { replay() } label: { Label(replaying ? "Stop the replay" : "Replay my day", systemImage: replaying ? "stop.circle" : "play.circle") }
                 } header: { Text("Outside the app") } footer: {
-                    Text("Keep Olo with me puts Olo in the Dynamic Island and on the Lock Screen with what is next. The morning brief is a notification written on this iPhone from your calendar.")
+                    Text("Keep Olo with me puts Olo in the Dynamic Island and on the Lock Screen with what is next. The morning brief, the brief ten minutes before each meeting and the evening replay are notifications written on this iPhone from your calendar and reminders; nothing is sent to make them.")
                 }
             }
             .navigationTitle("Today")
@@ -107,8 +136,55 @@ struct TodayView: View {
                 UserDefaults.standard.set(on, forKey: "olo.brief")
                 Task { if on { await companion.scheduleBriefs(upcoming: calendar.upcoming, past: calendar.past) } else { companion.cancelBriefs() } }
             }
-            .task { if briefOn { await companion.scheduleBriefs(upcoming: calendar.upcoming, past: calendar.past) } }
+            .onChange(of: meetingBriefs) { _, on in
+                UserDefaults.standard.set(on, forKey: Companion.meetingBriefsKey)
+                Task { await companion.scheduleMeetingBriefs(upcoming: calendar.upcoming) }
+            }
+            .onChange(of: eveningReplay) { _, on in
+                UserDefaults.standard.set(on, forKey: Companion.replayKey)
+                Task { await companion.scheduleReplay(text: await replayText()) }
+            }
+            .task {
+                if briefOn { await companion.scheduleBriefs(upcoming: calendar.upcoming, past: calendar.past) }
+                openTasks = await calendar.openReminderTitles()
+            }
+            .onChange(of: voice.speaking) { _, now in if !now { replaying = false } }
             .sheet(isPresented: $showShare) { ShareDaySheet(tab: $tab) }
+        }
+    }
+}
+
+extension TodayView {
+    var gapIdeas: [GapIdea] {
+        let busy = Set(calendar.today.map { $0.title.lowercased() })
+        return DayAssist.gapIdeas(free, tasks: openTasks.filter { !busy.contains($0.lowercased()) })
+    }
+
+    func block(_ idea: GapIdea) {
+        let end = min(idea.block.end, idea.block.start.addingTimeInterval(60 * 60))
+        Task {
+            if await calendar.addEvent(title: idea.task, start: idea.block.start, end: end) {
+                blocked.insert(idea.task)
+            } else {
+                model.banner = "Olo could not add that to your calendar. Allow calendar access on the Today tab."
+            }
+        }
+    }
+
+    func replayText() async -> String {
+        let done = await calendar.completedToday()
+        let open = await calendar.openReminderTitles()
+        return DayAssist.replay(day: Date(), events: calendar.upcoming, openTasks: open, doneTasks: done, tomorrow: calendar.upcoming)
+    }
+
+    /// The day read aloud in about a minute, on this iPhone.
+    func replay() {
+        if replaying { voice.hush(); replaying = false; return }
+        replaying = true
+        Task {
+            let text = await replayText()
+            await voice.say(text, api: model.api)
+            replaying = false
         }
     }
 }

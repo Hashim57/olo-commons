@@ -183,6 +183,10 @@ struct MailComposer: UIViewControllerRepresentable {
 struct AnswerActions: View {
     @EnvironmentObject var model: AppModel
     let text: String
+    /// Zeus's verdicts, the sources and the question, for Prove it and Watch these claims.
+    var verification: AnswerVerification? = nil
+    var sources: [Source] = []
+    var question: String? = nil
     @State private var file: ExportedFile?
     @State private var sharing = false
     @State private var mailing = false
@@ -200,6 +204,12 @@ struct AnswerActions: View {
             if MarkdownTables.hasTable(text) {
                 Button { save(DocumentExporter.csv(from: text, name: name)) } label: { Label("Save tables as CSV", systemImage: "tablecells") }
             }
+            Divider()
+            // Prove it: every claim with its verdict and the sources behind it, as a PDF to send to anyone.
+            Button { proveIt() } label: { Label("Prove it (evidence card)", systemImage: "checkmark.seal") }
+            if !EvidenceCard.watchable(verification).isEmpty {
+                Button { watch() } label: { Label("Watch these claims", systemImage: "bell.badge") }
+            }
         } label: {
             Image(systemName: "ellipsis.circle").font(.footnote).foregroundStyle(.secondary)
         }
@@ -211,6 +221,25 @@ struct AnswerActions: View {
 
     private func save(_ made: ExportedFile?) {
         if let made { file = made } else { model.banner = "The file could not be written." }
+    }
+
+    private func proveIt() {
+        let card = EvidenceCard.markdown(question: question, answer: text, verification: verification, sources: sources)
+        save(DocumentExporter.pdf(DocumentText.paragraphs(markdown: card), name: "Evidence card " + name))
+    }
+
+    /// Asks Zeus to recheck each filed claim every 30 days; a change shows in the chat when Olo opens.
+    private func watch() {
+        let claims = EvidenceCard.watchable(verification)
+        guard model.signedIn else { model.banner = "Sign in to watch claims, so Olo can tell you when the evidence changes."; model.showSignIn = true; return }
+        Task {
+            var watched = 0
+            for c in claims {
+                guard let id = c.claimId else { continue }
+                if (try? await model.api.watchClaim(claimId: id)) != nil { watched += 1 }
+            }
+            model.banner = watched == 0 ? "Those claims could not be watched just now." : "Watching \(watched) claim\(watched == 1 ? "" : "s"). Olo will tell you here if the evidence changes."
+        }
     }
 
     /// Mail's composer when this phone has a mail account in Mail; otherwise a mailto: link, which

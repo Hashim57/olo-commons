@@ -29,6 +29,8 @@ final class QuickAskSession: ObservableObject {
     private var silence: Task<Void, Never>?
     private var spoken = false
     private var closed = false
+    /// Silent Ask: nothing is read aloud, whatever the settings.
+    private(set) var silent = false
 
     static var silenceSeconds: UInt64 { VoiceMode.endOfTurnPauseNanoseconds }
 
@@ -36,6 +38,7 @@ final class QuickAskSession: ObservableObject {
         guard self.model == nil else { return }
         self.model = model
         self.voice = voice
+        silent = request.silent
         if !request.question.isEmpty {
             spoken = true
             ask(request.question)
@@ -110,6 +113,7 @@ final class QuickAskSession: ObservableObject {
         question = ""
         conversationId = nil
         needsPlan = false
+        if silent { phase = .idle; return }
         Task { await listen() }
     }
 
@@ -122,7 +126,7 @@ final class QuickAskSession: ObservableObject {
         needsPlan = false
         phase = .thinking
         item = ChatItem(role: "assistant", text: "", status: "Thinking", streaming: true)
-        let readAloud = spoken || model.speakAnswers
+        let readAloud = !silent && (spoken || model.speakAnswers)
         let wasSpoken = spoken
         // Read aloud sentence by sentence while the answer is still being written, as Talk to Olo does,
         // instead of waiting for the whole answer: the voice starts after the first sentence.
@@ -272,7 +276,7 @@ struct QuickAskView: View {
                                     if voice.speaking { voice.hush() } else { voice.read(text, api: model.api) }
                                 }
                             }
-                            Button("Ask another") { session.askAnother() }
+                            Button("Ask another") { session.askAnother(); if session.silent { typing = true } }
                         }
                         .buttonStyle(.bordered).font(.subheadline)
                     }
@@ -304,7 +308,11 @@ struct QuickAskView: View {
                 }
             }
         }
-        .onAppear { session.begin(request, model: model, voice: voice) }
+        .onAppear {
+            session.begin(request, model: model, voice: voice)
+            // Silent Ask opens with the keyboard up: type, read the answer, nothing said aloud.
+            if request.silent { typing = true }
+        }
         .onDisappear { session.close() }
         .onChange(of: typing) { _, now in if now { session.stopListening() } }
     }

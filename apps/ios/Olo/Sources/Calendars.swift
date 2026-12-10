@@ -114,6 +114,42 @@ final class CalendarBridge: ObservableObject {
         return true
     }
 
+    /// Puts a block in the default calendar (Fill a gap). Only when the person presses Block it.
+    func addEvent(title: String, start: Date, end: Date) async -> Bool {
+        if !eventsAllowed { await requestEvents() }
+        guard eventsAllowed, let cal = store.defaultCalendarForNewEvents else { return false }
+        let e = EKEvent(eventStore: store)
+        e.title = title
+        e.startDate = start
+        e.endDate = end
+        e.calendar = cal
+        e.notes = "Blocked by Olo from your reminders."
+        do { try store.save(e, span: .thisEvent, commit: true) } catch { return false }
+        await reload()
+        return true
+    }
+
+    /// How many reminders were ticked off today, for the evening replay.
+    func completedToday() async -> Int {
+        guard remindersAllowed else { return 0 }
+        let start = Calendar.current.startOfDay(for: Date())
+        let predicate = store.predicateForCompletedReminders(withCompletionDateStarting: start, ending: Date(), calendars: nil)
+        return await withCheckedContinuation { continuation in
+            store.fetchReminders(matching: predicate) { found in continuation.resume(returning: found?.count ?? 0) }
+        }
+    }
+
+    /// Open reminders, due or not, for Fill a gap and the replay.
+    func openReminderTitles() async -> [String] {
+        guard remindersAllowed else { return [] }
+        let predicate = store.predicateForIncompleteReminders(withDueDateStarting: nil, ending: nil, calendars: nil)
+        return await withCheckedContinuation { continuation in
+            store.fetchReminders(matching: predicate) { found in
+                continuation.resume(returning: (found ?? []).compactMap { $0.title }.filter { !$0.isEmpty })
+            }
+        }
+    }
+
     func complete(_ item: ReminderItem) async {
         guard let r = store.calendarItem(withIdentifier: item.id) as? EKReminder else { return }
         r.isCompleted = true

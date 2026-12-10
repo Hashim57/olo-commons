@@ -35,6 +35,8 @@ final class TalkSession: ObservableObject {
     /// When the microphone last opened or the person last spoke, for the keep-listening limit.
     private var turnStartedAt = Date.distantPast
     private var reopen: Task<Void, Never>?
+    /// Pocket mode: a nod answers yes and a head shake no, with AirPods, when Olo has just asked something.
+    private let nod = HeadNod()
     /// iOS closes a recognition session after a stretch of silence or about a minute. While it is
     /// still the person's turn the microphone is opened again, for up to this long since they last
     /// spoke; then Olo waits for a tap, so a forgotten phone does not hold the microphone all afternoon.
@@ -87,6 +89,18 @@ final class TalkSession: ObservableObject {
         phase = .listening
         turnStartedAt = Date()
         open()
+        if let last = turns.last, !last.you, last.text.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix("?") {
+            nod.watch { [weak self] gesture in self?.nodded(gesture) }
+        }
+    }
+
+    /// A nod or a head shake while Olo waits for an answer to its question, before anything was said.
+    private func nodded(_ gesture: HeadGestureDetector.Gesture) {
+        guard phase == .listening, heard.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        stopListening()
+        phase = .thinking
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        Task { await handle(gesture == .nod ? "Yes." : "No.") }
     }
 
     /// Starts a recognition session (listen() for a new turn; again when iOS gave up mid-turn).
@@ -113,6 +127,7 @@ final class TalkSession: ObservableObject {
         silence = nil
         let said = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !said.isEmpty else { return }
+        nod.stop()
         turnStartedAt = Date()
         silence = Task { [weak self] in
             try? await Task.sleep(nanoseconds: final ? 300_000_000 : VoiceMode.endOfTurnPauseNanoseconds)
@@ -148,6 +163,7 @@ final class TalkSession: ObservableObject {
     }
 
     private func stopListening() {
+        nod.stop()
         silence?.cancel()
         silence = nil
         reopen?.cancel()
