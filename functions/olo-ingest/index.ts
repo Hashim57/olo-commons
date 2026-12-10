@@ -25,7 +25,7 @@ import { clean, hasEmailAddress, isCourtRecord, isStub } from './text.ts';
 import { dataGovApiBase, dataGovCandidates, dataGovSearchPlan, dataGovSearchUrl } from './datagov.ts';
 import { doajCandidates, doajSearchUrl, DOAJ_API, DOAJ_TOPICS } from './doaj.ts';
 import { europeanaCandidates, europeanaSearchUrl, redactKey, EUROPEANA_API, EUROPEANA_DEMO_KEY, EUROPEANA_TOPICS } from './europeana.ts';
-import { composeNote, restingNote, restingSources, type RunError } from './runlog.ts';
+import { composeNote, restingNote, restingSources, stepNote, type RunError } from './runlog.ts';
 import { archiveCandidates, archivePage, archiveSearchUrl, arxivCandidates, arxivFeedCandidates, arxivFeedUrl, arxivOaiCandidates, arxivOaiFrom, arxivOaiSet, arxivOaiUrl, fetchTimeoutMs, gutenbergCandidates, gutenbergRdfDiscover, gutenbergRdfIds, GUTENBERG_RDF_TIMEOUT_MS, gutendexPages, openalexCandidates, pubmedCandidates, pubmedSearchIds, searchUrl, wikiCandidate, wikidataCandidates, wikidataClaimsUrl, wikidataEntitiesUrl, wikidataFacts, wikidataLabels, wikidataLabelsUrl, wikidataRandomUrl, wikidataSearchIds, wikidataValueIds, wikinewsCandidates, wikiSearchTitles, waitBefore, type Candidate } from './sources.ts';
 import { isNotFound, permalink, planRecheck, retireUpdate, wikidataEntityState, wikiPageState, wikiPageStateUrl, wikiSummaryUrl } from './recheck.ts';
 import { bodyOf, decide, NEAR_EMBED, normDoi, normKey, normPmid, type DedupExisting } from './dedup.ts';
@@ -320,12 +320,14 @@ Deno.serve(async (req) => {
   const errors: RunError[] = [];
   const fail = (slug: string, e: unknown) => { stats.failed++; errors.push({ slug, message: e instanceof Error ? e.message : String(e) }); };
   let cutShort = false;
+  // The step in progress, for the checkpoint note (runlog.ts stepNote); cleared before the final write.
+  let step = '';
   // The clauses the run note is made of (runlog.ts composeNote), filled in as the run goes.
   let gapNote = '', recheckNote = '', sightings = 0, stubs = 0, withEmail = 0, courtRecords = 0;
   // A source that failed each of the last few finished runs rests, except for one probe an hour (runlog.ts restingSources).
   const { data: recentRuns } = await sb.from('olo_ingest_runs').select('note').not('finished_at', 'is', null).order('started_at', { ascending: false }).limit(4);
   const resting = restingSources((recentRuns || []).map((r: any) => r.note), (sources || []).map((s: Source) => s.slug), new Date());
-  const noteSoFar = () => composeNote({ source: body.source || 'manual', gap: gapNote, recheck: recheckNote, sightings, stubs, withEmail, courtRecords, resting: restingNote(resting), cutShort, errors });
+  const noteSoFar = () => composeNote({ source: body.source || 'manual', gap: gapNote, recheck: recheckNote, sightings, stubs, withEmail, courtRecords, resting: restingNote(resting), cutShort, step: stepNote(step, Date.now() - t0), errors });
   // Counts and the note so far, so a run the runtime kills still leaves an accurate record (closed by run_olo_ingest, sql/001).
   const checkpoint = () => sb.from('olo_ingest_runs').update({ ...stats, note: noteSoFar() }).eq('id', run?.id);
 
@@ -529,6 +531,7 @@ Deno.serve(async (req) => {
       for (const src of searchable) {
         if (outOfTime() || gapAdded >= gapBudget) break;
         let cands: Candidate[] = [];
+        step = `${src.slug} gap search`; await checkpoint();
         try { cands = await search[src.slug](gap.topic, perSrc); } catch (e) { fail(src.slug + ' (gap search)', e); continue; }
         gapFetched += cands.length;
         gapAdded += await ingest(src, cands.slice(0, gapBudget - gapAdded));
@@ -543,6 +546,7 @@ Deno.serve(async (req) => {
   if (budget >= 6) {
     for (const src of (sources || []).filter((s: Source) => ['wikipedia', 'wikipedia_es', 'wikidata'].includes(s.slug))) {
       if (outOfTime()) { cutShort = true; break; }
+      step = `${src.slug} re-check`; await checkpoint();
       await recheck(src);
       await checkpoint();
     }
@@ -556,6 +560,7 @@ Deno.serve(async (req) => {
     // Resting: not asked, and last_run_at stays as it was, because this was not an attempt.
     if (resting.has(src.slug)) continue;
     let cands: Candidate[] | null = null;
+    step = src.slug; await checkpoint();
     try { cands = await fn(perSource, src); } catch (e) { fail(src.slug, e); }
     if (cands) await ingest(src, cands);
     // An attempt is a run, whether or not the source answered. Until 17 November 2026 a source whose call failed kept
@@ -567,6 +572,7 @@ Deno.serve(async (req) => {
     await checkpoint();
     if (cutShort) break;
   }
+  step = '';
   await sb.from('olo_ingest_runs').update({ ...stats, finished_at: new Date().toISOString(), note: noteSoFar() }).eq('id', run?.id);
   await sb.rpc('olo_snapshot');
   return json({ ok: true, run: run?.id, ...stats });

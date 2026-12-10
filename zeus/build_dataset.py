@@ -567,6 +567,33 @@ def concession_flips(s):
         out.append((start, end, repl))
     return out
 
+# One generation nearer or further (2026-12-10): "her great-great-grandmother Victoria" -> "her great-grandmother
+# Victoria", "his grandson" -> "his great-grandson". Every name and the line of descent stay; only the number of
+# generations changes, which no passage can hold both ways for the same two people. The shape of the gold line of
+# 10 December (Victoria made a generation closer to Elizabeth II) that no rule made: FLIPS turns a son into a
+# daughter, never a grandson into a great-grandson. Only lower-case kin words with "grand" in them, so "Grandson"
+# as a surname, a "grandfather clock" or a "grandfather clause" (not a person) and "grandfathered" are left alone,
+# and only when the word the edit makes is not already in the sentence. A run of "great-" loses one; a bare
+# "grand-" word gains one.
+GENERATION_RE = re.compile(r"(?<![\w-])((?:great-)*)(grand(?:father|mother|son|daughter|parent|child)(?:s|ren)?)(?![\w-])(?! (?:clock|clocks|clause|clauses|rights|paradox)\b)")
+
+
+def generation_shifts(s):
+    """The (start, end, replacement) edits that move a kin word one generation nearer or further in
+    sentence s (GENERATION_RE): "great-great-grandmother" -> "great-grandmother", "great-grandson" ->
+    "grandson", "grandfather" -> "great-grandfather". Lower case only; an edit whose result already
+    occurs in s is skipped."""
+    out = []
+    for m in GENERATION_RE.finditer(s):
+        greats, kin = m.group(1), m.group(2)
+        if not re.fullmatch(r"grand(?:father|mother|son|daughter|parent|child)(?:s|children)?|grandchildren", kin):
+            continue
+        repl = greats[len("great-"):] + kin if greats else "great-" + kin
+        if re.search(r"(?<![\w-])" + re.escape(repl) + r"(?![\w-])", s):
+            continue
+        out.append((m.start(), m.end(), repl))
+    return out
+
 NEGATORS = {"not", "no", "never", "neither", "nor", "none", "without", "cannot", "nobody", "nothing", "nowhere"}
 HEDGES = {"may", "might", "could", "would", "can", "whether", "if", "possibly", "perhaps", "probably", "likely", "unlikely",
           "hypothesis", "hypothesized", "hypothesised", "hypothesize", "suggest", "suggests", "suggested", "speculated", "or"}
@@ -654,6 +681,8 @@ def hard_antonym_flip(s, texts, rng):
     # A cause made a concession or the reverse (CONCESSION_FLIPS). Appended only when the sentence holds one, so
     # every other sentence shuffles and draws exactly as before and the generator stays hard-v2.
     cands += concession_flips(s)
+    # One generation nearer or further (generation_shifts), appended the same way and for the same reason.
+    cands += [(a, b, r) for a, b, r in generation_shifts(s) if not _blocked_before(s, a)]
     rng.shuffle(cands)
     for start, end, repl in cands:
         new, ne = _apply(s, start, end, repl)
