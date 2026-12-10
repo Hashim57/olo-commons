@@ -158,7 +158,10 @@ final class CuePlayer: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerDeleg
     }
 
     private(set) var playing = false
-    private var clip: Data?
+    private var clip: Data? { didSet { ready = nil } }
+    /// The cue's player, made and buffered ahead of time so "Go ahead, I'm listening." starts the moment
+    /// Hey Olo hears its name, instead of after decoding the clip (a noticeable pause in the background).
+    private var ready: AVAudioPlayer?
     private var fetching = false
     private var player: AVAudioPlayer?
     private let synth = AVSpeechSynthesizer()
@@ -169,6 +172,16 @@ final class CuePlayer: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerDeleg
         super.init()
         synth.delegate = self
         if let url = CuePlayer.fileURL, let data = try? Data(contentsOf: url), !data.isEmpty { clip = data }
+        warm()
+    }
+
+    /// Makes the player for the cached clip and buffers it, once.
+    private func warm() {
+        guard ready == nil, let clip, let p = try? AVAudioPlayer(data: clip) else { return }
+        p.delegate = self
+        p.volume = 1
+        p.prepareToPlay()
+        ready = p
     }
 
     func prepare(api: OloAPI) async {
@@ -178,6 +191,7 @@ final class CuePlayer: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerDeleg
         guard let data = await api.speak(VoiceMode.listeningWords) else { return }
         clip = data
         if let url = CuePlayer.fileURL { try? data.write(to: url, options: [.atomic]) }
+        warm()
     }
 
     /// Plays the cue and returns when it has been said, or after two and a half seconds at most.
@@ -191,10 +205,10 @@ final class CuePlayer: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerDeleg
                 guard !Task.isCancelled else { return }
                 self?.done()
             }
-            if let clip, let p = try? AVAudioPlayer(data: clip) {
+            warm()
+            if let p = ready {
                 player = p
-                p.delegate = self
-                p.volume = 1
+                p.currentTime = 0
                 if !p.play() { done() }
             } else {
                 synth.speak(PhoneVoice.utterance(VoiceMode.listeningWords))
@@ -204,7 +218,8 @@ final class CuePlayer: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizerDeleg
     }
 
     func stop() {
-        player?.stop(); player = nil
+        // The warm player is kept for next time: stopped and rewound, not thrown away.
+        player?.stop(); player?.currentTime = 0; player?.prepareToPlay(); player = nil
         if synth.isSpeaking { synth.stopSpeaking(at: .immediate) }
         done()
     }
