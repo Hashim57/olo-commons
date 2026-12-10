@@ -373,11 +373,15 @@ final class HandsFree: ObservableObject {
             input.client = "ios"
             input.tier = VoiceMode.answerTier
             input.autoTier = false
+            input.voice = true
             for try await event in model.api.ask(input) {
                 switch event {
                 case .delta(let text):
                     reply += text
                     for sentence in sentences.push(reply) { speech.push(sentence); said = true }
+                case .answerComplete:
+                    // The text is finished; speak the rest now rather than after Zeus's check ends the stream.
+                    for sentence in sentences.flush(reply) { speech.push(sentence); said = true }
                 case .error(let message, _, _): if reply.isEmpty { reply = message }
                 default: break
                 }

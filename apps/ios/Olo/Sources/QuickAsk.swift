@@ -140,13 +140,17 @@ final class QuickAskSession: ObservableObject {
                 try await model.ensureSession()
                 var input = OloAPI.AskInput(conversationId: nil, content: content, grounded: model.grounded, brain: model.brain)
                 input.client = "ios"
-                if wasSpoken { input.tier = VoiceMode.answerTier; input.autoTier = false }
+                if wasSpoken { input.tier = VoiceMode.answerTier; input.autoTier = false; input.voice = true }
                 for try await event in model.api.ask(input) {
                     if Task.isCancelled { speech?.stop(); return }
                     outcome.apply(event)
                     if case .delta(let piece) = event, let speech {
                         spokenText += piece
                         for sentence in sentences.push(spokenText) { speech.push(sentence) }
+                    }
+                    // The text is finished: speak the rest now, not after Zeus's check ends the stream.
+                    if case .answerComplete = event, let speech {
+                        for sentence in sentences.flush(spokenText) { speech.push(sentence) }
                     }
                     guard let self else { return }
                     self.item?.text = outcome.text

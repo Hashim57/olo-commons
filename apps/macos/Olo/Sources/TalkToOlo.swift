@@ -234,6 +234,7 @@ final class TalkToOloSession {
             var input = OloAPI.AskInput(conversationId: conversationId, content: sent)
             input.tier = VoiceMode.answerTier
             input.autoTier = false
+            input.voice = true
             for try await event in api.ask(input) {
                 try Task.checkCancellation()
                 switch event {
@@ -244,6 +245,11 @@ final class TalkToOloSession {
                     let pieces = sentences.push(full)
                     for piece in pieces { s.push(piece) }
                     if !pieces.isEmpty, !spokenAny { spokenAny = true; phase = .speaking }
+                case .answerComplete:
+                    // The text is finished; speak the rest now rather than after Zeus's check ends the stream.
+                    let rest = sentences.flush(full)
+                    for piece in rest { s.push(piece) }
+                    if !rest.isEmpty, !spokenAny { spokenAny = true; phase = .speaking }
                 case .done(let id, _): if let id, id > 0 { conversationId = id }
                 case .error(let message, _, let code):
                     if code == "quota_exceeded" {
