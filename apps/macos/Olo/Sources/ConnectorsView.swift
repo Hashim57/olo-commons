@@ -2,8 +2,8 @@ import AppKit
 import SwiftUI
 import OloKit
 
-/// Connected accounts: Google Calendar, read only, through Olo Commons' olo-connect function (OloKit
-/// CalendarConnect). Connect opens Google's consent page in the browser; Google sends the browser to
+/// Connected accounts: Google Calendar, read only, through the olo-connect function on Olo's own Supabase
+/// project (OloKit CalendarConnect). Connect opens Google's consent page in the browser; Google sends the browser to
 /// olo://connected, and this panel checks the status until the account appears. Tokens never reach the
 /// Mac. A question about your day then reads that day's times and titles, with the calendar on this Mac.
 struct ConnectorsView: View {

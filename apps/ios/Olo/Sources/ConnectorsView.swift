@@ -2,8 +2,8 @@ import OloKit
 import SwiftUI
 import UIKit
 
-/// Connected accounts, the same as the Mac: Google Calendar, read only, through Olo Commons' olo-connect
-/// function (OloKit CalendarConnect). Connect opens Google's consent page in the browser; Google sends the
+/// Connected accounts, the same as the Mac: Google Calendar, read only, through the olo-connect function on
+/// Olo's own Supabase project (OloKit CalendarConnect). Connect opens Google's consent page in the browser; Google sends the
 /// browser back to olo://connected, and this screen checks the status until the account appears. Tokens
 /// never reach the phone. When a question is about your day, the app asks for that day's events (times and
 /// titles only) and sends them with the question, alongside the calendar on this iPhone.

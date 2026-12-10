@@ -1,6 +1,6 @@
 import Foundation
 
-/// Google Calendar, read only, through Olo Commons' own function (functions/olo-connect on Supabase).
+/// Google Calendar, read only, through functions/olo-connect on Olo's own Supabase project.
 ///
 /// Why here and not helius-olo.io's connectors.*: on 10 December 2026 that server answered "This server
 /// has no database for connectors", so Google could not be connected at all. olo-connect does the same job
@@ -10,8 +10,9 @@ import Foundation
 /// session goes with each call so the function knows whose calendar it is; the Google tokens stay on the
 /// server, encrypted.
 public final class CalendarConnect: @unchecked Sendable {
-    /// The project ref is public (it is in every Commons URL); no key is needed or sent.
-    public static let defaultBase = URL(string: "https://bfldflbkebyapfagsxnr.supabase.co/functions/v1/olo-connect")!
+    /// Olo's own Supabase project (where Olo's accounts live), not the Commons one. The project ref is public
+    /// (it is in the project URL); no key is needed or sent.
+    public static let defaultBase = URL(string: "https://qykgvrbpwylqnpncqvto.supabase.co/functions/v1/olo-connect")!
 
     public struct Failure: Error, LocalizedError, Equatable {
         public var message: String

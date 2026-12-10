@@ -2,3 +2,5 @@
 *.whl
 __pycache__/
 *.pyc
+# The Supabase CLI layout made by hand to deploy a function (docs/GOOGLE_CALENDAR.md)
+supabase/

@@ -16,7 +16,10 @@
 // signed-in account (one with an email) may connect. The connection is stored under a hash of the account
 // id (google.ts userKey), never the id or the Olo email.
 //
-// What is stored (sql/030, table olo_google_connections, RLS on with no policy, service_role only): that
+// Runs on Olo's own Supabase project (qykgvrbpwylqnpncqvto), not the Commons one; deployed by hand, not by
+// the Commons deploy workflow.
+//
+// What is stored (setup.sql beside this file, table olo_google_connections, RLS on with no policy, service_role only): that
 // hash, the Google account's email (to show which account is connected), the granted scopes, the refresh
 // token encrypted with AES-256-GCM under CONNECT_TOKEN_KEY, and when it was made and last used. Never an
 // access token, never an event. Calls are counted per account for the rate limit (olo_connect_calls,
@@ -25,7 +28,8 @@
 // Secrets (supabase secrets set ...): GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, CONNECT_TOKEN_KEY and
 // CONNECT_STATE_KEY (each 32 random bytes as base64: openssl rand -base64 32). Optional: OLO_ACCOUNT_URL
 // (default https://helius-olo.io). Without the Google secrets, status says googleConfigured: false.
-// Deploy: supabase functions deploy olo-connect --no-verify-jwt (the function checks the session itself).
+// Deploy: supabase functions deploy olo-connect --no-verify-jwt --project-ref qykgvrbpwylqnpncqvto
+// (--no-verify-jwt: the function checks the helius-olo.io session itself).
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { accountFrom, authUrl, emailFromIdToken, eventsFrom, keyBytes, open, readState, safeReturnTo, seal, signState, SCOPES, userKey, window, withOutcome, type DayEvent } from './google.ts';
@@ -79,7 +83,7 @@ Deno.serve(async (req) => {
       user_key: state.u, account: emailFromIdToken(tok.id_token) || 'Google account', scopes: granted,
       refresh_token: await seal(tokenKey!, tok.refresh_token), broken_reason: null, created_at: new Date().toISOString(), last_used_at: null,
     }, { onConflict: 'user_key' });
-    if (error) return back(state.r, /relation|does not exist/i.test(error.message) ? 'run sql/030' : 'could not save');
+    if (error) return back(state.r, /relation|does not exist/i.test(error.message) ? 'run setup.sql' : 'could not save');
     return back(state.r, 'ok');
   }
 
@@ -115,7 +119,7 @@ Deno.serve(async (req) => {
 
   if (route === 'start' && req.method === 'POST') {
     if (!googleConfigured) return reply({ error: 'not_configured', message: 'Google is not set up on this server yet.' }, 503);
-    if (!tableReady) return reply({ error: 'not_available', message: 'Connectors need sql/030 on this server.' }, 503);
+    if (!tableReady) return reply({ error: 'not_available', message: 'Connectors need setup.sql on this server.' }, 503);
     if (!account.email) return reply({ error: 'sign_in_required', message: 'Sign in with your email first, so the connection is tied to your account.' }, 403);
     const body = await req.json().catch(() => ({}));
     const state = await signState(stateKey!, { u: key, r: safeReturnTo(body?.returnTo), e: Date.now() + STATE_MINUTES * 60e3, n: crypto.randomUUID() });

@@ -26,7 +26,7 @@ on:
     inputs:
       functions:
         description: 'Space-separated function names to deploy'
-        default: 'olo-ingest olo-query olo-answer olo-feedback olo-brain-ask olo-connect'
+        default: 'olo-ingest olo-query olo-answer olo-feedback olo-brain-ask'
         required: true
 
 permissions:
@@ -80,7 +80,9 @@ jobs:
           else
             changed=$(git diff --name-only "${{ github.event.before }}" "${{ github.sha }}" -- functions/ 2>/dev/null | cut -d/ -f2 | sort -u | tr '\n' ' ' || true)
             # A force push or a new branch has no usable "before" commit: deploy every function.
-            [ -n "$changed" ] || changed="olo-ingest olo-query olo-answer olo-feedback olo-brain-ask olo-connect"
+            [ -n "$changed" ] || changed="olo-ingest olo-query olo-answer olo-feedback olo-brain-ask"
+            # olo-connect runs on Olo's own project (qykgvrbpwylqnpncqvto), deployed by hand; never here.
+            changed=$(echo "$changed" | tr ' ' '\n' | grep -vx 'olo-connect' | tr '\n' ' ' || true)
             echo "list=$changed" >> "$GITHUB_OUTPUT"
           fi
       - name: Lay the repo out the way the CLI expects (supabase/functions/<name>)

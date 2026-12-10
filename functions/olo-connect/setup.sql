@@ -1,6 +1,8 @@
 -- Olo: Google Calendar connections for the iPhone and Mac apps (functions/olo-connect).
 --
--- Run in the Supabase SQL editor (project bfldflbkebyapfagsxnr). Safe to run again: "create table if not
+-- Run in the Supabase SQL editor of Olo's own project (qykgvrbpwylqnpncqvto, "Olo"), the project that holds
+-- Olo's accounts, NOT the Commons project: people's Google tokens stay out of the open knowledge base. Kept
+-- beside the function rather than in sql/, which is the Commons schema. Safe to run again: "create table if not
 -- exists", "create index if not exists", and revokes and grants that repeat harmlessly.
 --
 -- Nothing here weakens SECURITY.md: both tables have RLS on and no policy at all, so anon and

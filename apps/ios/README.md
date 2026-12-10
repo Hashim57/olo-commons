@@ -83,7 +83,7 @@ verdicts. It replaces the earlier React Native app under the same bundle id, `co
   evidence and the source reputations.
 - **Google Calendar (connectors)**: connect Google and a question about your day also reads
   Google Calendar, read only, times and titles, merged with the phone's calendar without
-  duplicates (`OloKit/CalendarConnect.swift`, through `functions/olo-connect` on the Commons
+  duplicates (`OloKit/CalendarConnect.swift`, through `functions/olo-connect` on Olo's own
   Supabase project; docs/GOOGLE_CALENDAR.md). The consent page opens in the browser and returns
   to the app through `olo://connected`. Tokens stay on the server, encrypted. Gmail is not read.
 - **Email**: reading is the Google connector above. Writing is a draft: any answer can be
