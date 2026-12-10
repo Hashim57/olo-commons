@@ -81,9 +81,11 @@ verdicts. It replaces the earlier React Native app under the same bundle id, `co
   with every question.
 - **What Zeus knows**: the Zeus graph, drawn from the same layout as the Mac, with each claim's
   evidence and the source reputations.
-- **Mail and calendar (connectors)**: connect Google and Olo reads Gmail and Google Calendar,
-  read only, when a question is about them. The consent page opens in the browser and returns
-  to the app through `olo://connected`. Tokens stay on the server.
+- **Google Calendar (connectors)**: connect Google and a question about your day also reads
+  Google Calendar, read only, times and titles, merged with the phone's calendar without
+  duplicates (`OloKit/CalendarConnect.swift`, through `functions/olo-connect` on Olo's own
+  Supabase project; docs/GOOGLE_CALENDAR.md). The consent page opens in the browser and returns
+  to the app through `olo://connected`. Tokens stay on the server, encrypted. Gmail is not read.
 - **Email**: reading is the Google connector above. Writing is a draft: any answer can be
   opened in Mail with the subject, recipients and body filled in (`OloKit/MailDraft.swift`), for
   you to read and send. Olo never sends mail itself.

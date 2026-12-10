@@ -37,9 +37,9 @@ struct RootView: View {
         .fullScreenCover(isPresented: .constant(model.needsTerms)) { TermsGate() }
         .task {
             model.onAnswer = { text in if model.speakAnswers { voice.read(text, api: model.api) } }
-            // A question about your own day carries the calendar on this iPhone (CalendarBridge.attachment).
+            // A question about your own day carries the calendar on this iPhone and Google's (AppModel.dayAttachment).
             let bridge = calendar
-            model.dayContext = { [weak bridge] question in bridge?.attachment(for: question) }
+            model.deviceDay = { [weak bridge] in bridge?.deviceDay() }
             model.dayWithheld = { [weak bridge] in bridge?.withheldReason() }
             hands.attach(model: model, voice: voice)
             takeEntry()
@@ -47,6 +47,10 @@ struct RootView: View {
             await model.loadConversations()
             await model.bootstrapBilling()
             await calendar.reload()
+            // Whether Google Calendar is connected, so a question about the day knows to ask it (quietly).
+            if model.api.token != nil, let l = try? await model.connect.status() {
+                UserDefaults.standard.set(l.google != nil && l.google?.brokenReason == nil, forKey: AppModel.googleLinkedKey)
+            }
             refreshCompanion()
         }
         .onChange(of: pending.question) { _, question in

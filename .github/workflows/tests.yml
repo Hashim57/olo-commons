@@ -36,6 +36,7 @@ jobs:
           npx --yes esbuild functions/olo-answer/index.ts --format=esm --log-level=error --outfile=/tmp/answer.js
           npx --yes esbuild functions/olo-feedback/index.ts --format=esm --log-level=error --outfile=/tmp/feedback.js
           npx --yes esbuild functions/olo-brain-ask/index.ts --format=esm --log-level=error --outfile=/tmp/brain-ask.js
+          npx --yes esbuild functions/olo-connect/index.ts --format=esm --log-level=error --outfile=/tmp/connect.js
       - name: Unit tests
         run: deno test --allow-read tests/
 

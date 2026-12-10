@@ -45,3 +45,19 @@ jobs:
             -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build > build.log 2>&1 \
             || { grep -E "error:|error :" build.log | sort -u | head -n 120; tail -n 30 build.log; exit 1; }
           grep -E "BUILD SUCCEEDED" build.log
+      # A ready-to-open Xcode project (apps/ios with Olo.xcodeproj, and the OloKit package beside it at
+      # apps/macos/OloKit, where the project expects it), so the app can be archived from Xcode on a Mac
+      # without installing XcodeGen. Kept for 30 days on every run, pull requests included.
+      - name: Package the Xcode project
+        run: |
+          out="$RUNNER_TEMP/Olo-iOS-Xcode"
+          mkdir -p "$out/apps/macos"
+          rsync -a --exclude build --exclude build.log --exclude .build --exclude '*.zip' apps/ios "$out/apps/"
+          rsync -a --exclude .build apps/macos/OloKit "$out/apps/macos/"
+          printf 'Open apps/ios/Olo.xcodeproj in Xcode. Set your team under Signing and Capabilities, raise the build number above your last upload, then Product > Archive.\n' > "$out/README.txt"
+          cd "$RUNNER_TEMP" && ditto -c -k --keepParent Olo-iOS-Xcode "$GITHUB_WORKSPACE/Olo-iOS-Xcode.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Olo-iOS-Xcode
+          path: Olo-iOS-Xcode.zip
+          retention-days: 30

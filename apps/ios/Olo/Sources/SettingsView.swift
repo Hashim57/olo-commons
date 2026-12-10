@@ -47,9 +47,9 @@ struct SettingsView: View {
                     Text(model.isSubscribed ? "A plan bought here, on the web or on the Mac works everywhere you sign in." : BillingText.freePlan + " A plan bought on the web or the Mac works here too.")
                 }
                 Section {
-                    NavigationLink { ConnectorsView() } label: { Label("Mail and calendar", systemImage: "envelope.badge") }
+                    NavigationLink { ConnectorsView() } label: { Label("Google Calendar", systemImage: "calendar.badge.plus") }
                 } header: { Text("Connectors") } footer: {
-                    Text("Connect Google and Olo can read your Gmail and Calendar when a question calls for it. Read only.")
+                    Text("Connect Google Calendar and Olo reads that day's times and titles when you ask about your day. Read only.")
                 }
                 Section {
                     Toggle("Read answers aloud", isOn: $model.speakAnswers)

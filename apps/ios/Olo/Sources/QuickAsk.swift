@@ -124,9 +124,6 @@ final class QuickAskSession: ObservableObject {
         item = ChatItem(role: "assistant", text: "", status: "Thinking", streaming: true)
         let readAloud = spoken || model.speakAnswers
         let wasSpoken = spoken
-        // A question about your own day carries the calendar on this iPhone, and says so under the answer.
-        let (content, calendarUsed) = model.spokenContent(text)
-        let usedNote = calendarUsed.map { ["Used \($0) from this iPhone."] } ?? []
         // Read aloud sentence by sentence while the answer is still being written, as Talk to Olo does,
         // instead of waiting for the whole answer: the voice starts after the first sentence.
         let speech = readAloud && !closed ? voice.stream(api: model.api) : nil
@@ -135,6 +132,10 @@ final class QuickAskSession: ObservableObject {
             var outcome = StreamOutcome()
             var failure: String?
             var spokenText = ""
+            // A question about your own day carries the calendar (this iPhone's and Google's), and says so under the answer.
+            let day = await model.dayAttachment(for: text)
+            let content = day.attachment.map { MessageComposer.compose(question: text, attachments: [$0]).content } ?? text
+            let usedNote = (day.attachment.map { ["Used \($0.name)."] } ?? []) + day.notes
             do {
                 try await model.ensureSession()
                 var input = OloAPI.AskInput(conversationId: nil, content: content, grounded: model.grounded, brain: model.brain)

@@ -80,18 +80,18 @@ final class CalendarBridge: ObservableObject {
     nonisolated static let inChatKey = "olo.calendarInChat"
     nonisolated static var inChat: Bool { (UserDefaults.standard.object(forKey: inChatKey) as? Bool) ?? true }
 
-    /// The calendar to send with a question, read fresh from the device, when the question is about the
-    /// asker's own day, week or schedule (OloKit DayQuestion) and calendar access is allowed and wanted.
-    /// Times and titles only, plus today's reminders already on screen; nil for any other question.
-    func attachment(for question: String) -> Attachment? {
+    /// The next eight days of events and today's reminders, read fresh from the device, for a question
+    /// about the asker's own day (AppModel.dayAttachment); nil when calendar access is not allowed or "Use
+    /// my calendar when I ask about my day" is off. Times and titles are all that is used from them.
+    func deviceDay() -> (events: [PlanEvent], reminders: [String])? {
         refreshStatus()
-        guard eventsAllowed, CalendarBridge.inChat, DayQuestion.span(question) != nil else { return nil }
+        guard eventsAllowed, CalendarBridge.inChat else { return nil }
         let cal = Calendar.current
         let now = Date()
         let start = cal.startOfDay(for: now)
         let end = cal.date(byAdding: .day, value: 8, to: start) ?? now
         let reminderTitles = remindersAllowed ? reminders.filter { r in r.due.map { cal.isDate($0, inSameDayAs: now) || $0 < now } ?? true }.map(\.title) : []
-        return DayPlan.attachment(for: question, now: now, events: events(from: start, to: end), reminders: reminderTitles, calendar: cal)
+        return (events(from: start, to: end), reminderTitles)
     }
 
     /// Why a question about the day went without the calendar, to show under the answer; nil when it went.

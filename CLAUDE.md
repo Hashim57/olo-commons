@@ -27,6 +27,6 @@ The Mac app (`apps/macos`) cannot be compiled on Linux; the `macOS app` workflow
 
 ## Where things are
 
-- `functions/olo-ingest` (sources, every 15 minutes), `olo-query`, `olo-answer`, `olo-feedback`, `olo-brain-ask`
+- `functions/olo-ingest` (sources, every 15 minutes), `olo-query`, `olo-answer`, `olo-feedback`, `olo-brain-ask`, `olo-connect` (Google Calendar for the apps, on Olo's own project qykgvrbpwylqnpncqvto, deployed by hand; docs/GOOGLE_CALENDAR.md)
 - `sql/001` to `sql/004`, `docs/` (API, TRUST, BRAIN, FEEDBACK, ADDING_A_SOURCE, ARCHITECTURE)
 - `zeus/build_dataset.py`, `zeus/data/gold/` (hand-made examples, validated by `zeus/validate_gold.py`), `zeus/cloud/` (training), `zeus/STATUS.md`, `docs/ZEUS_SCORECARD.md`
