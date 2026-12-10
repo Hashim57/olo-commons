@@ -1,6 +1,6 @@
 // deno test tests/
 import { assert, assertEquals } from './_assert.ts';
-import { collect, composeNote, errorNote, errorText, failedInNote, foldQueries, redactSecrets, restingInNote, restingNote, restingSources } from '../functions/olo-ingest/runlog.ts';
+import { collect, composeNote, errorNote, errorText, failedInNote, foldQueries, redactSecrets, restingInNote, restingNote, restingSources, stepNote } from '../functions/olo-ingest/runlog.ts';
 
 Deno.test('errorText flattens an Error to one bounded line', () => {
   assertEquals(errorText(new Error('403 https://catalog.data.gov/api/3/action/package_search?rows=9')), '403 https://catalog.data.gov/api/3/action/package_search?rows=9');
@@ -157,4 +157,24 @@ Deno.test('foldQueries keeps the host and path and leaves text without a query a
   assertEquals(foldQueries('a https://x.org/p?q=1&r=2 b https://y.org/z c'), 'a https://x.org/p?… b https://y.org/z c');
   assertEquals(foldQueries('(see https://x.org/p?q=1)'), '(see https://x.org/p?…)');
   assertEquals(foldQueries('no url here?'), 'no url here?');
+});
+
+Deno.test('stepNote names the step in progress and the seconds since the run started, or nothing', () => {
+  assertEquals(stepNote('gutenberg', 13240), ' (at gutenberg, 13.2 s in)');
+  assertEquals(stepNote('wikidata re-check', 2000), ' (at wikidata re-check, 2.0 s in)');
+  assertEquals(stepNote('', 5000), '');
+  assertEquals(stepNote(undefined, 5000), '');
+  // Brackets and line breaks cannot open or close a clause of their own; a bad clock reads 0.0.
+  assertEquals(stepNote('arxiv (gap)\nsearch', NaN), ' (at arxiv gap search, 0.0 s in)');
+  assertEquals(stepNote('x'.repeat(80), 1000).length, ' (at , 1.0 s in)'.length + 40);
+});
+
+Deno.test('composeNote puts the step before the errors, so the closing words of a killed run follow it and failures still parse', () => {
+  const note = composeNote({ source: 'cron', resting: restingNote(['openalex']), step: stepNote('gutenberg', 13240), errors: [{ slug: 'data_gov', message: '429' }] });
+  assertEquals(note, 'cron (resting after 4 failed runs: openalex) (at gutenberg, 13.2 s in) errors: data_gov: 429');
+  const slugs = ['gutenberg', 'data_gov', 'openalex'];
+  const closed = note + ' (closed: cut off by runtime)';
+  assertEquals([...failedInNote(closed, slugs)], ['data_gov']);
+  assertEquals([...restingInNote(closed, slugs)], ['openalex']);
+  assertEquals(composeNote({ source: 'cron', step: '', errors: [] }), 'cron');
 });

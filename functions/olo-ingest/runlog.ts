@@ -87,8 +87,27 @@ export type NoteParts = {
   resting?: string;
   /** True when the forty-second budget stopped the run before every source had its turn. */
   cutShort?: boolean;
+  /** The step-in-progress clause from stepNote, written only at checkpoints, or ''. */
+  step?: string;
   errors: RunError[];
 };
+
+/**
+ * The clause a checkpoint writes for the step in progress, ' (at gutenberg, 13.2 s in)', or '' when there is none.
+ * The final write leaves it out, so only a run the Edge runtime killed keeps it, and the cron's closing words then
+ * read "(at gutenberg, 13.2 s in) (closed: cut off by runtime)". Why: from midnight UTC on 10 December 2026, 18 of
+ * 42 runs were cut off (1 a day until 5 December, then 4, 12, 9 and 5), each after its sixth or seventh atom and
+ * about 11 to 14 s in by the created_at of its last atom, while every finished run that week took under 35 s; the
+ * note did not say which source or step the runtime stopped, so a CPU limit, a hung fetch and the 60 s pg_net
+ * timeout of run_olo_ingest could not be told apart. Step names are the run's own (source slugs, "gap search",
+ * "<slug> re-check"), never text from a source.
+ */
+export function stepNote(step: string | undefined, elapsedMs: number): string {
+  const s = String(step || '').replace(/[()\s]+/g, ' ').trim().slice(0, 40);
+  if (!s) return '';
+  const secs = Number.isFinite(elapsedMs) && elapsedMs > 0 ? elapsedMs / 1000 : 0;
+  return ` (at ${s}, ${secs.toFixed(1)} s in)`;
+}
 
 /**
  * The run note from its parts. Written at every checkpoint, not only at the end, so a run the Edge runtime kills
@@ -103,6 +122,7 @@ export function composeNote(p: NoteParts): string {
     + (p.courtRecords ? ` (${p.courtRecords} court records skipped)` : '')
     + (p.resting || '')
     + (p.cutShort ? ' (time budget reached, continues next run)' : '')
+    + (p.step || '')
     + errorNote(p.errors);
 }
 
