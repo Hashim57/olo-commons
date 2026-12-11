@@ -33,6 +33,7 @@ struct ChatView: View {
                     }
                     .padding(10).background(Color.accentColor.opacity(0.12))
                 }
+                TogetherBar()
                 if model.items.isEmpty { empty } else { thread }
                 composer
             }
@@ -255,7 +256,15 @@ struct MessageView: View {
     }
 
     var body: some View {
-        if item.role == "user" {
+        if item.role == "user", let author = item.author {
+            // Someone else in a shared conversation: on the left, under their name.
+            VStack(alignment: .leading, spacing: 4) {
+                Text(author).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                Text(item.text).padding(.horizontal, 14).padding(.vertical, 10)
+                    .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 16))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else if item.role == "user" {
             VStack(alignment: .trailing, spacing: 4) {
                 Text(item.text).padding(.horizontal, 14).padding(.vertical, 10)
                     .background(Color.accentColor.opacity(0.16), in: RoundedRectangle(cornerRadius: 16))
@@ -354,6 +363,20 @@ struct HistoryView: View {
                 if model.conversations.isEmpty {
                     Text("Your conversations will appear here.").foregroundStyle(.secondary)
                 }
+                if !model.sharedWithMe.isEmpty {
+                    Section("Shared with you") {
+                        ForEach(model.sharedWithMe) { s in
+                            Button {
+                                Task { await model.openShared(s); dismiss() }
+                            } label: {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(s.title).lineLimit(2).foregroundStyle(.primary)
+                                    Text("With \(s.ownerLabel)").font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
+                }
                 ForEach(model.conversations) { c in
                     Button {
                         Task { await model.open(c); dismiss() }
@@ -365,7 +388,7 @@ struct HistoryView: View {
             .navigationTitle("Conversations")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
-            .task { await model.loadConversations() }
+            .task { await model.loadConversations(); await model.loadSharedWithMe() }
         }
     }
 }

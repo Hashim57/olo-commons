@@ -13,6 +13,9 @@ struct ChatView: View {
     @State private var dictation = DictationController()
     @AppStorage(Prefs.challengeMode) private var challenge = false
     @FocusState private var composerFocused: Bool
+    /// The invite made from the toolbar or the Building with bar, shown in a sheet to copy or share.
+    @State private var inviteLink: InviteLink?
+    @State private var inviting = false
 
     private var conversation: LocalConversation? { model.conversation(conversationId) }
     private var status: String? { model.answering[conversationId] }
@@ -42,11 +45,34 @@ struct ChatView: View {
         }
         .onChange(of: model.focusComposer) { composerFocused = true }
         .onAppear { composerFocused = true }
+        // Who is in the conversation, and while it is shared, what the others write (AppModel+Together).
+        .task(id: conversationId) { await model.followTogether(conversationId) }
+        .sheet(isPresented: Binding(get: { inviteLink != nil }, set: { if !$0 { inviteLink = nil } })) {
+            InviteSheet(text: inviteLink?.message(circle: false) ?? "") { inviteLink = nil }
+        }
+    }
+
+    /// Building together: only the owner of a conversation on helius-olo.io invites, never from a private chat.
+    private var canInvite: Bool {
+        guard let c = conversation, c.serverId != nil, !c.isPrivate else { return false }
+        if let sid = c.serverId, model.sharedServerIds.contains(sid) { return false }
+        if model.togetherFor == conversationId, let people = model.togetherPeople { return people.owner }
+        return true
+    }
+
+    private func invite() {
+        guard !inviting else { return }
+        inviting = true
+        Task {
+            inviteLink = await model.inviteToBuild(conversationId)
+            inviting = false
+        }
     }
 
     /// The transcript above the composer.
     private var thread: some View {
         VStack(spacing: 0) {
+            TogetherBar(conversationId: conversationId, onInvite: invite)
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 18) {
@@ -75,6 +101,13 @@ struct ChatView: View {
 
     @ToolbarContentBuilder
     private var toolbarItems: some ToolbarContent {
+        ToolbarItem(placement: .primaryAction) {
+            if canInvite {
+                Button(action: invite) { Label("Invite", systemImage: "person.badge.plus") }
+                    .disabled(inviting || status != nil)
+                    .help("Invite someone to build this conversation with you. You both see it and Olo answers you both.")
+            }
+        }
         ToolbarItem(placement: .primaryAction) { ExportMenu(conversationId: conversationId) }
         ToolbarItem(placement: .primaryAction) { SampleToggle() }
     }
@@ -260,7 +293,21 @@ struct TurnView: View {
     @State private var flagNote: String?
 
     var body: some View {
-        if turn.role == .user {
+        if turn.role == .user, let author = model.turnAuthors[turn.id] {
+            // Someone else in a shared conversation: on the left, under their name.
+            VStack(alignment: .leading, spacing: 4) {
+                Text(author).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                Text(turn.text).textSelection(.enabled)
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 12))
+                if !turn.attachments.isEmpty {
+                    Text(turn.attachments.joined(separator: ", ")).font(.caption).foregroundStyle(.secondary)
+                }
+                if Crisis.detect(turn.text) { CrisisBanner() }
+            }
+            .padding(.trailing, 60)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else if turn.role == .user {
             VStack(alignment: .trailing, spacing: 6) {
                 HStack {
                     Spacer(minLength: 60)

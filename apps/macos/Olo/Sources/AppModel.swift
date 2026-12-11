@@ -86,6 +86,19 @@ final class AppModel {
     @ObservationIgnored var brainChoiceAsked = false
     // Build with Olo (see BuildWorkspace.swift).
     let buildWorkspace: BuildWorkspace
+    // Building together and circles (see AppModel+Together.swift for the behaviour).
+    /// Who is in the conversation on screen (together.people), for the conversation `togetherFor`.
+    var togetherPeople: TogetherPeople?
+    var togetherFor: UUID?
+    /// Conversations other people invited you into (together.shared), kept so their copies survive a refresh.
+    var sharedWithMe: [SharedConversation] = []
+    /// In a shared conversation, who wrote each user turn that was not yours, by turn id. Turn lives in
+    /// OloKit and has no author, so the names are kept here; they come back with the messages.
+    var turnAuthors: [UUID: String] = [:]
+    /// Conversations you made an invite for in this session: they are watched for people joining.
+    @ObservationIgnored var invitedConversations: Set<UUID> = []
+    /// An invite opened before signing in, accepted once signed in.
+    @ObservationIgnored var pendingInvite: JoinInvite?
 
     @ObservationIgnored var openMainWindowAction: (() -> Void)?
     @ObservationIgnored private var tasks: [UUID: Task<Void, Never>] = [:]
@@ -106,6 +119,7 @@ final class AppModel {
         conversations = all.sorted { $0.updatedAt > $1.updatedAt }
         pending = store.pending()
         brainSharing = UserDefaults.standard.object(forKey: Prefs.brainSharing) as? Bool
+        sharedWithMe = AppModel.savedSharedWithMe()
         buildWorkspace.app = self
     }
 
@@ -208,6 +222,7 @@ final class AppModel {
         await refreshEntitlement()
         await refreshLibrary()
         await refreshBrainSharing()
+        await acceptPendingInvite()
     }
 
     /// Whether this person's conversations may be used to improve Olo and train Zeus.
@@ -244,6 +259,7 @@ final class AppModel {
         nudges = []
         jobs = []
         libraryArtifacts = []
+        resetTogether()
         if let id = selection, conversation(id) == nil { selection = nil }
         panel = nil
         persist()
@@ -312,6 +328,8 @@ final class AppModel {
         guard canReachCloud, api.token != nil else { return }
         do {
             let remote = try await api.listConversations()
+            // Conversations other people shared with you are not in your own list: their copies stay.
+            await loadSharedWithMe()
             var byServer: [Int: Int] = [:]
             for (i, c) in conversations.enumerated() { if let s = c.serverId { byServer[s] = i } }
             for r in remote {
@@ -326,7 +344,7 @@ final class AppModel {
                 }
             }
             // Conversations deleted on another device go here too (unless something is being answered in them).
-            let live = Set(remote.map(\.id))
+            let live = Set(remote.map(\.id)).union(sharedWithMe.map(\.id))
             conversations.removeAll { c in
                 guard let s = c.serverId else { return false }
                 return !live.contains(s) && answering[c.id] == nil
@@ -365,11 +383,9 @@ final class AppModel {
 
     func loadMessages(_ id: UUID, serverId: Int) async {
         guard let msgs = try? await api.messages(conversationId: serverId) else { return }
-        update(id) { c in
-            // Keep answers made on this Mac (offline or by the Commons) that the server does not have.
-            let localOnly = c.turns.filter { $0.serverMessageId == nil && $0.origin != nil && $0.origin != .olo }
-            c.turns = msgs.filter { $0.role != "system" }.map(Turn.init(message:)) + localOnly
-        }
+        // Answers made on this Mac (offline or by the Commons) that the server does not have are kept,
+        // and in a shared conversation each message keeps the name of whoever wrote it (AppModel+Together).
+        applyMessages(msgs, to: id)
         persist()
     }
 

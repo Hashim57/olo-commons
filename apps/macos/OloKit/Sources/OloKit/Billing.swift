@@ -24,6 +24,8 @@ public struct Entitlement: Codable, Equatable, Sendable {
     public var hoursThisWeek: Double?
     public var hoursPerDay: Double?
     public var hoursPerWeek: Double?
+    /// True when this allowance is a circle owner's Growth plan, shared with this person (v92 servers).
+    public var viaCircle: Bool = false
 
     public init(tier: String = "free", subscribed: Bool = false, messagesUsed: Int = 0, messageLimit: Int = 0, messagesRemaining: Int = 0,
                 computeUsed: Int = 0, computeLimit: Int = 0, computeRemaining: Int = 0, canSendMessage: Bool = true, canRunCompute: Bool = true,
@@ -37,7 +39,7 @@ public struct Entitlement: Codable, Equatable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case tier, subscribed, messagesUsed, messageLimit, messagesRemaining, computeUsed, computeLimit, computeRemaining
-        case canSendMessage, canRunCompute, refillsAt, blockedReason, hoursToday, hoursThisWeek, hoursPerDay, hoursPerWeek
+        case canSendMessage, canRunCompute, refillsAt, blockedReason, hoursToday, hoursThisWeek, hoursPerDay, hoursPerWeek, viaCircle
     }
 
     /// Reads what the server sends, filling anything missing with safe defaults, so a
@@ -58,6 +60,7 @@ public struct Entitlement: Codable, Equatable, Sendable {
         blockedReason = try? c.decodeIfPresent(String.self, forKey: .blockedReason)
         hoursToday = try? c.decodeIfPresent(Double.self, forKey: .hoursToday)
         hoursThisWeek = try? c.decodeIfPresent(Double.self, forKey: .hoursThisWeek)
+        viaCircle = (try? c.decodeIfPresent(Bool.self, forKey: .viaCircle)) ?? false
         hoursPerDay = try? c.decodeIfPresent(Double.self, forKey: .hoursPerDay)
         hoursPerWeek = try? c.decodeIfPresent(Double.self, forKey: .hoursPerWeek)
     }
@@ -111,6 +114,9 @@ public struct OloProduct: Equatable, Sendable, Identifiable {
     public var includes: String {
         "\(OloProduct.grouped(messagesPerMonth)) messages a month, \(OloProduct.grouped(analysesPerMonth)) analyses"
     }
+
+    /// Growth can be shared with up to four people (a circle, helius-olo.io v92).
+    public var sharing: String? { tier == "growth" ? "Share it with up to 4 people" : nil }
 
     /// 5000 as "5,000", the same in every locale so the words match the listing.
     static func grouped(_ n: Int) -> String {
