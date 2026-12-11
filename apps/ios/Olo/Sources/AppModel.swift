@@ -45,11 +45,33 @@ final class AppModel: ObservableObject {
     @Published var connectorReturns = 0
 
     // The switches under the composer, as on the Mac and the web.
-    @Published var tier: String = UserDefaults.standard.string(forKey: "olo.tier") ?? "medium" { didSet { UserDefaults.standard.set(tier, forKey: "olo.tier") } }
+    /// "auto" (the default: Olo picks Swift, Standard or Deep for each question), or the depth the person chose.
+    @Published var tier: String = AppModel.savedTier() { didSet { UserDefaults.standard.set(tier, forKey: "olo.tier") } }
+
+    /// Auto arrived on 11 December 2026; everyone starts on it once, then their own choice is kept.
+    static func savedTier() -> String {
+        let d = UserDefaults.standard
+        if !d.bool(forKey: "olo.tierAutoIntroduced") {
+            d.set(true, forKey: "olo.tierAutoIntroduced")
+            d.set("auto", forKey: "olo.tier")
+            return "auto"
+        }
+        return d.string(forKey: "olo.tier") ?? "auto"
+    }
     @Published var grounded: Bool = UserDefaults.standard.bool(forKey: "olo.sources") { didSet { UserDefaults.standard.set(grounded, forKey: "olo.sources") } }
     @Published var brain: Bool = UserDefaults.standard.bool(forKey: "olo.brain") { didSet { UserDefaults.standard.set(brain, forKey: "olo.brain") } }
     @Published var challenge: Bool = UserDefaults.standard.bool(forKey: "olo.challenge") { didSet { UserDefaults.standard.set(challenge, forKey: "olo.challenge") } }
-    @Published var isPrivate = false
+    @Published var isPrivate = false {
+        didSet {
+            // In a private place Private stays on until the person leaves it (or removes the place).
+            if !isPrivate, let place = privatePlace {
+                isPrivate = true
+                banner = "Private stays on while you are at \(place). Remove the place in Settings, Private places, to change that."
+            }
+        }
+    }
+    /// The private place the phone is in, set by PrivatePlaces; while set, Private cannot be turned off.
+    @Published var privatePlace: String?
     @Published var speakAnswers: Bool = UserDefaults.standard.bool(forKey: "olo.speak") { didSet { UserDefaults.standard.set(speakAnswers, forKey: "olo.speak") } }
     @Published var termsAccepted: String = UserDefaults.standard.string(forKey: "olo.termsAccepted") ?? "" { didSet { UserDefaults.standard.set(termsAccepted, forKey: "olo.termsAccepted") } }
 
@@ -246,8 +268,9 @@ final class AppModel: ObservableObject {
                 try await self.ensureSession()
                 var input = OloAPI.AskInput(conversationId: privateNow ? nil : self.conversationId, content: composed.content, grounded: self.grounded,
                                             projectId: project, challenge: self.challenge, brain: self.brain, isPrivate: privateNow)
-                input.tier = self.tier
-                input.autoTier = self.tier == "medium"
+                // Auto lets helius-olo.io choose the depth for this question; a depth the person picked is kept.
+                input.tier = self.tier == "auto" ? "medium" : self.tier
+                input.autoTier = self.tier == "auto"
                 input.client = "ios"
                 input.history = earlier
                 for try await event in self.api.ask(input) {

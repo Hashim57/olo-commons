@@ -179,7 +179,7 @@ struct BuildHomeView: View {
         defer { starting = false }
         do {
             try await model.ensureSession()
-            let job = try await model.api.startBuild(OloAPI.StartBuildInput(prompt: text, tier: model.tier, conversationId: nil, projectId: model.activeProject?.id))
+            let job = try await model.api.startBuild(OloAPI.StartBuildInput(prompt: text, tier: model.tier == "auto" ? "medium" : model.tier, conversationId: nil, projectId: model.activeProject?.id))
             await model.api.kickBuild(id: job.id)
             jobId = job.id
         } catch let e as TRPC.RemoteError where e.code == "PRECONDITION_FAILED" || e.isNotFound {
