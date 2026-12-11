@@ -1,0 +1,361 @@
+{
+  "week_start": "2026-12-05",
+  "week_end": "2026-12-11",
+  "latest": "v48",
+  "reference": "v42",
+  "versions_this_week": [
+    "v43",
+    "v44",
+    "v45",
+    "v46",
+    "v47",
+    "v48"
+  ],
+  "latest_scores": {
+    "version": "v48",
+    "commons_eval": 0.905,
+    "vitaminc_dev": 0.62,
+    "vitaminc_n": 300,
+    "eval3": 0.98,
+    "eval3_n": 200,
+    "eval3_patterns": {
+      "before_after": 1.0,
+      "modal_shift": 0.933,
+      "near_miss_names": 1.0,
+      "paraphrase_decade": 0.875,
+      "relation_flip": 0.979,
+      "two_passage": 1.0
+    },
+    "eval3_wrong": {
+      "before_after": {},
+      "modal_shift": {
+        "supported": 1
+      },
+      "near_miss_names": {},
+      "paraphrase_decade": {
+        "contradicted": 2
+      },
+      "relation_flip": {
+        "supported": 1
+      },
+      "two_passage": {}
+    },
+    "aggrefact": 0.6,
+    "aggrefact_n": 600,
+    "aggrefact_error": null,
+    "minutes": 60.1,
+    "steps": 837,
+    "planned_steps": 937,
+    "train_examples": 15005,
+    "priority_rows": 7525,
+    "learning": {
+      "probe_n": 800,
+      "probe_accuracy": 0.93,
+      "mistakes": 56,
+      "mistakes_by_kind_of_error": {
+        "contradicted->not_covered": 25,
+        "contradicted->supported": 3,
+        "not_covered->contradicted": 4,
+        "supported->contradicted": 4,
+        "supported->invalid": 2,
+        "supported->not_covered": 18
+      },
+      "pool_rows_trained": 965,
+      "pool_rows_in_probe": 18,
+      "note": "a sample of this version's own training rows, never a held-out row; the wrong ones are trained again by the next version"
+    }
+  },
+  "reference_scores": {
+    "version": "v42",
+    "commons_eval": 0.925,
+    "vitaminc_dev": 0.67,
+    "vitaminc_n": 300,
+    "eval3": 0.965,
+    "eval3_n": 200,
+    "eval3_patterns": {
+      "before_after": 1.0,
+      "modal_shift": 0.933,
+      "near_miss_names": 1.0,
+      "paraphrase_decade": 0.688,
+      "relation_flip": 0.979,
+      "two_passage": 1.0
+    },
+    "eval3_wrong": {
+      "before_after": {},
+      "modal_shift": {
+        "supported": 1
+      },
+      "near_miss_names": {},
+      "paraphrase_decade": {
+        "contradicted": 5
+      },
+      "relation_flip": {
+        "supported": 1
+      },
+      "two_passage": {}
+    },
+    "aggrefact": 0.629,
+    "aggrefact_n": 600,
+    "aggrefact_error": null,
+    "minutes": 60.0,
+    "steps": 839,
+    "planned_steps": 917,
+    "train_examples": 14685,
+    "priority_rows": 7195,
+    "learning": {
+      "probe_n": 800,
+      "probe_accuracy": 0.941,
+      "mistakes": 47,
+      "mistakes_by_kind_of_error": {
+        "contradicted->not_covered": 19,
+        "contradicted->supported": 6,
+        "not_covered->contradicted": 1,
+        "supported->contradicted": 3,
+        "supported->not_covered": 18
+      },
+      "pool_rows_trained": 702,
+      "pool_rows_in_probe": 10,
+      "note": "a sample of this version's own training rows, never a held-out row; the wrong ones are trained again by the next version"
+    }
+  },
+  "headline": {
+    "vitaminc_dev": {
+      "now": 0.62,
+      "week_ago": 0.67,
+      "change": "-5.0 pts"
+    },
+    "eval3": {
+      "now": 0.98,
+      "week_ago": 0.965,
+      "change": "+1.5 pts"
+    },
+    "aggrefact": {
+      "now": 0.6,
+      "week_ago": 0.629,
+      "change": "-2.9 pts"
+    }
+  },
+  "commits": [
+    [
+      "2026-12-11",
+      "Apps: circles (share a Growth plan), building together, and the Helius Foundation pledge"
+    ],
+    [
+      "2026-12-10",
+      "olo-connect: Google can return to helius-olo.io, so the app can be verified"
+    ],
+    [
+      "2026-12-10",
+      "olo-connect: read the account's email from auth.profile when auth.me has none"
+    ],
+    [
+      "2026-12-10",
+      "olo-connect moves to Olo's own Supabase project (qykgvrbpwylqnpncqvto)"
+    ],
+    [
+      "2026-12-10",
+      "olo-connect: Google Calendar for the iPhone and Mac apps on Supabase, and the privacy policy text"
+    ],
+    [
+      "2026-12-10",
+      "zeus: status log for 2026-12-10 (cut-off runs located by step, 8 gold, generation shift, training not due)"
+    ],
+    [
+      "2026-12-10",
+      "zeus: antonym_flip moves a kin word one generation nearer or further (grandson and great-grandson)"
+    ],
+    [
+      "2026-12-10",
+      "zeus: 8 gold examples over atoms stored since noon on 9 December"
+    ],
+    [
+      "2026-12-10",
+      "olo-ingest: a checkpoint names the step in progress, so a run the runtime kills says where"
+    ],
+    [
+      "2026-12-09",
+      "zeus: status log for 2026-12-09 (run-note query folding, 10 gold, verdict flip, training not due)"
+    ],
+    [
+      "2026-12-09",
+      "zeus: antonym_flip turns a verdict (convicted and acquitted, upheld and overturned, guilty to innocent one way)"
+    ],
+    [
+      "2026-12-09",
+      "zeus: 10 gold examples over atoms stored since noon on 7 December"
+    ],
+    [
+      "2026-12-09",
+      "olo-ingest: fold URL query strings in a long run-note error so the named fix still fits"
+    ],
+    [
+      "2026-12-07",
+      "zeus: status log for 2026-12-07 (source filter and sql/029, cut-off runs read, 12 gold, concession flip, Monday base check, training not due)"
+    ],
+    [
+      "2026-12-07",
+      "zeus: antonym_flip turns a concession into a cause and back (despite, although, because of, due to)"
+    ],
+    [
+      "2026-12-07",
+      "zeus: 12 gold examples over atoms stored since noon on 6 December"
+    ],
+    [
+      "2026-12-07",
+      "olo-query: search within chosen sources (source=pubmed,doaj; sql/029)"
+    ],
+    [
+      "2026-12-06",
+      "zeus: status log for 2026-12-06 (upload credits and sql/028, Gutenberg marker count, 13 gold, kinship swap, training not due)"
+    ],
+    [
+      "2026-12-06",
+      "zeus: data card names the kinship swap"
+    ],
+    [
+      "2026-12-06",
+      "zeus: order_swap gains a kinship pattern (a son and a father, a pupil and a teacher trade names)"
+    ],
+    [
+      "2026-12-06",
+      "zeus: 13 gold examples over atoms stored since noon on 5 December"
+    ],
+    [
+      "2026-12-06",
+      "olo-ingest: an upload credit or a \"please see our page\" pointer is not a description (18 archive_org stubs, sql/028)"
+    ],
+    [
+      "2026-12-05",
+      "zeus: status log for 2026-12-05 (arXiv feed empty at the weekend and the OAI route, 12 gold, added clause pools, training not due)"
+    ],
+    [
+      "2026-12-05",
+      "zeus: hard_added_clause draws from 26 clauses instead of 7, so no ending is a shortcut"
+    ],
+    [
+      "2026-12-05",
+      "zeus: 12 gold examples over atoms stored since noon on 4 December"
+    ],
+    [
+      "2026-12-05",
+      "docs: TRUST.md names the arXiv OAI-PMH weekend route"
+    ],
+    [
+      "2026-12-05",
+      "olo-ingest: arxiv reads its OAI-PMH records at the weekend, when the listing feed is empty"
+    ]
+  ],
+  "base": "mistralai/Mistral-7B-Instruct-v0.2",
+  "olo_answers": {
+    "runs_this_week": [],
+    "latest": {
+      "date": "2026-11-18",
+      "label": "2026-11-18 14:17 and 14:33",
+      "questions": "70 of 70 (two halves of 35)",
+      "asked": 70,
+      "of": 70,
+      "answered_by": "written, checked by Zeus v22; after PR #89; 24 of the second half's 35 answers written by the Cloudflare fallback",
+      "retrieval": 1.0,
+      "citation": 0.979,
+      "verification": 0.867,
+      "verification_note": "0.867",
+      "facts": 0.871,
+      "abstained": 1
+    },
+    "reference": {
+      "date": "2026-11-18",
+      "label": "2026-11-18 14:17 and 14:33",
+      "questions": "70 of 70 (two halves of 35)",
+      "asked": 70,
+      "of": 70,
+      "answered_by": "written, checked by Zeus v22; after PR #89; 24 of the second half's 35 answers written by the Cloudflare fallback",
+      "retrieval": 1.0,
+      "citation": 0.979,
+      "verification": 0.867,
+      "verification_note": "0.867",
+      "facts": 0.871,
+      "abstained": 1
+    },
+    "set": "tests/answers/questions-v1.jsonl",
+    "change": {
+      "retrieval": "+0.0 pts",
+      "citation": "+0.0 pts",
+      "verification": "+0.0 pts",
+      "facts": "+0.0 pts"
+    }
+  },
+  "answer_tally": {
+    "measured": false,
+    "reason": "no anon key in OLO_ANON_KEY or SUPABASE_ANON_KEY"
+  },
+  "review_queue": {
+    "measured": false,
+    "reason": "no anon key in OLO_ANON_KEY or SUPABASE_ANON_KEY"
+  },
+  "history_tail": [
+    {
+      "version": "v41",
+      "date": "2026-12-03",
+      "vitaminc_dev": 0.617,
+      "eval3": 0.96,
+      "aggrefact": 0.607,
+      "minutes": 60.0
+    },
+    {
+      "version": "v42",
+      "date": "2026-12-04",
+      "vitaminc_dev": 0.67,
+      "eval3": 0.965,
+      "aggrefact": 0.629,
+      "minutes": 60.0
+    },
+    {
+      "version": "v43",
+      "date": "2026-12-05",
+      "vitaminc_dev": 0.607,
+      "eval3": 0.97,
+      "aggrefact": 0.637,
+      "minutes": 60.0
+    },
+    {
+      "version": "v44",
+      "date": "2026-12-06",
+      "vitaminc_dev": 0.633,
+      "eval3": 0.955,
+      "aggrefact": 0.605,
+      "minutes": 60.0
+    },
+    {
+      "version": "v45",
+      "date": "2026-12-07",
+      "vitaminc_dev": 0.667,
+      "eval3": 0.975,
+      "aggrefact": 0.5770000000000001,
+      "minutes": 60.1
+    },
+    {
+      "version": "v46",
+      "date": "2026-12-08",
+      "vitaminc_dev": 0.627,
+      "eval3": 0.98,
+      "aggrefact": 0.597,
+      "minutes": 60.0
+    },
+    {
+      "version": "v47",
+      "date": "2026-12-09",
+      "vitaminc_dev": 0.677,
+      "eval3": 0.955,
+      "aggrefact": 0.655,
+      "minutes": 60.1
+    },
+    {
+      "version": "v48",
+      "date": "2026-12-10",
+      "vitaminc_dev": 0.62,
+      "eval3": 0.98,
+      "aggrefact": 0.6,
+      "minutes": 60.1
+    }
+  ]
+}
