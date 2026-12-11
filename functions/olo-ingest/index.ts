@@ -25,7 +25,7 @@ import { clean, hasEmailAddress, isCourtRecord, isStub } from './text.ts';
 import { dataGovApiBase, dataGovCandidates, dataGovSearchPlan, dataGovSearchUrl } from './datagov.ts';
 import { doajCandidates, doajSearchUrl, DOAJ_API, DOAJ_TOPICS } from './doaj.ts';
 import { europeanaCandidates, europeanaSearchUrl, redactKey, EUROPEANA_API, EUROPEANA_DEMO_KEY, EUROPEANA_TOPICS } from './europeana.ts';
-import { composeNote, restingNote, restingSources, stepNote, type RunError } from './runlog.ts';
+import { composeNote, REST_WINDOW, restingNote, restingSources, stepNote, type RunError } from './runlog.ts';
 import { archiveCandidates, archivePage, archiveSearchUrl, arxivCandidates, arxivFeedCandidates, arxivFeedUrl, arxivOaiCandidates, arxivOaiFrom, arxivOaiSet, arxivOaiUrl, fetchTimeoutMs, gutenbergCandidates, gutenbergRdfDiscover, gutenbergRdfIds, GUTENBERG_RDF_TIMEOUT_MS, gutendexPages, openalexCandidates, pubmedCandidates, pubmedSearchIds, searchUrl, wikiCandidate, wikidataCandidates, wikidataClaimsUrl, wikidataEntitiesUrl, wikidataFacts, wikidataLabels, wikidataLabelsUrl, wikidataRandomUrl, wikidataSearchIds, wikidataValueIds, wikinewsCandidates, wikiSearchTitles, waitBefore, type Candidate } from './sources.ts';
 import { isNotFound, permalink, planRecheck, retireUpdate, wikidataEntityState, wikiPageState, wikiPageStateUrl, wikiSummaryUrl } from './recheck.ts';
 import { bodyOf, decide, NEAR_EMBED, normDoi, normKey, normPmid, type DedupExisting } from './dedup.ts';
@@ -325,7 +325,8 @@ Deno.serve(async (req) => {
   // The clauses the run note is made of (runlog.ts composeNote), filled in as the run goes.
   let gapNote = '', recheckNote = '', sightings = 0, stubs = 0, withEmail = 0, courtRecords = 0;
   // A source that failed each of the last few finished runs rests, except for one probe an hour (runlog.ts restingSources).
-  const { data: recentRuns } = await sb.from('olo_ingest_runs').select('note').not('finished_at', 'is', null).order('started_at', { ascending: false }).limit(4);
+  // Read REST_WINDOW runs, not four: with four, the four-of-six rule (gutendex, 28 November 2026) never saw six runs live.
+  const { data: recentRuns } = await sb.from('olo_ingest_runs').select('note').not('finished_at', 'is', null).order('started_at', { ascending: false }).limit(REST_WINDOW);
   const resting = restingSources((recentRuns || []).map((r: any) => r.note), (sources || []).map((s: Source) => s.slug), new Date());
   const noteSoFar = () => composeNote({ source: body.source || 'manual', gap: gapNote, recheck: recheckNote, sightings, stubs, withEmail, courtRecords, resting: restingNote(resting), cutShort, step: stepNote(step, Date.now() - t0), errors });
   // Counts and the note so far, so a run the runtime kills still leaves an accurate record (closed by run_olo_ingest, sql/001).
