@@ -61,11 +61,29 @@ final class QuickAskSession: ObservableObject {
         heard = ""
         problem = nil
         phase = .listening
+        listenStartedAt = Date()
+        await open()
+    }
+
+    /// When the microphone opened for this question, so a session iOS closes before anything was heard
+    /// is opened again for a few seconds (people often start speaking a moment after the cue).
+    private var listenStartedAt = Date.distantPast
+    static let patience: TimeInterval = 8
+
+    private func open() async {
+        guard let voice, !closed, phase == .listening else { return }
         let reason = await voice.start(owner: .quickAsk, onText: { [weak self] text, final in
             self?.heardText(text, final: final)
         }, onEnd: { [weak self] _ in
-            // iOS closed the session on a silence: wait for a tap, never pretend to listen.
             guard let self, self.phase == .listening, self.silence == nil else { return }
+            if self.heard.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, Date().timeIntervalSince(self.listenStartedAt) < QuickAskSession.patience {
+                Task { [weak self] in
+                    try? await Task.sleep(nanoseconds: 250_000_000)
+                    await self?.open()
+                }
+                return
+            }
+            // iOS closed the session on a silence: wait for a tap, never pretend to listen.
             self.phase = .idle
         })
         if let reason, phase == .listening {
@@ -82,7 +100,9 @@ final class QuickAskSession: ObservableObject {
         let said = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !said.isEmpty else { return }
         silence = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: final ? 300_000_000 : QuickAskSession.silenceSeconds)
+            // A few words and a pause is often someone gathering the rest of the question: wait longer then.
+            let words = said.split(separator: " ").count
+            try? await Task.sleep(nanoseconds: final ? 300_000_000 : (words < 4 ? 1_800_000_000 : QuickAskSession.silenceSeconds))
             guard !Task.isCancelled, let self, self.phase == .listening else { return }
             self.silence = nil
             self.voice?.stopListening()

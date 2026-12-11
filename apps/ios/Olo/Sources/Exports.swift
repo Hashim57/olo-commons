@@ -193,27 +193,39 @@ struct AnswerActions: View {
 
     private var name: String { LocalConversation.title(for: text) }
 
+    @State private var copied = false
+
+    /// The actions people use most are buttons you can see under every answer; the rest are under More.
     var body: some View {
-        Menu {
-            Button { UIPasteboard.general.string = text } label: { Label("Copy", systemImage: "doc.on.doc") }
-            Button { sharing = true } label: { Label("Share", systemImage: "square.and.arrow.up") }
-            Button { mail() } label: { Label("Open in Mail as a draft", systemImage: "envelope") }
-            Divider()
-            Button { save(DocumentExporter.pdf(DocumentText.paragraphs(markdown: text), name: name)) } label: { Label("Save as PDF", systemImage: "doc.richtext") }
-            Button { save(DocumentExporter.word(DocumentText.paragraphs(markdown: text), name: name)) } label: { Label("Save as Word (.docx)", systemImage: "doc.text") }
-            if MarkdownTables.hasTable(text) {
-                Button { save(DocumentExporter.csv(from: text, name: name)) } label: { Label("Save tables as CSV", systemImage: "tablecells") }
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                chip(copied ? "Copied" : "Copy", copied ? "checkmark" : "doc.on.doc") {
+                    UIPasteboard.general.string = text
+                    copied = true
+                    Task { try? await Task.sleep(nanoseconds: 1_500_000_000); copied = false }
+                }
+                chip("Share", "square.and.arrow.up") { sharing = true }
+                chip("Prove it", "checkmark.seal") { proveIt() }
+                Menu {
+                    Button { mail() } label: { Label("Open in Mail as a draft", systemImage: "envelope") }
+                    Divider()
+                    Button { save(DocumentExporter.pdf(DocumentText.paragraphs(markdown: text), name: name)) } label: { Label("Save as PDF", systemImage: "doc.richtext") }
+                    Button { save(DocumentExporter.word(DocumentText.paragraphs(markdown: text), name: name)) } label: { Label("Save as Word (.docx)", systemImage: "doc.text") }
+                    if MarkdownTables.hasTable(text) {
+                        Button { save(DocumentExporter.csv(from: text, name: name)) } label: { Label("Save tables as CSV", systemImage: "tablecells") }
+                    }
+                    Divider()
+                    // Prove it: every claim with its verdict and the sources behind it, as a PDF to send to anyone.
+                    Button { proveIt() } label: { Label("Prove it (evidence card PDF)", systemImage: "checkmark.seal") }
+                    if !EvidenceCard.watchable(verification).isEmpty {
+                        Button { watch() } label: { Label("Watch these claims", systemImage: "bell.badge") }
+                    }
+                } label: {
+                    chipLabel("More", "ellipsis.circle")
+                }
+                .accessibilityLabel("More for this answer")
             }
-            Divider()
-            // Prove it: every claim with its verdict and the sources behind it, as a PDF to send to anyone.
-            Button { proveIt() } label: { Label("Prove it (evidence card)", systemImage: "checkmark.seal") }
-            if !EvidenceCard.watchable(verification).isEmpty {
-                Button { watch() } label: { Label("Watch these claims", systemImage: "bell.badge") }
-            }
-        } label: {
-            Image(systemName: "ellipsis.circle").font(.footnote).foregroundStyle(.secondary)
         }
-        .accessibilityLabel("More for this answer")
         .sheet(item: $file) { f in ActivityView(items: [f.url]) }
         .sheet(isPresented: $sharing) { ActivityView(items: [text]) }
         .sheet(isPresented: $mailing) { MailComposer(draft: MailDraft.parse(text)).ignoresSafeArea() }
@@ -221,6 +233,18 @@ struct AnswerActions: View {
 
     private func save(_ made: ExportedFile?) {
         if let made { file = made } else { model.banner = "The file could not be written." }
+    }
+
+    private func chip(_ title: String, _ icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { chipLabel(title, icon) }.buttonStyle(.plain)
+    }
+
+    private func chipLabel(_ title: String, _ icon: String) -> some View {
+        Label(title, systemImage: icon)
+            .font(.caption.weight(.semibold))
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            .background(Color.accentColor.opacity(0.12), in: Capsule())
+            .foregroundStyle(Color.accentColor)
     }
 
     private func proveIt() {

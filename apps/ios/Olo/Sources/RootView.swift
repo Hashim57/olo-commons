@@ -175,7 +175,9 @@ struct FloatingOlo: View {
                         look: CGSize(width: max(-1, min(1, drag.width / 60)), height: max(-1, min(1, drag.height / 60))))
                     .shadow(color: .black.opacity(0.18), radius: 8, y: 4)
                     .onTapGesture { withAnimation(.easeOut(duration: 0.2)) { if !open { turn += 1 }; open.toggle() } }
-                    .gesture(DragGesture(minimumDistance: 6)
+                    // Measured on the screen, not on Olo itself: Olo moves while it is dragged, and a translation taken
+                    // in its own coordinates changes under the finger, which made it jump about.
+                    .gesture(DragGesture(minimumDistance: 6, coordinateSpace: .global)
                         .onChanged { drag = $0.translation }
                         .onEnded { value in
                             var next = CGSize(width: offset.width + value.translation.width, height: offset.height + value.translation.height)

@@ -62,7 +62,11 @@ final class Voice: NSObject, ObservableObject {
     /// Called when the microphone becomes free, so "Hey Olo" can take it back.
     var onFree: (@MainActor () -> Void)?
 
-    private let engine = AVAudioEngine()
+    /// Made afresh for each listening session: an engine kept across a switch from playback (the "I'm
+    /// listening" cue, an answer read aloud) to recording can report the old microphone format, and a tap
+    /// installed with a format the hardware no longer has stops the app (seen 10 December 2026 when Olo
+    /// was tapped in Quick Ask straight after a shake).
+    private var engine = AVAudioEngine()
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var recognition: SFSpeechRecognitionTask?
     private var onText: (@MainActor (String, Bool) -> Void)?
@@ -139,8 +143,12 @@ final class Voice: NSObject, ObservableObject {
             req.addsPunctuation = true
             req.taskHint = .dictation
         }
+        if engine.isRunning { engine.stop() }
+        engine.inputNode.removeTap(onBus: 0)
+        engine = AVAudioEngine()
         let input = engine.inputNode
-        let format = input.outputFormat(forBus: 0)
+        // The format the microphone delivers now, read from the fresh engine after the session changed.
+        let format = input.inputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0 else { return "No microphone was found." }
         input.removeTap(onBus: 0)
         Voice.installTap(on: input, format: format, into: req)

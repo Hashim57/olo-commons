@@ -43,6 +43,13 @@ final class PrivatePlaces: ObservableObject {
         save()
     }
 
+    /// Lets the chat leave Private again when the place it was locked to has been removed.
+    func release(_ model: AppModel) {
+        guard let name = model.privatePlace, !places.contains(where: { $0.name == name }) else { return }
+        model.privatePlace = nil
+        activeName = nil
+    }
+
     func remove(_ place: PrivatePlace) {
         places.removeAll { $0.id == place.id }
         save()
@@ -53,18 +60,18 @@ final class PrivatePlaces: ObservableObject {
     func apply(to model: AppModel) async {
         guard !places.isEmpty, locator.allowed, let here = await locator.current() else { return }
         if let place = PrivatePlace.containing(latitude: here.coordinate.latitude, longitude: here.coordinate.longitude, in: places) {
-            // Already private (by hand or by this place): leave it as it is.
-            if !model.isPrivate {
-                model.isPrivate = true
-                activeName = place.name
-                model.banner = "Private is on because you are at \(place.name). Nothing you ask here is kept."
-            }
-        } else if let name = activeName {
-            activeName = nil
-            if model.isPrivate {
+            let arriving = model.privatePlace == nil
+            // Locked on while here (AppModel.isPrivate): every chat in this place is private.
+            model.privatePlace = place.name
+            if !model.isPrivate { model.isPrivate = true; activeName = place.name }
+            if arriving { model.banner = "Private is on at \(place.name). Nothing you ask here is kept." }
+        } else if let name = model.privatePlace {
+            model.privatePlace = nil
+            if activeName != nil, model.isPrivate {
                 model.isPrivate = false
                 model.banner = "You have left \(name), so Private is off again."
             }
+            activeName = nil
         }
     }
 }
@@ -127,6 +134,7 @@ final class LocationOnce: NSObject, CLLocationManagerDelegate {
 
 struct PrivatePlacesView: View {
     @EnvironmentObject var places: PrivatePlaces
+    @EnvironmentObject var model: AppModel
     @State private var name = ""
     @State private var adding = false
 
@@ -139,7 +147,7 @@ struct PrivatePlacesView: View {
                         Text("Within \(Int(p.radius)) metres").font(.footnote).foregroundStyle(.secondary)
                     }
                 }
-                .onDelete { places.remove(at: $0) }
+                .onDelete { places.remove(at: $0); places.release(model) }
                 if places.places.isEmpty { Text("No private places yet.").foregroundStyle(.secondary) }
             } footer: {
                 Text("When Olo opens in one of these places, Private turns on: chats there are never stored, used for training or added to the Olo brain. Your location is checked on this iPhone when Olo comes to the front and is never sent.")

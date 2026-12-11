@@ -194,7 +194,7 @@ struct ChatView: View {
                 .accessibilityLabel(model.sending ? "Stop" : "Send")
             }
             Picker("Depth", selection: $model.tier) {
-                Text("Swift").tag("low"); Text("Standard").tag("medium"); Text("Deep").tag("high")
+                Text("Auto").tag("auto"); Text("Swift").tag("low"); Text("Standard").tag("medium"); Text("Deep").tag("high")
             }
             .pickerStyle(.segmented)
             ScrollView(.horizontal, showsIndicators: false) {
