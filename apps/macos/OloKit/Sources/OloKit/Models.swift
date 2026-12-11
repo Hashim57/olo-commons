@@ -215,13 +215,16 @@ public struct Message: Codable, Identifiable, Equatable, Sendable {
     public var verification: AnswerVerification?
     public var sources: [Source]?
     public var createdAt: String
+    /// In a conversation shared to build together, the name of the person who wrote this message; nil for
+    /// your own messages, for answers, and for a conversation nobody else is in.
+    public var author: String?
 
-    public init(id: Int, conversationId: Int, role: String, content: String, verification: AnswerVerification? = nil, sources: [Source]? = nil, createdAt: String = "") {
+    public init(id: Int, conversationId: Int, role: String, content: String, verification: AnswerVerification? = nil, sources: [Source]? = nil, createdAt: String = "", author: String? = nil) {
         self.id = id; self.conversationId = conversationId; self.role = role; self.content = content
-        self.verification = verification; self.sources = sources; self.createdAt = createdAt
+        self.verification = verification; self.sources = sources; self.createdAt = createdAt; self.author = author
     }
 
-    enum CodingKeys: String, CodingKey { case id, conversationId, role, content, verification, sources, createdAt }
+    enum CodingKeys: String, CodingKey { case id, conversationId, role, content, verification, sources, createdAt, author }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -233,6 +236,7 @@ public struct Message: Codable, Identifiable, Equatable, Sendable {
         verification = Message.flexible(c, .verification, as: AnswerVerification.self)
         sources = Message.flexible(c, .sources, as: [Source].self)
         createdAt = (try? c.decode(String.self, forKey: .createdAt)) ?? ""
+        author = try? c.decodeIfPresent(String.self, forKey: .author)
     }
 
     private static func flexible<T: Decodable>(_ c: KeyedDecodingContainer<CodingKeys>, _ key: CodingKeys, as: T.Type) -> T? {

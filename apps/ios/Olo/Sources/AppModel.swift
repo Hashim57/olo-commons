@@ -19,6 +19,8 @@ struct ChatItem: Identifiable, Equatable {
     var buildJobId: String?
     var streaming = false
     var failed = false
+    /// In a conversation shared to build together, who wrote this (nil for you and for Olo).
+    var author: String?
 }
 
 /// The iPhone app's state: the session, the conversation on screen and the switches under the
@@ -72,6 +74,15 @@ final class AppModel: ObservableObject {
     }
     /// The private place the phone is in, set by PrivatePlaces; while set, Private cannot be turned off.
     @Published var privatePlace: String?
+    /// Everyone in the open conversation when it is shared to build together (nil otherwise).
+    @Published var people: TogetherPeople?
+    /// Conversations other people shared with you.
+    @Published var sharedWithMe: [SharedConversation] = []
+    var pollTask: Task<Void, Never>?
+    /// An invite opened before signing in, accepted once signed in.
+    var pendingInvite: JoinInvite?
+    /// Counts up when something asks for the Olo tab (joining a shared conversation).
+    @Published var chatTabRequests = 0
     @Published var speakAnswers: Bool = UserDefaults.standard.bool(forKey: "olo.speak") { didSet { UserDefaults.standard.set(speakAnswers, forKey: "olo.speak") } }
     @Published var termsAccepted: String = UserDefaults.standard.string(forKey: "olo.termsAccepted") ?? "" { didSet { UserDefaults.standard.set(termsAccepted, forKey: "olo.termsAccepted") } }
 
@@ -173,6 +184,7 @@ final class AppModel: ObservableObject {
             showSignIn = false
             await loadConversations()
             await refreshEntitlement()
+            await acceptPendingInvite()
             return nil
         } catch { return error.localizedDescription }
     }
@@ -183,6 +195,7 @@ final class AppModel: ObservableObject {
         Keychain.write("session", nil)
         email = nil; items = []; conversations = []; conversationId = nil
         entitlement = nil; activeProject = nil; attachments = []
+        people = nil; sharedWithMe = []; stopPolling()
     }
 
     // MARK: Conversations
@@ -197,13 +210,15 @@ final class AppModel: ObservableObject {
         conversationId = c.id; isPrivate = false
         guard let messages = try? await api.messages(conversationId: c.id) else { banner = "That conversation could not be loaded."; return }
         items = messages.map { m in
-            ChatItem(role: m.role == "user" ? "user" : "assistant", text: m.content, verification: m.verification, sources: m.sources ?? [])
+            ChatItem(role: m.role == "user" ? "user" : "assistant", text: m.content, verification: m.verification, sources: m.sources ?? [], author: m.author)
         }
+        await refreshPeople()
     }
 
     func newConversation() {
         task?.cancel(); sending = false
         conversationId = nil; items = []; mood = .idle
+        people = nil
     }
 
     // MARK: Asking
@@ -319,7 +334,7 @@ final class AppModel: ObservableObject {
             if !outcome.text.isEmpty { self.onAnswer?(outcome.text) }
             try? await Task.sleep(nanoseconds: 2_500_000_000)
             if !self.sending { self.mood = .idle }
-            if !privateNow { await self.loadConversations() }
+            if !privateNow { await self.loadConversations(); await self.refreshPeople() }
         }
     }
 }

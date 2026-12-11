@@ -117,6 +117,16 @@ verdicts. It replaces the earlier React Native app under the same bundle id, `co
     was sent, memories, watched claims, Google Calendar and private places, each with a way to
     take it back.
 
+- **Added 11 December 2026: circles, building together, the Foundation pledge** (OloKit
+  `Together.swift`, `TogetherViews.swift`, helius-olo.io v92):
+  - **Share your plan** (Settings): a Growth subscriber starts a circle and invites up to 4 people
+    with single-use links; members use the plan's messages, the owner sees each member's count.
+  - **Build together**: the owner of a conversation invites people (the share menu, or Invite on
+    the bar above a shared conversation); everyone sees the whole conversation with names, and new
+    messages appear every few seconds. Joining is by link (`olo://join?together=CODE`) or code.
+  - **The pledge**: plans and Settings say that 10% of what Helius receives is pledged to the
+    Helius Foundation, with a link to the published figures (helius-olo.io/impact).
+
 ## What iOS does not allow, and what is used instead
 
 - An app cannot draw over other apps. Olo outside the app is the Live Activity, the widget,

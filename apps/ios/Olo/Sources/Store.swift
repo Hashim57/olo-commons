@@ -224,6 +224,7 @@ struct PlansView: View {
                     if let problem = store.problem {
                         Text(problem).font(.footnote).foregroundStyle(.red).multilineTextAlignment(.center)
                     }
+                    ImpactLine().frame(maxWidth: .infinity, alignment: .leading)
                     Text(Legal.renewalSentence).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     HStack(spacing: 16) {
                         Link("Terms", destination: Legal.termsURL)
@@ -268,6 +269,7 @@ struct PlansView: View {
             Text(info?.name ?? product.displayName).font(.headline)
             Text("\(product.displayPrice) a month").font(.title3.weight(.semibold))
             Text(info?.includes ?? product.description).font(.subheadline).foregroundStyle(.secondary)
+            if let sharing = info?.sharing { Label(sharing, systemImage: "person.3").font(.subheadline) }
             Button {
                 Task { await store.purchase(product) }
             } label: {

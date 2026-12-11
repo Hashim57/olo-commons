@@ -35,6 +35,8 @@ struct RootView: View {
         .onOpenURL { url in
             // olo://ask?listen=1 and olo://talk are voice; every other olo:// link is as before.
             if let entry = VoiceEntry.parse(url) { hands.handle(entry); return }
+            // An invite to a circle or a shared conversation (olo://join?circle=CODE or ?together=CODE).
+            if let invite = JoinInvite.parse(url) { Task { model.banner = await model.accept(invite) }; return }
             if case .some(.ask) = LinkPolicy.parse(url) { tab = .olo }
             model.handle(url: url)
         }
@@ -82,6 +84,7 @@ struct RootView: View {
         }
         .onChange(of: entries.entry) { _, _ in takeEntry() }
         .onChange(of: hands.showChat) { _, _ in tab = .olo }
+        .onChange(of: model.chatTabRequests) { _, _ in tab = .olo }
         .onChange(of: model.mood) { _, _ in refreshCompanion() }
     }
 

@@ -17,7 +17,9 @@ struct LibrarySidebar: View {
     private var query: String { filter.trimmingCharacters(in: .whitespaces) }
 
     private var filtered: [LocalConversation] {
-        var list = model.conversations
+        // Conversations other people shared with you have their own section.
+        let shared = model.sharedServerIds
+        var list = shared.isEmpty ? model.conversations : model.conversations.filter { c in c.serverId.map { !shared.contains($0) } ?? true }
         if let folder = model.folderFilter { list = list.filter { $0.folder == folder } }
         let f = query.lowercased()
         return f.isEmpty ? list : list.filter { $0.title.lowercased().contains(f) }
@@ -30,6 +32,7 @@ struct LibrarySidebar: View {
             panelsSection
             projectsSection
             if !hits.isEmpty || searching { hitsSection }
+            if !model.sharedWithMe.isEmpty { sharedSection }
             let pinned = filtered.filter(\.isPinned)
             if !pinned.isEmpty {
                 Section("Pinned") { ForEach(pinned) { row($0) } }
@@ -122,6 +125,36 @@ struct LibrarySidebar: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+            }
+        }
+    }
+
+    /// Conversations other people invited you into to build together.
+    private var sharedSection: some View {
+        let selectedServerId = model.panel == nil ? model.conversation(model.selection)?.serverId : nil
+        return Section("Shared with you") {
+            ForEach(model.sharedWithMe) { s in
+                Button {
+                    model.openShared(s)
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "person.2").foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(s.title).lineLimit(1)
+                            if !s.ownerLabel.isEmpty {
+                                Text("With \(s.ownerLabel)").font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .listRowBackground(selectedServerId == s.id ? Color.accentColor.opacity(0.18) : Color.clear)
+                .contextMenu {
+                    Button("Leave Conversation", role: .destructive) { Task { await model.leaveShared(s) } }
+                }
             }
         }
     }

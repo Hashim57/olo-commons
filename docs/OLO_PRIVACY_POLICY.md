@@ -78,6 +78,12 @@ We advertise Olo on ChatGPT. If you arrive from one of those adverts, a notice a
 
 A share link opens one file or page for anyone who has the link. Share links are never indexed by search engines: the server tells them not to index or archive those pages. You can revoke a share link at any time from the Workspace panel, after which it stops working for everyone.
 
+## Circles and building together
+
+If you join someone's circle (a Growth plan shared with up to four people), the owner of the circle sees your email address and how many messages you sent in the last 30 days, and the other members see your email address. Your messages and conversations stay yours; they are not shown to the circle. You can leave a circle at any time in the app.
+
+If you build together in a shared conversation, everyone in it reads the whole conversation and sees the first part of each person's email address beside what they wrote. The owner can remove people and anyone can leave. Answers in a shared conversation never use anyone's memories, connected accounts (mail and calendar) or project files, and nothing in it is added to anyone's memory.
+
 ## Who else sees your data
 
 **ANTHROPIC (OR OPENAI)**

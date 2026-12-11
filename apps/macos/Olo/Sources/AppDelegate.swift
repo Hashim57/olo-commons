@@ -23,9 +23,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return true
     }
 
-    /// olo://ask?q=... and olo://chat/42
+    /// olo://ask?q=..., olo://chat/42, and invites: olo://join?circle=CODE or olo://join?together=CODE
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls {
+            // An invite to a circle or a shared conversation. Before sign-in it is kept and accepted after.
+            if let invite = JoinInvite.parse(url) {
+                Task { @MainActor in
+                    let model = AppModel.shared
+                    model.showMainWindow()
+                    model.banner = await model.accept(invite)
+                }
+                continue
+            }
             guard let link = LinkPolicy.parse(url) else { continue }
             Task { @MainActor in
                 switch link {

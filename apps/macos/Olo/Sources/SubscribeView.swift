@@ -51,6 +51,9 @@ struct SubscribeView: View {
                     Button("Manage in the App Store") { store.manageSubscriptions() }
                 }
             }
+            if model.entitlement?.viaCircle == true {
+                Text("Shared with you through a circle.").foregroundStyle(.secondary).multilineTextAlignment(.center)
+            }
             Text(BillingText.freePlan).foregroundStyle(.secondary).multilineTextAlignment(.center)
             if store.loadingProducts && store.products.isEmpty {
                 ProgressView().controlSize(.small).padding(.vertical, 20)
@@ -65,6 +68,8 @@ struct SubscribeView: View {
             if let err = store.error, !err.isEmpty {
                 Text(err).foregroundStyle(.red).font(.callout).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             }
+            ImpactLine()
+                .frame(maxWidth: 560, alignment: .leading)
             Text(Legal.renewalSentence)
                 .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
@@ -80,6 +85,9 @@ struct SubscribeView: View {
             Text(info?.name ?? product.displayName).font(.headline)
             Text("\(product.displayPrice) a month").font(.title2.weight(.semibold))
             Text(info?.includes ?? product.description).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            if let sharing = info?.sharing {
+                Label(sharing, systemImage: "person.3").font(.callout)
+            }
             Spacer(minLength: 6)
             Button {
                 Task { await store.purchase(product) }
@@ -258,6 +266,9 @@ struct AccountPlanSection: View {
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             } else {
                 Text(BillingText.freePlan).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            if model.entitlement?.viaCircle == true {
+                Text("Shared with you through a circle.").font(.caption).foregroundStyle(.secondary)
             }
         }
         Section("Terms") {

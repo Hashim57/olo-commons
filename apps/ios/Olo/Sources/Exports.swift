@@ -111,6 +111,7 @@ struct ActivityView: UIViewControllerRepresentable {
 struct ExportMenu: View {
     @EnvironmentObject var model: AppModel
     @State private var file: ExportedFile?
+    @State private var inviteText: IdentifiedText?
 
     private var hasTable: Bool { model.items.contains { $0.role == "assistant" && MarkdownTables.hasTable($0.text) } }
 
@@ -135,12 +136,19 @@ struct ExportMenu: View {
                 UIPasteboard.general.string = TranscriptExport.markdown(model.exportConversation)
                 model.banner = "Copied the conversation as Markdown."
             }
+            Divider()
+            // Building together: a single-use link for a friend or colleague to join this conversation.
+            Button {
+                Task { if let link = await model.inviteToBuild() { inviteText = IdentifiedText(text: link.message(circle: false)) } }
+            } label: { Label("Invite someone to build together", systemImage: "person.badge.plus") }
+            .disabled(model.conversationId == nil || model.isPrivate || model.people?.owner == false)
         } label: {
             Image(systemName: "square.and.arrow.up")
         }
         .accessibilityLabel("Export")
         .disabled(model.items.isEmpty || model.sending)
         .sheet(item: $file) { f in ActivityView(items: [f.url]) }
+        .sheet(item: $inviteText) { item in ActivityView(items: [item.text]) }
     }
 
     private func export(_ make: (LocalConversation) -> ExportedFile?) {

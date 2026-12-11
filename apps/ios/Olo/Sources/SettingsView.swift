@@ -44,10 +44,20 @@ struct SettingsView: View {
                     if let e = model.entitlement, e.subscribed {
                         Text("\(e.messagesRemaining) of \(e.messageLimit) messages left this month.").font(.footnote).foregroundStyle(.secondary)
                     }
+                    if model.entitlement?.viaCircle == true {
+                        Text("Shared with you through a circle.").font(.footnote).foregroundStyle(.secondary)
+                    }
                     Button(model.isSubscribed ? "Manage plan" : "See plans") { model.showPlans = true }
                     Button("Restore Purchases") { Task { await model.purchases.restore() } }.disabled(!model.signedIn)
                 } header: { Text("Plan") } footer: {
                     Text(model.isSubscribed ? "A plan bought here, on the web or on the Mac works everywhere you sign in." : BillingText.freePlan + " A plan bought on the web or the Mac works here too.")
+                }
+                Section {
+                    NavigationLink { CircleView() } label: { Label("Share your plan", systemImage: "person.3") }
+                    NavigationLink { JoinConversationView() } label: { Label("Build together", systemImage: "person.2.wave.2") }
+                    ImpactLine()
+                } header: { Text("Share and build together") } footer: {
+                    Text("Growth subscribers can share their plan's messages with up to 4 people. Invite anyone into a conversation to build it together.")
                 }
                 Section {
                     NavigationLink { ConnectorsView() } label: { Label("Google Calendar", systemImage: "calendar.badge.plus") }
