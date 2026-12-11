@@ -195,7 +195,7 @@ public enum JoinInvite: Equatable, Sendable {
 // MARK: Server calls
 
 extension OloAPI {
-    public struct CodeInput: Codable, Sendable { public let code: String; public init(code: String) { self.code = code } }
+    public struct InviteCodeInput: Codable, Sendable { public let code: String; public init(code: String) { self.code = code } }
     public struct NameInput: Codable, Sendable { public let name: String; public init(name: String) { self.name = name } }
     public struct UserInput: Codable, Sendable { public let userId: String; public init(userId: String) { self.userId = userId } }
     public struct ConversationMemberInput: Codable, Sendable {
@@ -219,7 +219,7 @@ extension OloAPI {
     }
 
     public func circleAccept(code: String) async throws {
-        _ = try await run(try TRPC.mutationRequest(base: base, path: "circle.accept", input: CodeInput(code: code), token: token), as: JSONValue.self)
+        _ = try await run(try TRPC.mutationRequest(base: base, path: "circle.accept", input: InviteCodeInput(code: code), token: token), as: JSONValue.self)
     }
 
     public func circleLeave() async throws {
@@ -241,7 +241,7 @@ extension OloAPI {
     }
 
     public func togetherAccept(code: String) async throws -> JoinedConversation {
-        try await run(try TRPC.mutationRequest(base: base, path: "together.accept", input: CodeInput(code: code), token: token), as: JoinedConversation.self)
+        try await run(try TRPC.mutationRequest(base: base, path: "together.accept", input: InviteCodeInput(code: code), token: token), as: JoinedConversation.self)
     }
 
     public func togetherPeople(conversationId: Int) async throws -> TogetherPeople {
