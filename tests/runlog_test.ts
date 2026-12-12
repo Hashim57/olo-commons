@@ -1,6 +1,6 @@
 // deno test tests/
 import { assert, assertEquals } from './_assert.ts';
-import { collect, composeNote, errorNote, errorText, failedInNote, foldQueries, redactSecrets, restingInNote, restingNote, restingSources, stepNote } from '../functions/olo-ingest/runlog.ts';
+import { collect, composeNote, errorNote, errorText, failedInNote, foldQueries, redactSecrets, restingInNote, restingNote, restingSources, REST_WINDOW, stepNote } from '../functions/olo-ingest/runlog.ts';
 
 Deno.test('errorText flattens an Error to one bounded line', () => {
   assertEquals(errorText(new Error('403 https://catalog.data.gov/api/3/action/package_search?rows=9')), '403 https://catalog.data.gov/api/3/action/package_search?rows=9');
@@ -177,4 +177,16 @@ Deno.test('composeNote puts the step before the errors, so the closing words of 
   assertEquals([...failedInNote(closed, slugs)], ['data_gov']);
   assertEquals([...restingInNote(closed, slugs)], ['openalex']);
   assertEquals(composeNote({ source: 'cron', step: '', errors: [] }), 'cron');
+});
+
+Deno.test('the ingester reads as many past runs as the rest rule looks at (REST_WINDOW, not four)', async () => {
+  const src = await Deno.readTextFile(new URL('../functions/olo-ingest/index.ts', import.meta.url));
+  const m = /from\('olo_ingest_runs'\)\.select\('note'\)[^;]*\.limit\(([^)]+)\)/.exec(src);
+  assert(m !== null, 'the recent runs query is in index.ts');
+  assertEquals(m![1], 'REST_WINDOW');
+  // Live, with four notes the morning of 28 November 2026 (three failures, one answer) did not rest gutendex.
+  const fail = 'cron errors: gutenberg: Signal timed out.';
+  const notes = [fail, fail, fail, 'cron (1 stubs skipped)', fail, 'cron'];
+  assertEquals(restingSources(notes.slice(0, 4), ['gutenberg'], new Date('2026-11-28T12:33:00Z')).size, 0);
+  assertEquals(Array.from(restingSources(notes.slice(0, REST_WINDOW), ['gutenberg'], new Date('2026-11-28T12:33:00Z'))), ['gutenberg']);
 });
