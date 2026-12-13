@@ -1,6 +1,6 @@
 // deno test tests/
 import { assert, assertEquals } from './_assert.ts';
-import { collect, composeNote, errorNote, errorText, failedInNote, foldQueries, redactSecrets, restingInNote, restingNote, restingSources, REST_WINDOW, stepNote } from '../functions/olo-ingest/runlog.ts';
+import { collect, composeNote, embedNote, errorNote, errorText, failedInNote, foldQueries, redactSecrets, restingInNote, restingNote, restingSources, REST_WINDOW, stepNote } from '../functions/olo-ingest/runlog.ts';
 
 Deno.test('errorText flattens an Error to one bounded line', () => {
   assertEquals(errorText(new Error('403 https://catalog.data.gov/api/3/action/package_search?rows=9')), '403 https://catalog.data.gov/api/3/action/package_search?rows=9');
@@ -189,4 +189,26 @@ Deno.test('the ingester reads as many past runs as the rest rule looks at (REST_
   const notes = [fail, fail, fail, 'cron (1 stubs skipped)', fail, 'cron'];
   assertEquals(restingSources(notes.slice(0, 4), ['gutenberg'], new Date('2026-11-28T12:33:00Z')).size, 0);
   assertEquals(Array.from(restingSources(notes.slice(0, REST_WINDOW), ['gutenberg'], new Date('2026-11-28T12:33:00Z'))), ['gutenberg']);
+});
+
+Deno.test('embedNote tallies the embeddings and their milliseconds, and says so when the budget ended the run', () => {
+  assertEquals(embedNote(0, 0, 1800), '');
+  assertEquals(embedNote(1, 240, 1800), ' (1 embedding, 240 ms)');
+  assertEquals(embedNote(6, 1540.4, 1800), ' (6 embeddings, 1,540 ms)');
+  assertEquals(embedNote(7, 1910, 1800), ' (embedding budget reached after 7 embeddings, 1,910 ms; continues next run)');
+  // Exactly the budget is within it; a bad clock reads 0 ms; no budget means no stop.
+  assertEquals(embedNote(7, 1800, 1800), ' (7 embeddings, 1,800 ms)');
+  assertEquals(embedNote(2, NaN, 1800), ' (2 embeddings, 0 ms)');
+  assertEquals(embedNote(9, 5000, 0), ' (9 embeddings, 5,000 ms)');
+});
+
+Deno.test('composeNote writes the embedding tally at every checkpoint and names the budget that stopped the run', () => {
+  // A checkpoint of a run still going: the tally, then the step in progress.
+  assertEquals(composeNote({ source: 'cron', embeddings: embedNote(3, 700, 1800), step: stepNote('arxiv', 9000), errors: [] }), 'cron (3 embeddings, 700 ms) (at arxiv, 9.0 s in)');
+  // The deadline stopped it: the time clause, then the tally.
+  assertEquals(composeNote({ source: 'cron', cutShort: true, embeddings: embedNote(4, 900, 1800), errors: [] }), 'cron (time budget reached, continues next run) (4 embeddings, 900 ms)');
+  // The embedding budget stopped it: its own clause and no time clause, and the failures still parse.
+  const note = composeNote({ source: 'cron', cutShort: true, embeddings: embedNote(7, 1910, 1800), errors: [{ slug: 'data_gov', message: '429' }] });
+  assertEquals(note, 'cron (embedding budget reached after 7 embeddings, 1,910 ms; continues next run) errors: data_gov: 429');
+  assertEquals([...failedInNote(note, ['data_gov', 'arxiv'])], ['data_gov']);
 });

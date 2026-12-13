@@ -255,6 +255,34 @@ def test_entity_swap_refuses_names_glued_to_other_words():
     assert r is None or "Brooks Koepka" not in r[0]
 
 
+def test_entity_swap_trades_a_quantity_for_one_the_same_passage_counts_the_same_way():
+    # The Mallotus gold line of 12 December 2026: a real figure given to the wrong fact.
+    own = ("Mallotus is a genus of flowering plants. Two species are found in tropical Africa and Madagascar. "
+           "About 140 species are found in east and southeast Asia, across 40 metres of coast.")
+    s = "About 140 species are found in east and southeast Asia, across 40 metres of coast."
+    new, what = bd.hard_entity_swap(s, own, [own], rng())
+    assert new == "About two species are found in east and southeast Asia, across 40 metres of coast."
+    assert what == "number 140 -> two (from the same passage)"
+    # Quantities are matched by the word they count: 40 metres never becomes 140 or two metres.
+    assert all("metres" in r[0] and "40 metres" in r[0] for r in (bd.hard_entity_swap(s, own, [own], rng(k)) for k in range(10)) if r)
+    # A percentage counts as its own unit; the case of a word number follows the one it replaces.
+    own = "Costs rose 12% in the first year. Sales fell 7% over the same months."
+    assert bd.hard_entity_swap("Costs rose 12% in the first year.", own, [own], rng())[0] == "Costs rose 7% in the first year."
+    own = "Five floors burned in February. Seven more floors burned today."
+    assert bd.hard_entity_swap("Seven more floors burned today.", own, [own], rng())[0] == "Five more floors burned today."
+    # Years, identifiers, days of the month and a figure the sentence already holds are not traded.
+    assert bd.counted_quantities("The Apollo 11 crew trained on 24 February 1969 with 12 scientists. Later 30 scientists joined on March 3.") == [
+        ("12", "scientists", 52, 54), ("30", "scientists", 73, 75)]
+    own = "The park covers 40 hectares. It opened 40 years ago with 400 trees."
+    assert bd.hard_entity_swap("The park covers 40 hectares.", own, [own], rng()) is None
+    own = "The study covered eight camps in Mogadishu. Teams visited the 8 camps twice. As of 16:00 UTC the count stood."
+    assert bd.hard_entity_swap("The study covered eight camps in Mogadishu.", own, [own], rng()) is None  # the same figure spelt out
+    assert bd.counted_quantities("As of 16:00 UTC and 7:45 UTC the count stood at 3 camps.") == [("3", "camps", 48, 49)]
+    # The edit is refused when the passage states the result too (the guard against label noise).
+    own = "Two species are found in Africa. About 140 species are found in Asia, and 140 species are found in Africa as well."
+    assert bd.hard_entity_swap("Two species are found in Africa.", own, [own], rng()) is None
+
+
 def test_quantifier_flips():
     s = "All participants completed the survey within the first month of the study."
     assert bd.hard_quantifier(s, [s], rng())[0].startswith("No participants completed")

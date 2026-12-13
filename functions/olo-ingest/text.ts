@@ -495,10 +495,28 @@ export function isStub(title: unknown, summary: unknown, content: unknown, autho
 // reads better in a summary than a stray backslash and still carries meaning.
 const COMMANDS: Record<string, string> = {
   times: ' x ', cdot: ' . ', pm: ' +/- ', mp: ' -/+ ', leq: ' <= ', le: ' <= ', geq: ' >= ', ge: ' >= ', neq: ' != ', ne: ' != ',
+  leqslant: ' <= ', geqslant: ' >= ',
   approx: ' ~ ', sim: ' ~ ', simeq: ' ~ ', equiv: ' == ', to: ' -> ', rightarrow: ' -> ', leftarrow: ' <- ', Rightarrow: ' => ', mapsto: ' -> ',
   infty: 'infinity', ldots: '...', cdots: '...', dots: '...', percent: '%', degree: ' degrees', circ: ' degrees', ell: 'l', prime: "'",
   quad: ' ', qquad: ' ', ' ': ' ', ',': ' ', ';': ' ', '!': '', '&': '&', '%': '%', '$': '$', '#': '#', '_': '_', '{': '{', '}': '}', '\\': ' ',
 };
+
+// LaTeX accents -> the combining mark that, composed with the letter (NFC), gives the accented letter: \"o -> ö,
+// \'{e} -> é, \c{c} -> ç, \v s -> š, \"\i -> ï. Why: on 11 December 2026 arXiv stored "Schr\"odinger" in a title and
+// "M\'esz\'aros" in an abstract, because an accent is a backslash and a punctuation mark, which the command rule
+// (a backslash and letters) never matched, so the backslash stayed in the text people read and search.
+const ACCENTS: Record<string, string> = {
+  '"': '̈', "'": '́', '`': '̀', '^': '̂', '~': '̃', '=': '̄', '.': '̇',
+  u: '̆', v: '̌', H: '̋', c: '̧', k: '̨', r: '̊', d: '̣', b: '̱',
+};
+// A punctuation accent takes the next letter, braced or not; a letter accent needs braces or a space after it
+// (\v{s} or \v s), or it would be the start of a word (\vec). \i and \j are the dotless letters an accent sits on; the
+// space that ends an unbraced \i (na\"\i ve) is part of the command, not of the word.
+const ACCENT_MARK = /\\(["'`^~=.])\s*(?:\{\s*(?:\\([ij])|([A-Za-z]))\s*\}|\\([ij]) ?|([A-Za-z]))/g;
+const ACCENT_LETTER = /\\([uvHckrdb])(?:\s*\{\s*(?:\\([ij])|([A-Za-z]))\s*\}|\s+([A-Za-z]))/g;
+const accented = (mark: string, letter: string) => (letter + ACCENTS[mark]).normalize('NFC');
+// Letters LaTeX spells as commands.
+const LETTERS: Record<string, string> = { ss: 'ß', o: 'ø', O: 'Ø', ae: 'æ', AE: 'Æ', oe: 'œ', OE: 'Œ', aa: 'å', AA: 'Å', l: 'ł', L: 'Ł', i: 'ı', j: 'ȷ' };
 
 // Commands whose single argument should be kept as plain text and the wrapper dropped.
 const UNWRAP = /\\(?:text|textit|textbf|textrm|textsc|texttt|emph|mathrm|mathbf|mathit|mathcal|mathbb|mathsf|boldsymbol|bm|hat|tilde|bar|vec|overline|underline|mbox|operatorname|label|ref|cite|url)\s*\{([^{}]*)\}/g;
@@ -514,8 +532,12 @@ export function delatex(s: unknown): string {
   if (!/[\\$^_{}]/.test(t)) return t;
   // display and inline maths delimiters: keep the contents
   t = t.replace(/\\\[|\\\]|\\\(|\\\)/g, ' ');
-  // dollar signs come in pairs around maths; an odd one is probably currency, leave it
-  if (((t.match(/\$/g) || []).length % 2) === 0) t = t.replace(/\$\$?/g, '');
+  // dollar signs come in pairs around maths; an odd one is probably currency, leave it. Inside maths a tilde is a
+  // space ("0.2~\leqslant~d"), not the "about" of prose ("~5 km"), so it becomes one there and nowhere else.
+  if (((t.match(/\$/g) || []).length % 2) === 0) t = t.replace(/\$\$?([^$]*)\$\$?/g, (_, inner) => inner.replace(/(^|[^\\])~/g, '$1 '));
+  // accents: \"o -> ö, \'{e} -> é, \c{c} -> ç, \v s -> š, \"\i -> ï
+  t = t.replace(ACCENT_MARK, (_, mark, di, braced, dotless, bare) => accented(mark, di || dotless || braced || bare));
+  t = t.replace(ACCENT_LETTER, (_, mark, di, braced, spaced) => accented(mark, di || braced || spaced));
   t = t.replace(/\\begin\{[a-z*]+\}|\\end\{[a-z*]+\}/g, ' ');
   // \frac{a}{b} -> a/b (one level; nested fractions fall through to brace removal)
   t = t.replace(/\\(?:frac|dfrac|tfrac)\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, '$1/$2');
@@ -525,7 +547,7 @@ export function delatex(s: unknown): string {
   // superscripts and subscripts: 10^{-3} -> 10^-3, x_{i} -> x_i, ^\circ -> degrees
   t = t.replace(/\^\\circ/g, ' degrees').replace(/([\^_])\{([^{}]*)\}/g, '$1$2');
   // named commands, letters and symbols
-  t = t.replace(/\\([a-zA-Z]+|[ ,;!&%$#_{}\\])/g, (_, name) => (name in COMMANDS ? COMMANDS[name] : name));
+  t = t.replace(/\\([a-zA-Z]+|[ ,;!&%$#_{}\\])/g, (_, name) => (name in LETTERS ? LETTERS[name] : name in COMMANDS ? COMMANDS[name] : name));
   // what is left of the grouping braces carries no meaning in plain text
   t = t.replace(/[{}]/g, '');
   return t.replace(/\s+/g, ' ').trim();

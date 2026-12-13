@@ -967,16 +967,31 @@ def _name_slots(text):
 
 
 def hard_entity_swap(s, own_text, texts, rng):
-    """A year or a name in the sentence swapped for another of the same kind that the SAME passage
-    mentions elsewhere: the hardest substitution, because the new value is on topic and really is in
-    the passage. Names are matched by their slot (the same preposition before both, e.g. "in Warsaw"
-    and "in Paris"), the same number of words, and no shared word."""
+    """A year, a name or (since 12 December 2026) a counted quantity in the sentence swapped for another
+    of the same kind that the SAME passage mentions elsewhere: the hardest substitution, because the
+    new value is on topic and really is in the passage. Names are matched by their slot (the same
+    preposition before both, e.g. "in Warsaw" and "in Paris"), the same number of words, and no shared
+    word. Quantities are matched by the word they count ("140 species" takes the passage's "two
+    species", never its "40 metres"), so the claim gives a real figure to the wrong fact, the shape of
+    the Mallotus gold line of 12 December (140 species moved from Asia to Africa), which the value
+    shift can never make because it refuses every figure a passage holds."""
     edits = []
     years_s = set(YEAR_RE.findall(s))
     for y in sorted(years_s):
         for z in sorted(set(YEAR_RE.findall(own_text)) - years_s):
             for m in re.finditer(r"(?<![\w\-\u2013/])" + y + r"(?![\w\-\u2013/])", s):
                 edits.append((m.start(), m.end(), z, f"year {y} -> {z} (from the same passage)"))
+    mine = counted_quantities(s)
+    values_s = {_quantity_value(t) for t, _, _, _ in mine}
+    elsewhere = {}
+    for tok, unit, _, _ in counted_quantities(own_text.replace(s, " . ")):
+        if _quantity_value(tok) not in values_s:  # "eight camps" and "8 camps" are the same figure
+            elsewhere.setdefault(unit, set()).add(tok)
+    for tok, unit, start, end in mine:
+        for z in sorted(elsewhere.get(unit, ()), key=str.lower):
+            if _quantity_value(z) != _quantity_value(tok):
+                repl = z.capitalize() if tok[:1].isupper() or (start == 0 and z[:1].isalpha()) else z.lower()
+                edits.append((start, end, repl, f"number {tok} -> {repl} (from the same passage)"))
     others = {}
     for name, slot, _, _ in _name_slots(own_text.replace(s, " . ")):
         others.setdefault((slot, len(name.split())), set()).add(name)
@@ -994,6 +1009,38 @@ def hard_entity_swap(s, own_text, texts, rng):
 
 SMALL_COUNTS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
                 "eleven": 11, "twelve": 12, "fifteen": 15, "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "hundred": 100}
+
+MONTH_WORDS = {m.lower() for m in MONTHS}
+# A quantity and the word it counts: "140 species", "seven more floors", "12%" (the % is the unit). Years, the
+# minutes of a time ("16:00 UTC"), and word numbers only from SMALL_COUNTS.
+COUNTED_RE = re.compile(r"(?<![\w.,/=:\-])(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?|" + "|".join(SMALL_COUNTS) + r")(?![\w/\-]|[.,]\d)"
+                        r"(?:(%)| (?:more |further |additional |new |other )?([a-z]{3,}))", re.I)
+
+
+def _quantity_value(tok):
+    return float(SMALL_COUNTS[tok.lower()]) if tok.lower() in SMALL_COUNTS else float(tok.replace(",", ""))
+
+
+def counted_quantities(text):
+    """(number token, unit, start, end of the token) for each quantity text gives with the word it counts:
+    the unit is "%" or the counted word lower-cased ("species", "floors"); years, identifiers ("Apollo 11")
+    and days of the month ("24 February") are not quantities."""
+    out = []
+    for m in COUNTED_RE.finditer(text):
+        tok = m.group(1)
+        if YEAR_RE.fullmatch(tok):
+            continue
+        before = text[:m.start()].rstrip()
+        prev = before.split()[-1:]
+        head = before[:-len(prev[0])].rstrip() if prev else ""
+        if prev and prev[0][:1].isupper() and tok[:1].isdigit() and head and head[-1] not in ".!?;:":
+            continue  # "Apollo 11": an identifier, not a quantity ("About 140 species" opens its sentence)
+        unit = "%" if m.group(2) else m.group(3).lower()
+        if unit in MONTH_WORDS or (prev and prev[0].strip(",.") in MONTHS):
+            continue  # "24 February", "February 24": a day of the month
+        out.append((tok, unit, m.start(1), m.end(1)))
+    return out
+
 # "180 of 202 tasks", "nine of ten benchmarks", "32 of the 33 shots": a part of a stated total
 PART_OF_RE = re.compile(r"\b(\d{1,3}(?:,\d{3})*|\d+|" + "|".join(SMALL_COUNTS) + r") of (?:the |its |their |all )?(\d{1,3}(?:,\d{3})*|\d+|" + "|".join(SMALL_COUNTS) + r")(?= [a-z])", re.I)
 

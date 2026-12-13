@@ -85,8 +85,10 @@ export type NoteParts = {
   courtRecords?: number;
   /** The resting clause from restingNote, or ''. */
   resting?: string;
-  /** True when the forty-second budget stopped the run before every source had its turn. */
+  /** True when the forty-second budget, or the embedding budget, stopped the run before every source had its turn. */
   cutShort?: boolean;
+  /** The embedding tally from embedNote, or ''. When it says the budget was reached, it replaces the time-budget clause. */
+  embeddings?: string;
   /** The step-in-progress clause from stepNote, written only at checkpoints, or ''. */
   step?: string;
   errors: RunError[];
@@ -109,6 +111,26 @@ export function stepNote(step: string | undefined, elapsedMs: number): string {
   return ` (at ${s}, ${secs.toFixed(1)} s in)`;
 }
 
+/** The clause embedNote writes when the embedding budget ended the run; composeNote tests for it. */
+const EMBED_BUDGET_WORDS = 'embedding budget reached';
+
+/**
+ * The embedding tally for the run note: ' (6 embeddings, 1,540 ms)', or ' (embedding budget reached after 7
+ * embeddings, 1,910 ms; continues next run)' once the milliseconds pass the budget, or '' before the first embedding.
+ * Written at every checkpoint, so a run the runtime kills keeps the tally it had reached. Why: from 10 December 2026
+ * a fifth to a third of runs were killed after their sixth or seventh atom, 12 to 15 s in, at no one source; embedding
+ * is the CPU-bound step, and the tally is how the next reader tells whether the killed runs are the ones that embedded
+ * most. The numbers are the run's own, never text from a source.
+ */
+export function embedNote(n: number, ms: number, budgetMs: number): string {
+  const count = Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+  if (!count) return '';
+  const spent = Number.isFinite(ms) && ms > 0 ? Math.round(ms) : 0;
+  const plural = count === 1 ? 'embedding' : 'embeddings';
+  if (Number.isFinite(budgetMs) && budgetMs > 0 && spent > budgetMs) return ` (${EMBED_BUDGET_WORDS} after ${count} ${plural}, ${spent.toLocaleString('en-GB')} ms; continues next run)`;
+  return ` (${count} ${plural}, ${spent.toLocaleString('en-GB')} ms)`;
+}
+
 /**
  * The run note from its parts. Written at every checkpoint, not only at the end, so a run the Edge runtime kills
  * (two of twelve on 13 November 2026) keeps the clauses it had earned; before this such a run was closed by
@@ -121,7 +143,8 @@ export function composeNote(p: NoteParts): string {
     + (p.withEmail ? ` (${p.withEmail} with an email address skipped)` : '')
     + (p.courtRecords ? ` (${p.courtRecords} court records skipped)` : '')
     + (p.resting || '')
-    + (p.cutShort ? ' (time budget reached, continues next run)' : '')
+    + (p.cutShort && !(p.embeddings || '').includes(EMBED_BUDGET_WORDS) ? ' (time budget reached, continues next run)' : '')
+    + (p.embeddings || '')
     + (p.step || '')
     + errorNote(p.errors);
 }

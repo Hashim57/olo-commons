@@ -36,6 +36,27 @@ Deno.test('delatex unwraps formatting commands and fractions', () => {
   assertEquals(delatex('\\emph{\\textbf{nested}} words'), 'nested words');
 });
 
+Deno.test('delatex turns LaTeX accents into the accented letters', () => {
+  // The two shapes arXiv stored on 11 December 2026: a punctuation accent on a bare letter, with and without braces.
+  assertEquals(delatex('Simulation-Free Schr\\"odinger Bridges'), 'Simulation-Free Schrödinger Bridges');
+  assertEquals(delatex("Maros--M\\'esz\\'aros problems"), 'Maros--Mészáros problems');
+  assertEquals(delatex("Poincar\\'{e} and Erd\\H{o}s and Schr\\\"{o}dinger"), 'Poincaré and Erdős and Schrödinger');
+  assertEquals(delatex('Fran\\c{c}ois, \\v{S}koda, \\v s, \\u{a}, \\~n, \\`a, \\^o, \\=a, \\.z, \\k{e}, \\r{a}'), 'François, Škoda, š, ă, ñ, à, ô, ā, ż, ę, å');
+  // The dotless i takes the accent; the letter commands spell their letters.
+  assertEquals(delatex('na\\"\\i ve, na\\"{\\i}ve, \\ss, \\o, \\O, \\ae, \\oe, \\aa, \\l, \\i'), 'naïve, naïve, ß, ø, Ø, æ, œ, å, ł, ı');
+  // Not accents: a vector, an omega, an apostrophe in prose, and text with no backslash at all.
+  assertEquals(delatex('$\\vec{x}$ and $\\omega$ and $\\overline{v}$'), 'x and omega and v');
+  assertEquals(delatex("the model's \"quoted\" claim"), "the model's \"quoted\" claim");
+  // Idempotent on its own output.
+  assertEquals(delatex('Schrödinger'), 'Schrödinger');
+});
+
+Deno.test('delatex reads a tilde inside maths as a space and leaves the about-tilde of prose alone', () => {
+  // The shape a Springer abstract carried into DOAJ on 11 December 2026.
+  assertEquals(delatex('range $$0.2~\\leqslant ~d_\\text {CoB}~\\leqslant ~1.4$$ nm'), 'range 0.2 <= d_CoB <= 1.4 nm');
+  assertEquals(delatex('about ~5 km from $x$'), 'about ~5 km from x');
+});
+
 Deno.test('delatex spells symbols and keeps unknown command names', () => {
   assertEquals(delatex('$\\alpha \\approx 0.5$ and $T \\to \\infty$'), 'alpha ~ 0.5 and T -> infinity');
   assertEquals(delatex('$a \\leq b$, $c \\neq d$, $5 \\times 10^{6}$'), 'a <= b, c != d, 5 x 10^6');

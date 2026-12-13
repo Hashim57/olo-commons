@@ -25,7 +25,7 @@ import { clean, hasEmailAddress, isCourtRecord, isStub } from './text.ts';
 import { dataGovApiBase, dataGovCandidates, dataGovSearchPlan, dataGovSearchUrl } from './datagov.ts';
 import { doajCandidates, doajSearchUrl, DOAJ_API, DOAJ_TOPICS } from './doaj.ts';
 import { europeanaCandidates, europeanaSearchUrl, redactKey, EUROPEANA_API, EUROPEANA_DEMO_KEY, EUROPEANA_TOPICS } from './europeana.ts';
-import { composeNote, REST_WINDOW, restingNote, restingSources, stepNote, type RunError } from './runlog.ts';
+import { composeNote, embedNote, REST_WINDOW, restingNote, restingSources, stepNote, type RunError } from './runlog.ts';
 import { archiveCandidates, archivePage, archiveSearchUrl, arxivCandidates, arxivFeedCandidates, arxivFeedUrl, arxivOaiCandidates, arxivOaiFrom, arxivOaiSet, arxivOaiUrl, fetchTimeoutMs, gutenbergCandidates, gutenbergRdfDiscover, gutenbergRdfIds, GUTENBERG_RDF_TIMEOUT_MS, gutendexPages, openalexCandidates, pubmedCandidates, pubmedSearchIds, searchUrl, wikiCandidate, wikidataCandidates, wikidataClaimsUrl, wikidataEntitiesUrl, wikidataFacts, wikidataLabels, wikidataLabelsUrl, wikidataRandomUrl, wikidataSearchIds, wikidataValueIds, wikinewsCandidates, wikiSearchTitles, waitBefore, type Candidate } from './sources.ts';
 import { isNotFound, permalink, planRecheck, retireUpdate, wikidataEntityState, wikiPageState, wikiPageStateUrl, wikiSummaryUrl } from './recheck.ts';
 import { bodyOf, decide, NEAR_EMBED, normDoi, normKey, normPmid, type DedupExisting } from './dedup.ts';
@@ -36,6 +36,12 @@ import { commonsApiBase, commonsCandidates, commonsSearchUrl, commonsWalkStart, 
 const UA = 'OloCommons/1.0 (+https://heliusnetwork.app/olo; hello@heliusnetwork.com)';
 const MAX_CONTENT = 8000;      // characters of plain text kept per atom
 const EMBED_CHARS = 1500;      // characters fed to the embedding model
+// Milliseconds of embedding work after which a run stops asking for more and writes its tally (runlog.ts embedNote).
+// Why: embedding is the one CPU-bound step the Edge runtime charges to its CPU budget, and from 10 December 2026 a
+// fifth to a third of runs (32, 20 and 28 a day) were killed by the runtime after their sixth or seventh atom, 12 to
+// 15 s in, at no one source, while every finished run took under 35 s. The tally in every checkpoint note measures
+// the hypothesis; the budget is set high (about the seventh embedding) so it ends only the runs that would be killed.
+const EMBED_MS_BUDGET = 1800;
 const LINK_K = 5;              // neighbours linked per new atom
 const MIN_LINK = 0.72;         // cosine similarity needed to make a link
 const AGREE = 0.85;            // similarity at which a neighbour from another source counts as agreement (sql/002 olo_rescore_atom)
@@ -307,7 +313,10 @@ Deno.serve(async (req) => {
   // part. Stop discovering new sources after this and write the tally, so a run
   // that gets cut off still leaves an accurate record. The next run continues.
   const DEADLINE_MS = 40_000, t0 = Date.now();
-  const outOfTime = () => Date.now() - t0 > DEADLINE_MS;
+  // Embeddings made this run and the milliseconds they took (model.run is synchronous CPU work, so its wall time is
+  // the CPU it cost). Over EMBED_MS_BUDGET the run stops like the deadline does; the note says which one stopped it.
+  let embeds = 0, embedMs = 0;
+  const outOfTime = () => Date.now() - t0 > DEADLINE_MS || embedMs > EMBED_MS_BUDGET;
   const sb = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
   // @ts-ignore Supabase.ai is provided by the Edge runtime
   const model = new Supabase.ai.Session('gte-small');
@@ -328,7 +337,7 @@ Deno.serve(async (req) => {
   // Read REST_WINDOW runs, not four: with four, the four-of-six rule (gutendex, 28 November 2026) never saw six runs live.
   const { data: recentRuns } = await sb.from('olo_ingest_runs').select('note').not('finished_at', 'is', null).order('started_at', { ascending: false }).limit(REST_WINDOW);
   const resting = restingSources((recentRuns || []).map((r: any) => r.note), (sources || []).map((s: Source) => s.slug), new Date());
-  const noteSoFar = () => composeNote({ source: body.source || 'manual', gap: gapNote, recheck: recheckNote, sightings, stubs, withEmail, courtRecords, resting: restingNote(resting), cutShort, step: stepNote(step, Date.now() - t0), errors });
+  const noteSoFar = () => composeNote({ source: body.source || 'manual', gap: gapNote, recheck: recheckNote, sightings, stubs, withEmail, courtRecords, resting: restingNote(resting), cutShort, embeddings: embedNote(embeds, embedMs, EMBED_MS_BUDGET), step: stepNote(step, Date.now() - t0), errors });
   // Counts and the note so far, so a run the runtime kills still leaves an accurate record (closed by run_olo_ingest, sql/001).
   const checkpoint = () => sb.from('olo_ingest_runs').update({ ...stats, note: noteSoFar() }).eq('id', run?.id);
 
@@ -342,7 +351,11 @@ Deno.serve(async (req) => {
     return (addedToday.get(src.id) || 0) >= DAILY_CAP;
   }
 
-  const embed = async (title: string, summary: string, content: string): Promise<number[]> => await model.run((title + '. ' + (summary || content)).slice(0, EMBED_CHARS), { mean_pool: true, normalize: true });
+  const embed = async (title: string, summary: string, content: string): Promise<number[]> => {
+    const t = Date.now();
+    try { return await model.run((title + '. ' + (summary || content)).slice(0, EMBED_CHARS), { mean_pool: true, normalize: true }); }
+    finally { embeds++; embedMs += Date.now() - t; }
+  };
 
   // Insert one atom with provenance and trust, link it, and score it and the neighbours that now agree with it.
   // Returns the new id, or null when it was a duplicate or could not be stored. `pre` reuses the embedding and
