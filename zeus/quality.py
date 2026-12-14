@@ -76,8 +76,9 @@ LIBRARY_HEADER_RE = re.compile(r"(?:^|\s)(MEDIUM|CREATED / PUBLISHED|CONTRIBUTOR
 # LIBRARY_DETAILS_RE and LIBRARY_FAMA_FIELD_RE): the Bibliotheque Sainte-Genevieve's shelf-mark field and Sudoc pointer,
 # and the Universidad de Sevilla's Fama page from its "More details" button on. Case sensitive, as in text.ts.
 LIBRARY_SHELF_FIELD_RE = re.compile(r"\bCote du document\s*:|\bNotice (?:dans le )?Sudoc\b")
-LIBRARY_DETAILS_RE = re.compile(r"^M\u00e1s detalles\b")
-LIBRARY_FAMA_FIELD_RE = re.compile(r"\b(?:SIGNATURA|DESCR\. F\u00cdSICA|CLASIFICAC\.)\s|\bCat\u00e1logo Fama\b")
+LIBRARY_DETAILS_RE = re.compile(r"(?:^|\s)M\u00e1s detalles\b")
+LIBRARY_FAMA_FIELD_RE = re.compile(r"\b(?:SIGNATURA|DESCR\. F\u00cdSICA|CLASIFICAC\.|PUBLICACI\u00d3N)\s|\bCat\u00e1logo Fama\b")
+LIBRARY_FAMA_MIN_FIELDS = 2   # a body with this many distinct Fama fields is the catalogue page even without its "Mas detalles" button
 
 PHYSICAL_RE = re.compile(r"^(?:[xivlc]+, )?(?:\d+ (?:p\.|pages?|v\.|volumes?|leaves)|volumes?|\d+ (?:volume|guide|portfolio) \((?:unpaged|\d+ p\.?)\))(?: of plates)?[^A-Za-z0-9]*(?:(?:ill\.?|illustrations|col\.|colou?r|maps?|ports?\.?|facsims?\.?|music|charts?|plates)[^A-Za-z0-9]*)*(?:\d+(?: x \d+)? cm\.?)?", re.I)
 CATALOGUE_NOTES_RE = re.compile(r"\bIncludes? (?:bibliographical references?|bibliography|bibliographies|index(?:es)?|discography|filmography)(?: \((?:p\.|pages?)? ?[\d, -]+\))?(?: and index(?:es)?)?\.?|\bBibliography: (?:p\.|pages?) [\d, -]+\.?", re.I)
@@ -200,11 +201,16 @@ def is_library_record(body):
     other atom of any source has even two of these headers. Also true (since 2026-11-26) for the catalogue pages of the
     Bibliotheque Sainte-Genevieve ("Cote du document : DELTA 53987 FA ... Notice Sudoc") and of the Universidad de
     Sevilla (a body opening "M\u00e1s detalles" that names a Fama field such as SIGNATURA): 11 archive_org atoms of the
-    15,820 on the live Commons that day match the whole rule, no atom of any other source."""
+    15,820 on the live Commons that day match the whole rule, no atom of any other source. Since 2026-12-14 the button
+    counts anywhere in the body (Sevilla's newspaper issues put the month first: "A\u00f1o 1960. Abril M\u00e1s detalles
+    PUBLICACI\u00d3N ...") and LIBRARY_FAMA_MIN_FIELDS distinct Fama fields are the page on their own (some issues copy
+    it without the button): 11 more archive_org atoms of the 23,994 on the live Commons that day, all newspaper
+    issues, no atom of any other source."""
     b = oncely(clean(body))
     if not b:
         return False
-    if LIBRARY_SHELF_FIELD_RE.search(b) or (LIBRARY_DETAILS_RE.search(b) and LIBRARY_FAMA_FIELD_RE.search(b)):
+    fama = {f.strip() for f in LIBRARY_FAMA_FIELD_RE.findall(b)}
+    if LIBRARY_SHELF_FIELD_RE.search(b) or (LIBRARY_DETAILS_RE.search(b) and fama) or len(fama) >= LIBRARY_FAMA_MIN_FIELDS:
         return True
     found, first = set(), -1
     for m in LIBRARY_HEADER_RE.finditer(b):
@@ -225,6 +231,60 @@ def without_physical_description(body):
     return clean(CATALOGUE_NOTES_RE.sub(" ", body[m.end():]))
 
 
+# A clause end in a catalogue note (NOTE_CLAUSE_END_RE in text.ts): a stop, a question mark or an exclamation mark before
+# a space, unless it closes one of the abbreviations catalogues write (ABBREV_END_RE: "v.", "p.", "t.p.", "cf.", "etc.",
+# "ed.", "pt.", a single letter), or a spaced double dash, the MARC separator between contents and notes. Python's re
+# has no variable-width lookbehind, so the abbreviation check is made on the text before each stop.
+CLAUSE_END_RE = re.compile(r"([.!?](?=\s)|\s--\s)")
+ABBREV_END_RE = re.compile(r"(?:^|(?<=\W))(?:[A-Za-z]|p|pp|v|vol|vols|no|nos|ed|eds|cf|etc|pt|pts|t\.p|t\.-p|ill|col|ca|fl|jr|sr|st|mr|mrs|dr|rev|illus|facsim|port|ports)$", re.I)
+# A cataloguer's note about the copy in hand, where its title was read from, or how its record was made (COPY_NOTE_RE in
+# text.ts): "Title from cover", "Mode of access: Internet", "Vol. 2 has title: ...", "Bookplate of ...", "Signed on
+# flyleaf: ...", "VUL copy lacks title page", "Of this book 358 copies have been printed", "cf. Pref." Formulaic, so it
+# counts anywhere in a clause and the clause is cut from the phrase to its end.
+COPY_NOTE_RE = re.compile(r"\btitle (?:from|taken from|supplied from|devised from) (?:the )?(?:cover|spine|caption|colophon|container|label|half[- ]title|t\.-?p\.|title page|title screen|first page|header|running title|wrapper|jacket|verso)|\bmode of access\s*:|\bbookplate of\b|\bsigned on (?:the )?(?:fly-?leaf|title page|t\.-?p\.|cover|verso)|\b(?:copy|copies) (?:lacks?|wanting|imperfect|has|have) (?:[\w'\u2019-]+ )?(?:t\.-?p\.|title page|title-page|pages?|leaves|plates?|cover|wrappers?|errata|ms\.|manuscript|bookplate|signature|stamp|label|advertisements?)|\bimperfect copy\b|\bof this (?:book|edition|work|volume|number) \d[\d,]* copies\b|\b(?:vols?|v)\. ?\d+(?:-\d+)? (?:has|have|with) (?:(?:a )?special |(?:a )?separate |(?:a )?added |an? )?(?:t\.-?p\.|title page|title|imprint)|\b(?:special|added|separate|engraved) t\.-?p\.|\bcf\. pref\.?|\berrata slip\b|\badvertisements? on (?:p\.|pages?|endpapers|cover)|\bitems? with physical damage\b|\breproduction of (?:the )?original\b|\bphotocopy\. [A-Z]|\bno\. \d+ of (?:an edition of )?\d+ copies\b", re.I)
+# Notes that are the whole clause, read only at its start (VARIES_NOTE_RE, GIFT_NOTE_RE, MICROFORM_RE in text.ts): prose
+# says "the title varies" and "the gift of a telescope" mid-sentence, and "Gift of" keeps its capital.
+VARIES_NOTE_RE = re.compile(r"^\s*(?:sub-?title|imprint|title|publisher|editors?|frequency|place of publication|numbering|spine title|cover title|caption title|running title|added t\.-?p\.|pagination|size) varies\b", re.I)
+GIFT_NOTE_RE = re.compile(r"^\s*Gift of [A-Z]")
+MICROFORM_RE = re.compile(r"^\s*micro(?:fiche|film|form)s?\.?\s*$", re.I)
+
+
+def _note_clauses(body):
+    """The body split at NOTE_CLAUSE_END_RE as text.ts splits it: clauses at even indexes, the separators kept between them."""
+    parts, last = [], 0
+    for m in CLAUSE_END_RE.finditer(body):
+        if m.group(0)[0] in ".!?" and ABBREV_END_RE.search(body[:m.start()]):
+            continue
+        parts.append(body[last:m.start()])
+        parts.append(m.group(0))
+        last = m.end()
+    parts.append(body[last:])
+    return parts
+
+
+def without_copy_notes(body):
+    """A body with its cataloguer's notes taken out (withoutCopyNotes in text.ts), so that what is left is what the
+    record says about the work; a body without one comes back unchanged, separators included. Each clause is cut from
+    its first formulaic note phrase to its end, a clause that is only a "varies" note, a gift note or the word
+    Microfiche goes whole, and the catalogue's apparatus notes (CATALOGUE_NOTES_RE) go too. On the live Commons of
+    2026-12-14 (23,994 atoms) this makes 8 archive_org atoms stubs and no atom of any other source."""
+    parts = _note_clauses(body)
+    cut = False
+    for i in range(0, len(parts), 2):
+        c = parts[i]
+        if MICROFORM_RE.match(c) or VARIES_NOTE_RE.match(c) or GIFT_NOTE_RE.match(c):
+            parts[i] = ""
+            cut = True
+            continue
+        m = COPY_NOTE_RE.search(c)
+        if m:
+            parts[i] = c[:m.start()]
+            cut = True
+    if not cut and not CATALOGUE_NOTES_RE.search(body):
+        return body
+    return clean(CATALOGUE_NOTES_RE.sub(" ", "".join(parts)))
+
+
 STUB_RULES = ("empty", "label", "repeat", "link_notice", "catalogue_record", "shelf_mark", "rights_notice", "file_record", "item_record", "library_record", "no_rest")
 
 
@@ -233,7 +293,8 @@ def stub_reason(title, summary, content, authors=None):
     ingester's order (isStub in text.ts), so the first that fires is named: "empty" (no body), "label" (fewer than
     STUB_MIN_DISTINCT different words), "repeat" (one line written over and over), "link_notice", "catalogue_record",
     "shelf_mark", "rights_notice", "file_record", "item_record", "library_record" (a Library of Congress page copied by a
-    mirror), and "no_rest" (nothing beyond the title, the authors and a physical description)."""
+    mirror), and "no_rest" (nothing beyond the title, the authors, a physical description and the cataloguer's notes on
+    the copy, without_copy_notes)."""
     s, c = clean(summary), clean(content)
     body = c if len(c) >= len(s) else s
     if not body:
@@ -258,7 +319,7 @@ def stub_reason(title, summary, content, authors=None):
         return "item_record"
     if is_library_record(body):
         return "library_record"
-    rest = " " + without_physical_description(body).lower() + " "
+    rest = " " + without_copy_notes(without_physical_description(body)).lower() + " "
     for name in [title] + list(authors or []):
         n = clean(name).lower()
         if len(n) >= 3:
