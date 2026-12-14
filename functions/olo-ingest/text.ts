@@ -397,11 +397,13 @@ export const LIBRARY_HEADER_RE = /(?:^|\s)(MEDIUM|CREATED \/ PUBLISHED|CONTRIBUT
 /** The French library's shelf-mark field and the pointer to the union catalogue (Sudoc), neither of which prose contains. */
 export const LIBRARY_SHELF_FIELD_RE = /\bCote du document\s*:|\bNotice (?:dans le )?Sudoc\b/;
 
-/** The "More details" button of the Sevilla catalogue page, copied as the first words of the description. */
-export const LIBRARY_DETAILS_RE = /^Más detalles\b/;
+/** The "More details" button of the Sevilla catalogue page, copied into the description (first, or after the issue's month: "Año 1960. Abril Más detalles PUBLICACIÓN ..."). */
+export const LIBRARY_DETAILS_RE = /(?:^|\s)Más detalles\b/;
 
-/** The fields of that catalogue page: shelf mark, physical description, classification, the catalogue's name. */
-export const LIBRARY_FAMA_FIELD_RE = /\b(?:SIGNATURA|DESCR\. FÍSICA|CLASIFICAC\.)\s|\bCatálogo Fama\b/;
+/** The fields of that catalogue page: shelf mark, physical description, classification, publication, the catalogue's name. */
+export const LIBRARY_FAMA_FIELD_RE = /\b(?:SIGNATURA|DESCR\. FÍSICA|CLASIFICAC\.|PUBLICACIÓN)\s|\bCatálogo Fama\b/g;
+
+export const LIBRARY_FAMA_MIN_FIELDS = 2; // a body with this many distinct Fama fields is the catalogue page even without its "Más detalles" button
 
 /**
  * True when a body is a mirrored library record, not a description: the
@@ -440,11 +442,25 @@ export const LIBRARY_FAMA_FIELD_RE = /\b(?:SIGNATURA|DESCR\. FÍSICA|CLASIFICAC\
  * and names a Fama field (SIGNATURA, DESCR. FÍSICA, CLASIFICAC. or the
  * catalogue itself). On the live Commons of 26 November 2026 (15,820 atoms)
  * exactly the 5 archive_org records matched and no atom of any other source.
+ *
+ * The same library's newspaper issues (Sevilla's hemeroteca) copy the page
+ * after the issue's month, so "Más detalles" is not the first word ("Año 1960.
+ * Abril Más detalles PUBLICACIÓN Sevilla : ..."), and some copy it without
+ * the button at all ("Año 1923. Abril PUBLICACIÓN Madrid : El liberal,
+ * 1854-1939? DESCR. FÍSICA v. ; 48 cm Frequency Diario ..."). Since 14
+ * December 2026 the button counts anywhere in the body, and a body with
+ * LIBRARY_FAMA_MIN_FIELDS distinct Fama fields (PUBLICACIÓN and DESCR. FÍSICA,
+ * say) is the page even without it; the field names are capitals followed by a
+ * space, which prose does not write. On the live Commons of 14 December 2026
+ * (23,994 atoms) that refuses 11 more archive_org atoms, all newspaper issues
+ * from Sevilla's hemeroteca stored since 28 November (6 of them "El Liberal"),
+ * and no atom of any other source.
  */
 export function isLibraryRecord(body: unknown): boolean {
   const b = oncely(clean(body));
   if (!b) return false;
-  if (LIBRARY_SHELF_FIELD_RE.test(b) || (LIBRARY_DETAILS_RE.test(b) && LIBRARY_FAMA_FIELD_RE.test(b))) return true;
+  const fama = new Set((b.match(LIBRARY_FAMA_FIELD_RE) || []).map(f => f.trim()));
+  if (LIBRARY_SHELF_FIELD_RE.test(b) || (LIBRARY_DETAILS_RE.test(b) && fama.size > 0) || fama.size >= LIBRARY_FAMA_MIN_FIELDS) return true;
   const found = new Set<string>(); let first = -1;
   for (const m of b.matchAll(LIBRARY_HEADER_RE)) { found.add(m[1]); if (first < 0) first = m.index! + m[0].length - m[1].length; }
   if (found.size < LIBRARY_MIN_HEADERS || first > LIBRARY_HEADER_WITHIN) return false;
@@ -452,12 +468,87 @@ export function isLibraryRecord(body: unknown): boolean {
 }
 
 /**
+ * The end of a clause in a catalogue note: a stop, a question mark or an
+ * exclamation mark before a space, unless the stop closes one of the
+ * abbreviations catalogues write ("v.", "p.", "t.p.", "cf.", "etc.", "ed.",
+ * "pt.", a single letter, an initial), or a spaced double dash, the MARC
+ * separator between contents and notes.
+ */
+export const NOTE_CLAUSE_END_RE = /(?<!\b(?:[A-Za-z]|p|pp|v|vol|vols|no|nos|ed|eds|cf|etc|pt|pts|t\.p|t\.-p|ill|col|ca|fl|jr|sr|st|mr|mrs|dr|rev|illus|facsim|port|ports))[.!?](?=\s)|\s--\s/i;
+/** The same, capturing, so that String.split keeps the separators between the clauses. */
+export const NOTE_CLAUSE_SPLIT_RE = new RegExp(`(${NOTE_CLAUSE_END_RE.source})`, 'i');
+
+/**
+ * A cataloguer's note about the copy in hand, where its title was read from,
+ * or how its record was made, as library catalogues write them (MARC 500
+ * notes): "Title from cover", "Title from spine and first page of text",
+ * "Imprint varies", "Sub-title varies: ...", "Mode of access: Internet", "Vol.
+ * 2 has title: ...", "Vol. 2 has special t.p.", "Bookplate of ...", "Signed on
+ * flyleaf: ...", "VUL copy lacks title page", "Of this book 358 copies have
+ * been printed", "cf. Pref.", "Gift of ..." at the start of a clause, the
+ * boilerplate on a scan's condition ("Items with physical damage"), and a
+ * clause that is only the word "Microfiche" or "Microfilm" (MICROFORM_RE).
+ * The phrases here are formulaic: prose about a subject does not say "Mode of
+ * access" or "copy lacks", so they count anywhere in a clause, and
+ * withoutCopyNotes cuts from the phrase to the end of its clause, nothing
+ * before it. The "varies" notes and the gift note, which prose can use, count
+ * only when they open the clause (VARIES_NOTE_RE, GIFT_NOTE_RE).
+ */
+export const COPY_NOTE_RE = /\btitle (?:from|taken from|supplied from|devised from) (?:the )?(?:cover|spine|caption|colophon|container|label|half[- ]title|t\.-?p\.|title page|title screen|first page|header|running title|wrapper|jacket|verso)|\bmode of access\s*:|\bbookplate of\b|\bsigned on (?:the )?(?:fly-?leaf|title page|t\.-?p\.|cover|verso)|\b(?:copy|copies) (?:lacks?|wanting|imperfect|has|have) (?:[\w'’-]+ )?(?:t\.-?p\.|title page|title-page|pages?|leaves|plates?|cover|wrappers?|errata|ms\.|manuscript|bookplate|signature|stamp|label|advertisements?)|\bimperfect copy\b|\bof this (?:book|edition|work|volume|number) \d[\d,]* copies\b|\b(?:vols?|v)\. ?\d+(?:-\d+)? (?:has|have|with) (?:(?:a )?special |(?:a )?separate |(?:a )?added |an? )?(?:t\.-?p\.|title page|title|imprint)|\b(?:special|added|separate|engraved) t\.-?p\.|\bcf\. pref\.?|\berrata slip\b|\badvertisements? on (?:p\.|pages?|endpapers|cover)|\bitems? with physical damage\b|\breproduction of (?:the )?original\b|\bphotocopy\. [A-Z]|\bno\. \d+ of (?:an edition of )?\d+ copies\b/i;
+
+/**
+ * A note that is the whole clause, read only at its start: the catalogue's
+ * "varies" notes ("Title varies: some vols. called Ensian", "Imprint varies",
+ * "Sub-title varies: ...") and a gift note ("Gift of Rev. C.W. Sullivan,
+ * '34."). Prose says "the title varies between editions" and "the gift of a
+ * telescope" in the middle of a sentence, so there they are left alone; the
+ * capital G keeps "gift of prophecy" at the start of a sentence too.
+ */
+export const VARIES_NOTE_RE = /^\s*(?:sub-?title|imprint|title|publisher|editors?|frequency|place of publication|numbering|spine title|cover title|caption title|running title|added t\.-?p\.|pagination|size) varies\b/i;
+export const GIFT_NOTE_RE = /^\s*Gift of [A-Z]/;
+
+/** A clause that is only the medium of a reproduction. */
+export const MICROFORM_RE = /^\s*micro(?:fiche|film|form)s?\.?\s*$/i;
+
+/**
+ * A body with its cataloguer's notes taken out, so that what is left is what
+ * the record says about the work; a body without one comes back unchanged.
+ * Each clause (NOTE_CLAUSE_END_RE) is cut from its first note phrase to its
+ * end, and the catalogue's standard notes about the apparatus
+ * (CATALOGUE_NOTES_RE: "Includes index", "Includes bibliographical
+ * references") go too. The Internet Archive's scanned library books carry
+ * these notes as their description when the catalogue record had no summary.
+ * On the live Commons of 14 December 2026 (23,994 atoms) the rule refuses 8
+ * archive_org atoms and no atom of any other source: 4 of them stored since
+ * 13 December (a journal whose body was "Title from cover Imprint varies
+ * Supplements accompany most vols", a lexicon whose body was "Vol. 2 has
+ * title: ... Advertisement of v. 2 signed: H. W. Torrey", a book of lectures
+ * whose body named the private people who had owned it: "Bookplate of ...
+ * Signed on flyleaf: ..., Toronto, 1885. Gift of Rev. ..."), and a book with
+ * a real summary before or after its notes keeps it.
+ */
+export function withoutCopyNotes(body: string): string {
+  // The separators are kept (the capturing group), so a body without a note comes back unchanged.
+  const parts = body.split(NOTE_CLAUSE_SPLIT_RE);
+  let cut = false;
+  for (let i = 0; i < parts.length; i += 2) {
+    const c = parts[i];
+    if (MICROFORM_RE.test(c) || VARIES_NOTE_RE.test(c) || GIFT_NOTE_RE.test(c)) { parts[i] = ''; cut = true; continue; }
+    const m = COPY_NOTE_RE.exec(c);
+    if (m) { parts[i] = c.slice(0, m.index); cut = true; }
+  }
+  CATALOGUE_NOTES_RE.lastIndex = 0;
+  if (!cut && !CATALOGUE_NOTES_RE.test(body)) return body;
+  return parts.join('').replace(CATALOGUE_NOTES_RE, ' ').replace(/\s+/g, ' ').trim();
+}
+
+/**
  * True when an atom would carry no knowledge: its body is a label, one word
  * or one line repeated, a notice that points elsewhere (isLinkNotice), a
  * catalogue record (isCatalogueRecord), a shelf mark (isShelfMark), a rights
  * notice (isRightsNotice), a file record (isFileRecord), an item record
- * (isItemRecord), a mirrored library record (isLibraryRecord), or says nothing beyond the title, the authors and a
- * physical description (withoutPhysicalDescription).
+ * (isItemRecord), a mirrored library record (isLibraryRecord), or says nothing beyond the title, the authors, a
+ * physical description (withoutPhysicalDescription) and the cataloguer's notes on the copy (withoutCopyNotes).
  * The Internet Archive search returns many uploads whose description is the
  * identifier, a file name or a word typed twice ("new book new book", "fhfh
  * fhfh", "P P"); a third of the archive_org atoms in the Commons on 2026-11-03
@@ -483,8 +574,8 @@ export function isStub(title: unknown, summary: unknown, content: unknown, autho
   if (isFileRecord(body)) return true;
   if (isItemRecord(body)) return true;
   if (isLibraryRecord(body)) return true;
-  // What the body says once the physical description, the title, the authors and the upload credits are taken out of it.
-  let rest = ' ' + withoutPhysicalDescription(body).toLowerCase() + ' ';
+  // What the body says once the physical description, the cataloguer's notes, the title, the authors and the upload credits are taken out of it.
+  let rest = ' ' + withoutCopyNotes(withoutPhysicalDescription(body)).toLowerCase() + ' ';
   const names = [title, ...(Array.isArray(authors) ? authors : [])].map(x => clean(x).toLowerCase()).filter(x => x.length >= 3);
   for (const n of names) rest = rest.split(n).join(' ');
   return withoutUploadCredit(rest.replace(/\s+/g, ' ').trim()).length < STUB_MIN_REST;
