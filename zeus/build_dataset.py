@@ -28,6 +28,19 @@ import quality  # noqa: E402  (zeus/quality.py: the ingester's stub and Wikidata
 
 YEAR_RE = re.compile(r"\b(1[5-9]\d\d|20[0-3]\d)\b")
 NUM_RE = re.compile(r"\b(\d{2,}(?:[.,]\d+)?)\b")
+# A figure inside square brackets is a citation or footnote mark, not a value: "memory dynamics [14] achieves",
+# "translator-writing systems [12, 15, 19, 20, 25]", "displaced. [1]". Found on 2026-12-14: three train contradictions
+# whose only edit was such a mark ("[14]" to "[18]", labelled contradicted), which teach that a citation number is a
+# fact. hard_value_shift skips them (in_brackets); contradict() is shared with the frozen eval split and draws from the
+# shared generator, so it is left as it is and the train filter drop_mark_edits takes its mark edits out afterwards.
+BRACKETED_RE = re.compile(r"\[[^\[\]]{0,60}\]")
+
+
+def in_brackets(text, start, end):
+    """True when text[start:end] lies inside a bracketed span like "[14]" or "[12, 15, 19]"."""
+    return any(m.start() < start and end < m.end() for m in BRACKETED_RE.finditer(text))
+
+
 SENT_RE = re.compile(r"(?<=[.!?])\s+(?=[A-Z])")
 
 
@@ -893,6 +906,8 @@ def hard_value_shift(s, texts, rng):
     for m in YEAR_RE.finditer(s):
         if s[m.end():m.end() + 1] in ("-", "\u2013", "/", "s") or s[max(0, m.start() - 1):m.start()] in ("-", "\u2013", "/"):
             continue  # ranges (1990-1995) and decades (1990s) are left alone
+        if in_brackets(s, m.start(), m.end()):
+            continue  # "[1994]": a citation mark
         y = int(m.group(0))
         for d in rng.sample([-3, -2, -1, 1, 2, 3], 6):
             if y + d <= MAX_YEAR:
@@ -905,8 +920,8 @@ def hard_value_shift(s, texts, rng):
         edits.append((m.start(), m.end(), nm, f"month {m.group(0)} -> {nm}"))
     for m in NUM_TOKEN_RE.finditer(s):
         tok = m.group(1)
-        if YEAR_RE.fullmatch(tok):
-            continue
+        if YEAR_RE.fullmatch(tok) or in_brackets(s, m.start(1), m.end(1)):
+            continue  # a year, or a citation mark like "[14]" or "[12, 15, 19]"
         prev = s[:m.start()].split()[-1:]
         nxt = s[m.end():].split()[:1]
         if prev and prev[0][:1].isupper() and m.start() > len(prev[0]) + 1:
@@ -1462,6 +1477,42 @@ def drop_malformed_name_edits(rows):
     return kept, len(rows) - len(kept), dict(sorted(by_reason.items()))
 
 
+MARK_EDIT_RE = re.compile(r"^(?:number|year) ([^\s)]+) -> ([^\s)]+)")
+
+
+def mark_edit(claim, quote, rationale):
+    """True when a rule-made number or year contradiction edited a figure inside square brackets: the claim with
+    that bracketed figure put back equals the sentence it was made from (quote: the first 160 characters of it).
+    "memory dynamics [14] achieves" to "[18]" is a changed citation, not a changed fact."""
+    m = MARK_EDIT_RE.search(rationale.replace("The passage gives a different value (", ""))
+    if not m:
+        return False
+    old, new = m.group(1), m.group(2)
+    for b in BRACKETED_RE.finditer(claim):
+        span = b.group(0)
+        if new not in span:
+            continue
+        back = claim[:b.start()] + span.replace(new, old, 1) + claim[b.end():]
+        if back[:len(quote)] == quote:
+            return True
+    return False
+
+
+def drop_mark_edits(rows):
+    """The train rows without the rule-made contradictions whose only edit is a figure in square brackets (mark_edit),
+    and the count. Train only, like drop_malformed_name_edits: the frozen eval files keep theirs. Added 2026-12-14,
+    when three train rows taught "[14]" against "[18]" as a contradiction."""
+    kept, dropped = [], 0
+    for ex in rows:
+        ev = ex.get("evidence") or []
+        quote = ev[0].get("quote", "") if ev and isinstance(ev[0], dict) else ""
+        if ex.get("label") == "contradicted" and not ex.get("generator") and mark_edit(ex.get("claim", ""), quote, ex.get("rationale", "")):
+            dropped += 1
+            continue
+        kept.append(ex)
+    return kept, dropped
+
+
 # Project Gutenberg's catalogue summaries end with this note (the marc520 field gutendex and the RDF record both
 # carry); it is stored as the last words of the atom and so of its last sentence, which SENT_RE never splits off
 # because the note opens with a bracket, not a capital. A passage cut at 600 or 900 characters can end inside it.
@@ -1568,6 +1619,7 @@ def main():
     if not args.keep_malformed_names:
         data["train"], name_dropped, name_reasons = drop_malformed_name_edits(data["train"])
     data["train"], notice_counts = strip_source_notices(data["train"])
+    data["train"], mark_dropped = drop_mark_edits(data["train"])
     os.makedirs(args.out, exist_ok=True)
     for split in ("train", "eval", "eval2"):
         with open(os.path.join(args.out, f"{split}.jsonl"), "w") as f:
@@ -1599,8 +1651,9 @@ def main():
     meta["train_generators"] = meta["train_generators"] + ([] if args.no_bound else [bound.BOUND_VERSION])
     meta["train_bounded_by_kind"] = {k: sum(1 for ex in bounded if ex["kind"] == k) for k in sorted({ex["kind"] for ex in bounded})}
     meta["train_restated_by_kind"] = {k: sum(1 for ex in restated if ex["kind"] == k) for k in sorted({ex["kind"] for ex in restated})}
-    meta["train_filters"] = ([] if args.keep_malformed_names else ["name-check-v1"]) + ["notice-v1"]
+    meta["train_filters"] = ([] if args.keep_malformed_names else ["name-check-v1"]) + ["notice-v1", "marks-v1"]
     meta["train_dropped_malformed_name"] = {"rows": name_dropped, "by_reason": name_reasons}
+    meta["train_dropped_mark_edit"] = mark_dropped
     meta["train_notice_stripped"] = notice_counts
     meta["train_hard_by_kind"] = {k: sum(1 for ex in hard if ex["kind"] == k) for k in sorted({ex["kind"] for ex in hard})}
     meta["train_composed_by_kind"] = {k: sum(1 for ex in composed if ex["kind"] == k) for k in sorted({ex["kind"] for ex in composed})}

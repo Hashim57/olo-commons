@@ -638,3 +638,33 @@ def test_generation_shift_leaves_clocks_clauses_surnames_and_both_generations_al
     # a negation just before blocks the edit in the generator
     s = "He was not the grandson of the founder, as several histories had claimed."
     assert bd.hard_antonym_flip(s, [s], rng()) is None
+
+
+def test_a_figure_in_square_brackets_is_a_citation_mark_not_a_value():
+    # 2026-12-14: three train contradictions edited "[14]" to "[18]" and "[2]" to "[3]", a changed citation number
+    # labelled contradicted. hard_value_shift leaves bracketed figures alone; the shared contradict() is unchanged
+    # (the frozen eval split draws from it), and drop_mark_edits takes its mark edits out of train afterwards.
+    s = "The associative memory dynamics [14] achieve a capacity proven in [12, 15, 19] and revisited in [1994]."
+    assert bd.in_brackets(s, s.index("14"), s.index("14") + 2)
+    assert bd.in_brackets(s, s.index("15"), s.index("15") + 2)
+    assert bd.in_brackets(s, s.index("1994"), s.index("1994") + 4)
+    assert not bd.in_brackets("The hall holds 14 seats [1].", 15, 17)
+    for seed in range(20):
+        assert bd.hard_value_shift(s, [s], rng(seed)) is None
+    s2 = "The hall seats 140 people, as noted in [14]."
+    for seed in range(20):
+        new, what = bd.hard_value_shift(s2, [s2], rng(seed))
+        assert new.endswith("in [14].") and what.startswith("number 140 ->")
+    quote = "network (NN) associative memory dynamics [14] achieves linearly scaled capacity."
+    rows = [
+        {"label": "contradicted", "claim": quote.replace("[14]", "[18]"), "evidence": [{"passage": "a", "quote": quote}], "rationale": "The passage gives a different value (number 14 -> 18)."},
+        {"label": "contradicted", "claim": "The hall holds 18 seats [14].", "evidence": [{"passage": "a", "quote": "The hall holds 14 seats [14]."}], "rationale": "The passage gives a different value (number 14 -> 18)."},
+        {"label": "contradicted", "claim": "Built in [1987] by the council.", "evidence": [{"passage": "a", "quote": "Built in [1994] by the council."}], "rationale": "The passage gives a different value (year 1994 -> 1987)."},
+        {"label": "contradicted", "generator": "hard-v2", "claim": quote.replace("[14]", "[18]"), "evidence": [{"passage": "a", "quote": quote}], "rationale": "The passage gives a different value (number 14 -> 18)."},
+        {"label": "supported", "claim": quote, "evidence": [{"passage": "a", "quote": quote}], "rationale": "The passage states the claim directly."},
+    ]
+    kept, dropped = bd.drop_mark_edits(rows)
+    assert dropped == 2 and [r["claim"] for r in kept] == [rows[1]["claim"], rows[3]["claim"], rows[4]["claim"]]
+    # a quote that is the first 160 characters of a longer sentence still places the edit
+    long = "In " + "x" * 200 + " the result [7] holds."
+    assert bd.mark_edit(long.replace("[7]", "[9]"), long[:160], "The passage gives a different value (number 7 -> 9).")
