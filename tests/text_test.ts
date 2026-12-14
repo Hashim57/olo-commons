@@ -1,6 +1,6 @@
 // deno test tests/
 import { assert, assertEquals } from './_assert.ts';
-import { clean, delatex, distinctWords, hasEmailAddress, isCatalogueRecord, isCourtRecord, isFileRecord, isItemRecord, isLibraryRecord, isLinkNotice, isRightsNotice, isShelfMark, isStub, joinParts, oncely, SCAN_NOTICE_RE, UPLOAD_CREDIT_RE, withoutPhysicalDescription, withoutScanNotice, withoutUploadCredit, words } from '../functions/olo-ingest/text.ts';
+import { clean, delatex, distinctWords, hasEmailAddress, isCatalogueRecord, isCourtRecord, isFileRecord, isItemRecord, isLibraryRecord, isLinkNotice, isRightsNotice, isShelfMark, isStub, joinParts, oncely, SCAN_NOTICE_RE, UPLOAD_CREDIT_RE, withoutFootnoteMarks, withoutMaintenanceTags, withoutPhysicalDescription, withoutScanNotice, withoutUploadCredit, words } from '../functions/olo-ingest/text.ts';
 
 Deno.test('clean strips tags, decodes entities and collapses whitespace', () => {
   assertEquals(clean('<p>Tom &amp; Jerry</p>\n\n  <b>run</b>'), 'Tom & Jerry run');
@@ -548,4 +548,30 @@ Deno.test('isLibraryRecord: capitals, a rights sentence or the Library of Congre
   assertEquals(isLibraryRecord(''), false);
   // the real record, with its headers written in lower case as a person would, is prose and is kept
   assertEquals(isLibraryRecord(LOC_RECORD.replace(/MEDIUM|CREATED \/ PUBLISHED|SOURCE|CREDIT|RIGHTS|PROVENANCE/g, m => m.toLowerCase())), false);
+});
+
+Deno.test('withoutFootnoteMarks takes the reference marks out of a Wikinews extract, with the comma or space before them', () => {
+  // the shapes on the Commons of 14 December 2026: glued to a word, after a space, after a comma, in brackets, at the end
+  assertEquals(withoutFootnoteMarks('A video of the scene can be found here[1] (warning: contains mature content).'), 'A video of the scene can be found here (warning: contains mature content).');
+  assertEquals(withoutFootnoteMarks('by the government of Colombia and by the United States [1], a Colombian ally in the fight'), 'by the government of Colombia and by the United States, a Colombian ally in the fight');
+  assertEquals(withoutFootnoteMarks('many young animals dying and under extreme stress.[1] They also say the animals'), 'many young animals dying and under extreme stress. They also say the animals');
+  assertEquals(withoutFootnoteMarks('increase the occupation of land in Brazil. [1]'), 'increase the occupation of land in Brazil.');
+  assertEquals(withoutFootnoteMarks('Technology Industry Association (EICTA, [1]). The directive'), 'Technology Industry Association (EICTA). The directive');
+  assertEquals(withoutFootnoteMarks('organized by Helexpo[1], 71st International Fair[2], which will take place'), 'organized by Helexpo, 71st International Fair, which will take place');
+  // three digits, a letter, an editorial insertion and a citation range are not marks
+  assertEquals(withoutFootnoteMarks('Flight [123] and section [a] and "[they] would like" and [5, 7]'), 'Flight [123] and section [a] and "[they] would like" and [5, 7]');
+  assertEquals(withoutFootnoteMarks('no mark here'), 'no mark here');
+  assertEquals(withoutFootnoteMarks(null), '');
+});
+
+Deno.test('withoutMaintenanceTags takes the inline editor tags out of a Wikipedia extract and keeps the punctuation', () => {
+  assertEquals(withoutMaintenanceTags('en obras de teatro y medios de comunicación como drag queen.[cita requerida] Derya Seyhan Arman es una'), 'en obras de teatro y medios de comunicación como drag queen. Derya Seyhan Arman es una');
+  assertEquals(withoutMaintenanceTags('A finales de abril de 2017,[cita requerida] permanecían en servicio'), 'A finales de abril de 2017, permanecían en servicio');
+  assertEquals(withoutMaintenanceTags('se la conoce como fruta abrillantada.[cita requerida]'), 'se la conoce como fruta abrillantada.');
+  assertEquals(withoutMaintenanceTags('fue fundada en 1820[¿cuándo?] por un grupo[¿quién?] de colonos.[aclaración requerida]'), 'fue fundada en 1820 por un grupo de colonos.');
+  assertEquals(withoutMaintenanceTags('The bridge was rebuilt in 1950.[citation needed] Some say[who?] it was later.[dubious - discuss]'), 'The bridge was rebuilt in 1950. Some say it was later.');
+  assertEquals(withoutMaintenanceTags('El valor es 3,5[nota 1] según el censo[n. 2].'), 'El valor es 3,5 según el censo.');
+  // a chemistry name, an editorial insertion in a quote and a plain bracketed word stay
+  assertEquals(withoutMaintenanceTags('También se conoce como [8]-anuleno. "Stop posing for the Japanese [who] are in violation" [sic]'), 'También se conoce como [8]-anuleno. "Stop posing for the Japanese [who] are in violation" [sic]');
+  assertEquals(withoutMaintenanceTags(null), '');
 });

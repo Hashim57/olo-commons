@@ -34,6 +34,39 @@ export function clean(s: unknown): string {
 }
 
 /**
+ * A Wikinews extract keeps the footnote marks of its inline references as
+ * plain text: "can be found here[1] (warning", "the United States [1], a
+ * Colombian ally", "(EICTA, [1])", "under extreme stress.[1] They also say".
+ * On the Commons of 14 December 2026, 52 of the 3,599 wikinews atoms carry
+ * them (a two-digit mark at most; [1] in every one, [6] the highest). They
+ * are read as words by the search index and quoted by Zeus as part of the
+ * sentence. The mark goes, with the comma or space before it, so the
+ * sentence reads as the writer wrote it. Wikinews only: "[8]-anuleno" in a
+ * Spanish chemistry article and "[23]" in an arXiv abstract are not marks.
+ */
+export const FOOTNOTE_MARK_RE = /,?\s*\[\d{1,2}\]/g;
+
+/** The text without Wikinews's footnote marks; a text without one comes back unchanged. */
+export function withoutFootnoteMarks(s: unknown): string {
+  return String(s ?? '').replace(FOOTNOTE_MARK_RE, '').replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * The maintenance tags editors leave inside a Wikipedia sentence. The REST
+ * summary of English Wikipedia strips them; the Spanish one does not, and 16
+ * of the 2,552 wikipedia_es atoms on the Commons of 14 December 2026 end a
+ * sentence with "[cita requerida]" ("como drag queen.[cita requerida] Derya
+ * Seyhan Arman es"). The English tags are listed too, in case the API changes.
+ * The tag goes with the space before it; the punctuation stays where it was.
+ */
+export const MAINTENANCE_TAG_RE = /\s*\[(?:cita requerida|citation needed|aclaraci[oó]n requerida|clarification needed|verification needed|better source needed|sin fuente|fuente insuficiente|dead link|enlace roto|original research\?|according to whom\?|by whom\?|who\?|when\?|which\?|where\?|why\?|dubious(?: [^\]]{0,20})?|¿[^\]]{1,30}\?|nota \d{1,3}|n\.? ?\d{1,3})\]/gi;
+
+/** The text without Wikipedia's inline maintenance tags; a text without one comes back unchanged. */
+export function withoutMaintenanceTags(s: unknown): string {
+  return String(s ?? '').replace(MAINTENANCE_TAG_RE, '').replace(/\s+/g, ' ').trim();
+}
+
+/**
  * Join a field that may be a string or a list of strings into one cleaned
  * string, dropping parts that repeat an earlier part. The Internet Archive
  * often returns the same description twice (Delpher newspaper records carry

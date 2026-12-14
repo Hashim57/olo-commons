@@ -2,7 +2,7 @@
 // search URLs the gap filler uses. No I/O here, so `deno test tests/` covers
 // them without the network. index.ts does the fetching.
 
-import { clean, delatex, joinParts } from './text.ts';
+import { clean, delatex, joinParts, withoutFootnoteMarks, withoutMaintenanceTags } from './text.ts';
 import { openLicence } from './licence.ts';
 
 export type Candidate = {
@@ -19,10 +19,14 @@ export function bareDoi(s: unknown): string | undefined {
   return m ? m[0].replace(/[.,;)]+$/, '').toLowerCase() : undefined;
 }
 
-/** A Wikipedia REST page summary (random or by title) -> candidate, or null when it is not a real article. */
+/**
+ * A Wikipedia REST page summary (random or by title) -> candidate, or null when it is not a real article.
+ * The extract loses the maintenance tags editors leave inside a sentence ("[cita requerida]"; text.ts) first.
+ */
 export function wikiCandidate(p: any, lang: string): Candidate | null {
   if (!p || p.type !== 'standard' || !p.extract || p.extract.length < 200) return null;
-  return { external_id: String(p.pageid), url: p.content_urls?.desktop?.page || `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(p.title)}`, title: p.title, summary: clean(p.description ? p.description + '. ' + p.extract : p.extract).slice(0, 600), content: clean(p.extract), published_at: p.timestamp ? p.timestamp.slice(0, 10) : undefined, licence: 'CC BY-SA 4.0', lang,
+  const extract = withoutMaintenanceTags(p.extract);
+  return { external_id: String(p.pageid), url: p.content_urls?.desktop?.page || `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(p.title)}`, title: p.title, summary: clean(p.description ? p.description + '. ' + extract : extract).slice(0, 600), content: clean(extract), published_at: p.timestamp ? p.timestamp.slice(0, 10) : undefined, licence: 'CC BY-SA 4.0', lang,
     source_revision: p.revision ? String(p.revision) : undefined };
 }
 
@@ -675,11 +679,14 @@ export function wikinewsDate(text: string): string | undefined {
  */
 export const WIKINEWS_NOT_AN_ARTICLE_RE = /^(Crosswords|Digest)\/|\/Notes$/;
 
-/** Wikinews (MediaWiki API, prop=extracts|info|revisions) pages -> candidates. The dateline is the fact's date. */
+/**
+ * Wikinews (MediaWiki API, prop=extracts|info|revisions) pages -> candidates. The dateline is the fact's date.
+ * The extract loses the footnote marks of its inline references ("found here[1] (warning"; text.ts) first.
+ */
 export function wikinewsCandidates(r: any, n: number): Candidate[] {
   const out: Candidate[] = [];
   for (const p of Object.values((r?.query?.pages || {}) as Record<string, any>)) {
-    const text = clean(p?.extract || '');
+    const text = withoutFootnoteMarks(clean(p?.extract || ''));
     if (!p?.title || text.length < 200 || /^(Wikinews|Category|Template|Portal):/.test(p.title) || WIKINEWS_NOT_AN_ARTICLE_RE.test(String(p.title))) continue;
     const date = wikinewsDate(text) || (p.touched ? String(p.touched).slice(0, 10) : undefined);
     const body = text.replace(/^(?:[A-Z][a-z]+day,\s*)?[A-Z][a-z]+\s+\d{1,2},\s+\d{4}\s*/, '');
