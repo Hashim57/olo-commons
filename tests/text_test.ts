@@ -1,6 +1,6 @@
 // deno test tests/
 import { assert, assertEquals } from './_assert.ts';
-import { clean, delatex, distinctWords, hasEmailAddress, isCatalogueRecord, isCourtRecord, isFileRecord, isItemRecord, isLibraryRecord, isLinkNotice, isRightsNotice, isShelfMark, isStub, joinParts, oncely, SCAN_NOTICE_RE, UPLOAD_CREDIT_RE, withoutPhysicalDescription, withoutScanNotice, withoutUploadCredit, words } from '../functions/olo-ingest/text.ts';
+import { clean, delatex, distinctWords, hasEmailAddress, isCatalogueRecord, isCourtRecord, isFileRecord, isItemRecord, isLibraryRecord, isLinkNotice, isRightsNotice, isShelfMark, isStub, joinParts, oncely, SCAN_NOTICE_RE, UPLOAD_CREDIT_RE, withoutCopyNotes, withoutPhysicalDescription, withoutScanNotice, withoutUploadCredit, words } from '../functions/olo-ingest/text.ts';
 
 Deno.test('clean strips tags, decodes entities and collapses whitespace', () => {
   assertEquals(clean('<p>Tom &amp; Jerry</p>\n\n  <b>run</b>'), 'Tom & Jerry run');
@@ -514,6 +514,74 @@ Deno.test('isLibraryRecord: French and Spanish prose about a library, a shelf ma
   // a legal text with a signature clause, in capitals as a form prints it
   assertEquals(isLibraryRecord('El contrato se firma por duplicado. SIGNATURA del arrendador y del arrendatario al pie de cada página, según el artículo 1255 del Código Civil.'), false);
   assertEquals(isLibraryRecord('Tractatus de mercatura. treatise on commercial law. Described in 2 Wikimedia projects.'), false);
+});
+
+Deno.test('isLibraryRecord: the Sevilla newspaper issues stored from 9 to 14 December 2026, with the button after the month or missing, are stubs', () => {
+  const records: [string, string][] = [
+    ['Sevilla : diario de la tarde', 'Año 1960. Abril Más detalles PUBLICACIÓN Sevilla : [Delegación Nacional de Prensa y Propaganda], 1942-1976 DESCR. FÍSICA 11502 n. ; 57 cm Frequency Diario DESCRIPC. Comenzó el 16 marzo 1942 ; -año 35, n. 11502 (25 jun. 1976) NOTA Descripción basada en: n. 1 (16 marzo 1942)'],
+    ['El Liberal', 'Año 1923. Abril PUBLICACIÓN Madrid : El liberal, 1854-1939? DESCR. FÍSICA v. ; 48 cm Frequency Diario DESCRIPC. N. 1 (30 mayo 1879)-(1939) NOTA Descripción basada en: n. 1871 (1884) Fondos (1902-1906, 1910-1916, 1918-1919, 1921-1939)'],
+    ['El Noticiero sevillano : diario independiente de noticias, avisos y reclamos', 'Año 1922. PUBLICACIÓN Sevilla : Imp. de "El Noticiero Sevillano", 1893-1933 DESCR. FÍSICA v. ; 54 cm Frequency Diario DESCRIPC. Año 1, nº.1 (25 mar. 1893) - (12 feb. 1933) NOTA Fundador y propietario Francisco Peris Mencheta'],
+  ];
+  for (const [title, body] of records) {
+    assert(isLibraryRecord(body), body);
+    assert(isStub(title, body.slice(0, 600), body), body);
+  }
+  // one field alone, in a text that is not the page: the word in capitals as a heading
+  assertEquals(isLibraryRecord('PUBLICACIÓN de los resultados del censo de 1900. El Instituto Geográfico y Estadístico publicó los cuadros por provincias en 1902, con la población de hecho y de derecho de cada municipio.'), false);
+});
+
+/* ---------- withoutCopyNotes: a cataloguer's note on the copy, the title source or the record is not a description ---------- */
+
+Deno.test('withoutCopyNotes: the Internet Archive library scans stored from 19 November to 14 December 2026 whose body is only such notes are stubs', () => {
+  const records: [string, string][] = [
+    ['Internationales Archiv für Ethnographie', 'Title from cover Imprint varies Supplements accompany most vols'],
+    ['Lectures on the present position of Catholics in England : addressed to the Brothers of the Oratory', "Bookplate of H.F. Mackintosh. Signed on flyleaf: H.F. McIntosh, Toronto, 1885. Gift of Rev. C.W. Sullivan, '34."],
+    ['A history of the New York stage from the first performance in 1732 to 1901 [microform]', 'Of this book 358 copies have been printed from type, of which 53 are on Japan paper and 305 on deckle-edge paper, no. 296 Microfiche'],
+    ['Die Bauhütte; Organ für die Gesamt-Interessen der Freimaurerei', 'Sub-title varies: Illustrirte Freimaurerzeitung, 1858. Zeitung für Freimaurer, 1859-1890 Mode of access: Internet'],
+    ['A new and copious lexicon of the Latin language;', "Vol. 2 has title: An English-Latin lexicon, prepared to accompany Leverett's Latin-English lexicon Advertisement of v. 2 signed: H. W. Torrey"],
+    ['The Athenaeum', 'Title from cover Issue for July 30, 1828 has title: The Athenaeum and London literary chronicle SERBIB/SERLOC merged record'],
+    ['Michiganensian', 'Title varies: some vols. called Ensian Subtitle varies Merger of: Castalian, Palladium, and Res gestae Mode of access: Internet'],
+    ['Wochenschrift für klassiche Philologie', 'Title from caption Merged with: Berliner philologische Wochenshrift, to form: Philologische Wochenschrift (Leipzig, Germany) SERBIB/SERLOC merged record'],
+    ['The gentleman\'s magazine and historical chronicle', 'volumes : 22 cm Title from title page for vol Imprint varies Vols. 53-103 are each in two parts and are later counted'],
+  ];
+  for (const [title, body] of records) {
+    assert(isStub(title, body.slice(0, 600), body), body);
+    assert(withoutCopyNotes(body).length < body.length, body);
+  }
+  assertEquals(withoutCopyNotes('Sub-title varies: Illustrirte Freimaurerzeitung, 1858. Zeitung für Freimaurer, 1859-1890 Mode of access: Internet'), '. Zeitung für Freimaurer, 1859-1890');
+  assertEquals(withoutCopyNotes("Bookplate of H.F. Mackintosh. Signed on flyleaf: H.F. McIntosh, Toronto, 1885. Gift of Rev. C.W. Sullivan, '34."), '. .');
+});
+
+Deno.test('withoutCopyNotes: a book with a summary after its notes keeps the summary, and a text about a title, a gift or a microfilm is left alone', () => {
+  // the note is cut, the sentences before it stay, and the atom is kept
+  const irish = 'The translation by Best appeared in the United Irishman. cf. Pref Includes index "Additional notes" (p. [225]-230) contain references to recent publication Mode of access: Internet';
+  assertEquals(withoutCopyNotes(irish), 'The translation by Best appeared in the United Irishman.');
+  assertEquals(isStub('The Irish mythological cycle and Celtic mythology', irish, irish), false);
+  const pali = 'Vol. 2 has special t.p.: A Pāli glossary including the words of the Pāli reader and of the Dhammapada ... Copenhagen, Gyldendalske boghandel, Nordisk forlag; [etc., etc.] 1907 Special t.-p. duplicated, dated 1904-05 pt. I. Text and notes.--pt. II. Glossary Mode of access: Internet';
+  assertEquals(isStub('A Pāli reader : with notes and glossary', pali, pali), false);
+  const summary = 'Title from cover. A survey of the trade routes of the Sahara between 1500 and 1800, with chapters on the salt caravans of Taoudenni, the gold of the Akan forest and the markets of Timbuktu, drawn from Arabic chronicles and Portuguese reports.';
+  assertEquals(withoutCopyNotes(summary), summary.slice('Title from cover'.length).replace(/^\.\s*/, '. ').trim());
+  assertEquals(isStub('Trade routes of the Sahara', summary, summary), false);
+  // prose that uses the phrases in passing: the clause is cut, the rest is long enough, and nothing before the phrase goes
+  for (const prose of [
+    'Between the first and the fifth edition the title varies, but the argument of the book does not: Smith held that the division of labour, not the stock of gold, is what makes a nation rich, and he traced it through pin-making, farming and foreign trade.',
+    'She described the gift of a telescope from her uncle as the start of her career in astronomy, and spent the next forty years cataloguing double stars from an observatory in the garden of her house in Bath.',
+    'The newspaper survives only on microfilm at the state library; its reports of the 1906 earthquake, written within hours of the shock, describe the fires that destroyed the business district and the camps in the parks.',
+    'Gift of prophecy is the subject of the third chapter, which reads the Hebrew prophets against the oracles of Delphi and asks what the two traditions made of a message that arrives unasked.',
+  ]) {
+    assertEquals(withoutCopyNotes(prose), prose);
+    assertEquals(isStub('A book', prose, prose), false, prose);
+  }
+  // a formulaic phrase in prose cuts its own clause and nothing before it; without its colon it is prose
+  assertEquals(withoutCopyNotes('The Wikidata item was created in 2012. Mode of access: Internet, and its label changed twice.'), 'The Wikidata item was created in 2012.');
+  assertEquals(withoutCopyNotes('The item was created in 2012. Mode of access was never a property of the item.'), 'The item was created in 2012. Mode of access was never a property of the item.');
+  // a body with no note comes back byte for byte, separators included
+  for (const same of ['Good Bad Ugly. film. Described in 8 Wikimedia projects.', 'Subjects: Birds -- Juvenile literature', 'Collection of Tantric Works. Uploaded by Yogendra Sharma.', '']) assertEquals(withoutCopyNotes(same), same);
+  // the one-word clauses and the gift note need their shape: a sentence that starts "gift of" in lower case is prose, and "varies" mid-clause too
+  assertEquals(withoutCopyNotes('gift of tongues is the name of the chapter.'), 'gift of tongues is the name of the chapter.');
+  assertEquals(withoutCopyNotes('In the later printings the imprint varies.'), 'In the later printings the imprint varies.');
+  assertEquals(withoutCopyNotes('Imprint varies. A history of the press in Leipzig from 1700, with the names of its printers.'), '. A history of the press in Leipzig from 1700, with the names of its printers.');
+  assertEquals(withoutCopyNotes('Microfilm.'), '');
 });
 
 Deno.test('isLibraryRecord: capitals, a rights sentence or the Library of Congress in a real text are kept', () => {

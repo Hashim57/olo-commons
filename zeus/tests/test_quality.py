@@ -466,6 +466,67 @@ def test_european_library_catalogue_pages_are_library_records_as_in_text_ts():
         assert quality.is_stub(title, body[:600], body), body
 
 
+SEVILLA_NEWSPAPER_PAGES = [
+    ("Sevilla : diario de la tarde", "A\u00f1o 1960. Abril M\u00e1s detalles PUBLICACI\u00d3N Sevilla : [Delegaci\u00f3n Nacional de Prensa y Propaganda], 1942-1976 DESCR. F\u00cdSICA 11502 n. ; 57 cm Frequency Diario DESCRIPC. Comenz\u00f3 el 16 marzo 1942 ; -a\u00f1o 35, n. 11502 (25 jun. 1976) NOTA Descripci\u00f3n basada en: n. 1 (16 marzo 1942)"),
+    ("El Liberal", "A\u00f1o 1923. Abril PUBLICACI\u00d3N Madrid : El liberal, 1854-1939? DESCR. F\u00cdSICA v. ; 48 cm Frequency Diario DESCRIPC. N. 1 (30 mayo 1879)-(1939) NOTA Descripci\u00f3n basada en: n. 1871 (1884) Fondos (1902-1906, 1910-1916, 1918-1919, 1921-1939)"),
+    ("El Noticiero sevillano : diario independiente de noticias, avisos y reclamos", "A\u00f1o 1922. PUBLICACI\u00d3N Sevilla : Imp. de \"El Noticiero Sevillano\", 1893-1933 DESCR. F\u00cdSICA v. ; 54 cm Frequency Diario DESCRIPC. A\u00f1o 1, n\u00ba.1 (25 mar. 1893) - (12 feb. 1933) NOTA Fundador y propietario Francisco Peris Mencheta"),
+]
+
+
+def test_sevilla_newspaper_issues_with_the_button_after_the_month_or_missing_are_library_records_as_in_text_ts():
+    for title, body in SEVILLA_NEWSPAPER_PAGES:
+        assert quality.is_library_record(body), body
+        assert quality.stub_reason(title, body[:600], body) == "library_record", body
+    # one field alone, as a heading in capitals, is not the page
+    assert not quality.is_library_record("PUBLICACI\u00d3N de los resultados del censo de 1900. El Instituto Geogr\u00e1fico y Estad\u00edstico public\u00f3 los cuadros por provincias en 1902, con la poblaci\u00f3n de hecho y de derecho de cada municipio.")
+
+
+COPY_NOTE_RECORDS = [
+    ("Internationales Archiv f\u00fcr Ethnographie", "Title from cover Imprint varies Supplements accompany most vols"),
+    ("Lectures on the present position of Catholics in England : addressed to the Brothers of the Oratory", "Bookplate of H.F. Mackintosh. Signed on flyleaf: H.F. McIntosh, Toronto, 1885. Gift of Rev. C.W. Sullivan, '34."),
+    ("A history of the New York stage from the first performance in 1732 to 1901 [microform]", "Of this book 358 copies have been printed from type, of which 53 are on Japan paper and 305 on deckle-edge paper, no. 296 Microfiche"),
+    ("Die Bauh\u00fctte; Organ f\u00fcr die Gesamt-Interessen der Freimaurerei", "Sub-title varies: Illustrirte Freimaurerzeitung, 1858. Zeitung f\u00fcr Freimaurer, 1859-1890 Mode of access: Internet"),
+    ("A new and copious lexicon of the Latin language;", "Vol. 2 has title: An English-Latin lexicon, prepared to accompany Leverett's Latin-English lexicon Advertisement of v. 2 signed: H. W. Torrey"),
+    ("The Athenaeum", "Title from cover Issue for July 30, 1828 has title: The Athenaeum and London literary chronicle SERBIB/SERLOC merged record"),
+    ("Michiganensian", "Title varies: some vols. called Ensian Subtitle varies Merger of: Castalian, Palladium, and Res gestae Mode of access: Internet"),
+    ("Wochenschrift f\u00fcr klassiche Philologie", "Title from caption Merged with: Berliner philologische Wochenshrift, to form: Philologische Wochenschrift (Leipzig, Germany) SERBIB/SERLOC merged record"),
+    ("The gentleman's magazine and historical chronicle", "volumes : 22 cm Title from title page for vol Imprint varies Vols. 53-103 are each in two parts and are later counted"),
+]
+
+
+def test_copy_notes_alone_are_stubs_as_in_text_ts():
+    for title, body in COPY_NOTE_RECORDS:
+        assert quality.stub_reason(title, body[:600], body) == "no_rest", body
+        assert len(quality.without_copy_notes(body)) < len(body), body
+    assert quality.without_copy_notes("Sub-title varies: Illustrirte Freimaurerzeitung, 1858. Zeitung f\u00fcr Freimaurer, 1859-1890 Mode of access: Internet") == ". Zeitung f\u00fcr Freimaurer, 1859-1890"
+    assert quality.without_copy_notes("Bookplate of H.F. Mackintosh. Signed on flyleaf: H.F. McIntosh, Toronto, 1885. Gift of Rev. C.W. Sullivan, '34.") == ". ."
+
+
+def test_a_summary_beside_the_notes_is_kept_and_prose_using_the_phrases_is_left_alone():
+    irish = "The translation by Best appeared in the United Irishman. cf. Pref Includes index \"Additional notes\" (p. [225]-230) contain references to recent publication Mode of access: Internet"
+    assert quality.without_copy_notes(irish) == "The translation by Best appeared in the United Irishman."
+    assert quality.stub_reason("The Irish mythological cycle and Celtic mythology", irish, irish) is None
+    pali = "Vol. 2 has special t.p.: A P\u0101li glossary including the words of the P\u0101li reader and of the Dhammapada ... Copenhagen, Gyldendalske boghandel, Nordisk forlag; [etc., etc.] 1907 Special t.-p. duplicated, dated 1904-05 pt. I. Text and notes.--pt. II. Glossary Mode of access: Internet"
+    assert quality.stub_reason("A P\u0101li reader : with notes and glossary", pali, pali) is None
+    for prose in [
+        "Between the first and the fifth edition the title varies, but the argument of the book does not: Smith held that the division of labour, not the stock of gold, is what makes a nation rich, and he traced it through pin-making, farming and foreign trade.",
+        "She described the gift of a telescope from her uncle as the start of her career in astronomy, and spent the next forty years cataloguing double stars from an observatory in the garden of her house in Bath.",
+        "The newspaper survives only on microfilm at the state library; its reports of the 1906 earthquake, written within hours of the shock, describe the fires that destroyed the business district and the camps in the parks.",
+        "Gift of prophecy is the subject of the third chapter, which reads the Hebrew prophets against the oracles of Delphi and asks what the two traditions made of a message that arrives unasked.",
+    ]:
+        assert quality.without_copy_notes(prose) == prose
+        assert quality.stub_reason("A book", prose, prose) is None
+    assert quality.without_copy_notes("The Wikidata item was created in 2012. Mode of access: Internet, and its label changed twice.") == "The Wikidata item was created in 2012."
+    assert quality.without_copy_notes("The item was created in 2012. Mode of access was never a property of the item.") == "The item was created in 2012. Mode of access was never a property of the item."
+    # a body with no note comes back byte for byte, separators included
+    for same in ["Good Bad Ugly. film. Described in 8 Wikimedia projects.", "Subjects: Birds -- Juvenile literature", "Collection of Tantric Works. Uploaded by Yogendra Sharma.", ""]:
+        assert quality.without_copy_notes(same) == same
+    assert quality.without_copy_notes("gift of tongues is the name of the chapter.") == "gift of tongues is the name of the chapter."
+    assert quality.without_copy_notes("In the later printings the imprint varies.") == "In the later printings the imprint varies."
+    assert quality.without_copy_notes("Imprint varies. A history of the press in Leipzig from 1700, with the names of its printers.") == ". A history of the press in Leipzig from 1700, with the names of its printers."
+    assert quality.without_copy_notes("Microfilm.") == ""
+
+
 def test_french_and_spanish_prose_about_shelf_marks_passes_the_library_record_rule():
     # the same sentences tests/text_test.ts keeps
     assert not quality.is_library_record("La cote du document indique la place du livre sur le rayon ; le Sudoc est le catalogue collectif des biblioth\u00e8ques universitaires fran\u00e7aises, cr\u00e9\u00e9 en 2000.")
