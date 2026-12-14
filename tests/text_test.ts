@@ -11,6 +11,25 @@ Deno.test('clean strips tags, decodes entities and collapses whitespace', () => 
   assertEquals(clean('&unknown; stays'), '&unknown; stays');
 });
 
+Deno.test('clean decodes the entities DOAJ abstracts arrive with: maths, Greek, accents, spaces', () => {
+  // the eight DOAJ atoms stored between 27 November and 1 December 2026 with entities still in them, in short
+  assertEquals(clean('(&minus;2.41&plusmn;3.08 vs 1.66&plusmn;2.11 pg/mL)'), '(−2.41±3.08 vs 1.66±2.11 pg/mL)');
+  assertEquals(clean('0.5 &micro;g/(mL&middot;h)'), '0.5 µg/(mL·h)');
+  assertEquals(clean('increased by 2.3&deg;C'), 'increased by 2.3°C');
+  assertEquals(clean('a 2&times;2 crossover design'), 'a 2×2 crossover design');
+  assertEquals(clean('tumor necrosis factor &alpha; and (&Omega; = 8.6)'), 'tumor necrosis factor α and (Ω = 8.6)');
+  assertEquals(clean('An&eacute;l Petzer, Sk&aring;ne, Schr&ouml;dinger'), 'Anél Petzer, Skåne, Schrödinger');
+  // the case of the name tells the letter apart; an unknown case falls back to the lower-case name
+  assertEquals(clean('&Delta;G and &delta;13C'), 'ΔG and δ13C');
+  assertEquals(clean('&EACUTE;'), 'é');
+  // spaces and invisible joiners become a space or nothing, never a stray character
+  assertEquals(clean('aged &ge;&thinsp;18&thinsp;years'), 'aged ≥ 18 years');
+  assertEquals(clean('zero&zwnj;width and soft&shy;hyphen'), 'zerowidth and softhyphen');
+  assertEquals(clean('&frac12; cup, &sup2;, p &le; 0.05, &rarr; done'), '½ cup, ², p ≤ 0.05, → done');
+  // a bare word with a semicolon is not an entity, and a name the table does not know stays as it came
+  assertEquals(clean('ratio and; sum; &nosuch; x'), 'ratio and; sum; &nosuch; x');
+});
+
 Deno.test('clean never lets a tag through', () => {
   const out = clean('<script>alert(1)</script><img src=x onerror=alert(1)>text');
   assertEquals(/<[^>]+>/.test(out), false);

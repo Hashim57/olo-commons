@@ -1,15 +1,34 @@
 // Text cleaning shared by the connectors. Pure functions, no I/O, so they can be
 // unit tested with `deno test tests/` without starting the Edge Function.
 
-const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', ndash: '-', mdash: '-', hellip: '...', rsquo: "'", lsquo: "'", rdquo: '"', ldquo: '"' };
+// The HTML named entities that reach the ingester as text. DOAJ sends many abstracts with the publisher's
+// HTML entities still in them ("&minus;2.41&plusmn;3.08", "0.5 &micro;g/(mL&middot;h)", "2.3&deg;C", "2&times;2",
+// "An&eacute;l"), and until 14 December 2026 the table below knew thirteen names, so 8 of the 555 DOAJ atoms stored
+// since 27 November carried them, on the page, in every answer that cited them and in Zeus's training text. The table
+// now holds the Latin-1 letters, the Greek letters, the maths and typography entities and the spaces; a name it does
+// not know still comes back unchanged, so nothing is invented.
+const ENTITIES: Record<string, string> = {
+  amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', ndash: '-', mdash: '-', hellip: '...', rsquo: "'", lsquo: "'", rdquo: '"', ldquo: '"',
+  sbquo: "'", bdquo: '"', laquo: '«', raquo: '»', lsaquo: '‹', rsaquo: '›', prime: '′', Prime: '″', bull: '•', middot: '·', ensp: ' ', emsp: ' ', thinsp: ' ', zwnj: '', zwj: '', shy: '',
+  copy: '©', reg: '®', trade: '™', sect: '§', para: '¶', dagger: '†', Dagger: '‡', permil: '‰', euro: '€', pound: '£', yen: '¥', cent: '¢', curren: '¤', iexcl: '¡', iquest: '¿', ordf: 'ª', ordm: 'º', brvbar: '¦', uml: '¨', macr: '¯', acute: '´', cedil: '¸', tilde: '˜', circ: 'ˆ',
+  deg: '°', plusmn: '±', minus: '−', times: '×', divide: '÷', micro: 'µ', sup1: '¹', sup2: '²', sup3: '³', frac14: '¼', frac12: '½', frac34: '¾', not: '¬',
+  le: '≤', ge: '≥', ne: '≠', equiv: '≡', asymp: '≈', sim: '∼', prop: '∝', infin: '∞', part: '∂', nabla: '∇', sum: '∑', prod: '∏', radic: '√', int: '∫', isin: '∈', notin: '∉', sub: '⊂', sup: '⊃', sube: '⊆', supe: '⊇', cap: '∩', cup: '∪', and: '∧', or: '∨', forall: '∀', exist: '∃', empty: '∅', ang: '∠', perp: '⊥', sdot: '⋅', lowast: '∗', oplus: '⊕', otimes: '⊗', larr: '←', rarr: '→', uarr: '↑', darr: '↓', harr: '↔', lArr: '⇐', rArr: '⇒', hArr: '⇔', loz: '◊', lceil: '⌈', rceil: '⌉', lfloor: '⌊', rfloor: '⌋', lang: '〈', rang: '〉', weierp: '℘', image: 'ℑ', real: 'ℜ', alefsym: 'ℵ', fnof: 'ƒ', oline: '‾', frasl: '⁄',
+  Alpha: 'Α', Beta: 'Β', Gamma: 'Γ', Delta: 'Δ', Epsilon: 'Ε', Zeta: 'Ζ', Eta: 'Η', Theta: 'Θ', Iota: 'Ι', Kappa: 'Κ', Lambda: 'Λ', Mu: 'Μ', Nu: 'Ν', Xi: 'Ξ', Omicron: 'Ο', Pi: 'Π', Rho: 'Ρ', Sigma: 'Σ', Tau: 'Τ', Upsilon: 'Υ', Phi: 'Φ', Chi: 'Χ', Psi: 'Ψ', Omega: 'Ω',
+  alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', epsilon: 'ε', zeta: 'ζ', eta: 'η', theta: 'θ', iota: 'ι', kappa: 'κ', lambda: 'λ', mu: 'μ', nu: 'ν', xi: 'ξ', omicron: 'ο', pi: 'π', rho: 'ρ', sigmaf: 'ς', sigma: 'σ', tau: 'τ', upsilon: 'υ', phi: 'φ', chi: 'χ', psi: 'ψ', omega: 'ω', thetasym: 'ϑ', upsih: 'ϒ', piv: 'ϖ',
+  Agrave: 'À', Aacute: 'Á', Acirc: 'Â', Atilde: 'Ã', Auml: 'Ä', Aring: 'Å', AElig: 'Æ', Ccedil: 'Ç', Egrave: 'È', Eacute: 'É', Ecirc: 'Ê', Euml: 'Ë', Igrave: 'Ì', Iacute: 'Í', Icirc: 'Î', Iuml: 'Ï', ETH: 'Ð', Ntilde: 'Ñ', Ograve: 'Ò', Oacute: 'Ó', Ocirc: 'Ô', Otilde: 'Õ', Ouml: 'Ö', Oslash: 'Ø', Ugrave: 'Ù', Uacute: 'Ú', Ucirc: 'Û', Uuml: 'Ü', Yacute: 'Ý', THORN: 'Þ', szlig: 'ß',
+  agrave: 'à', aacute: 'á', acirc: 'â', atilde: 'ã', auml: 'ä', aring: 'å', aelig: 'æ', ccedil: 'ç', egrave: 'è', eacute: 'é', ecirc: 'ê', euml: 'ë', igrave: 'ì', iacute: 'í', icirc: 'î', iuml: 'ï', eth: 'ð', ntilde: 'ñ', ograve: 'ò', oacute: 'ó', ocirc: 'ô', otilde: 'õ', ouml: 'ö', oslash: 'ø', ugrave: 'ù', uacute: 'ú', ucirc: 'û', uuml: 'ü', yacute: 'ý', thorn: 'þ', yuml: 'ÿ', Yuml: 'Ÿ', OElig: 'Œ', oelig: 'œ', Scaron: 'Š', scaron: 'š',
+};
 
-/** Strip tags, decode the common HTML entities, collapse whitespace. Never returns HTML. */
+/**
+ * Strip tags, decode the HTML entities (numeric, and the names in ENTITIES; Greek letters and the accented
+ * Latin-1 letters are matched by exact case, "&Omega;" is not "&omega;"), collapse whitespace. Never returns HTML.
+ */
 export function clean(s: unknown): string {
   return String(s ?? '')
     .replace(/<[^>]+>/g, ' ')
     .replace(/&#(\d+);/g, (_, n) => { const c = Number(n); return c > 31 && c < 0x10ffff ? String.fromCodePoint(c) : ' '; })
     .replace(/&#x([0-9a-f]+);/gi, (_, h) => { const c = parseInt(h, 16); return c > 31 && c < 0x10ffff ? String.fromCodePoint(c) : ' '; })
-    .replace(/&([a-z]+);/gi, (m, name) => ENTITIES[name.toLowerCase()] ?? m)
+    .replace(/&([a-zA-Z]+[0-9]*);/g, (m, name) => ENTITIES[name] ?? ENTITIES[name.toLowerCase()] ?? m)
     .replace(/\s+/g, ' ')
     .trim();
 }
