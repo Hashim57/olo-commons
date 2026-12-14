@@ -283,6 +283,18 @@ def test_entity_swap_trades_a_quantity_for_one_the_same_passage_counts_the_same_
     assert bd.hard_entity_swap("Two species are found in Africa.", own, [own], rng()) is None
 
 
+def test_quantity_swap_leaves_decades_centuries_and_years_alone():
+    # eval3's paraphrase_decade fell to 0.31 on v51, the first version trained with the quantity swap: the swap must
+    # never edit a decade, a century or a year, so the decade_supported rows (compose.py) are not contradicted by it.
+    for own in ("The style spread in the 1990s and peaked in the 2000s.",
+                "It was built in the 19th century and rebuilt in the 20th century.",
+                "It opened in 1994 and closed in 1999."):
+        assert bd.counted_quantities(own) == []
+        first = own.split(" and ")[0] + "."
+        r = bd.hard_entity_swap(first, own, [own], rng())
+        assert r is None or not r[1].startswith("number"), r
+
+
 def test_quantifier_flips():
     s = "All participants completed the survey within the first month of the study."
     assert bd.hard_quantifier(s, [s], rng())[0].startswith("No participants completed")

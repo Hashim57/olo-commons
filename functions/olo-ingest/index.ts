@@ -39,9 +39,13 @@ const EMBED_CHARS = 1500;      // characters fed to the embedding model
 // Milliseconds of embedding work after which a run stops asking for more and writes its tally (runlog.ts embedNote).
 // Why: embedding is the one CPU-bound step the Edge runtime charges to its CPU budget, and from 10 December 2026 a
 // fifth to a third of runs (32, 20 and 28 a day) were killed by the runtime after their sixth or seventh atom, 12 to
-// 15 s in, at no one source, while every finished run took under 35 s. The tally in every checkpoint note measures
-// the hypothesis; the budget is set high (about the seventh embedding) so it ends only the runs that would be killed.
-const EMBED_MS_BUDGET = 1800;
+// 15 s in, at no one source, while every finished run took under 35 s. The tally in every checkpoint note measured
+// it: over the 117 runs from 00:35 UTC on 13 December to 06:03 UTC on 14 December, runs whose embeddings took under
+// 1,500 ms were cut off 2 times in 39, and runs at 1,500 to 1,799 ms 36 times in 66 (by count, 8 embeddings
+// were cut 31 times in 61, while 9 to 11 embeddings that took under 1,500 ms all finished), so it is the CPU time,
+// not the number. The first budget, 1,800 ms, stopped one run and let the killed ones through; 1,450 ms stops a
+// run before that line, at the cost of about one atom a run, and the run then writes its tally and snapshot.
+const EMBED_MS_BUDGET = 1450;
 const LINK_K = 5;              // neighbours linked per new atom
 const MIN_LINK = 0.72;         // cosine similarity needed to make a link
 const AGREE = 0.85;            // similarity at which a neighbour from another source counts as agreement (sql/002 olo_rescore_atom)
