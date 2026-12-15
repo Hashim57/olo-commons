@@ -547,3 +547,22 @@ def test_a_wikidata_atom_with_a_facts_sentence_is_knowledge_not_a_record():
     assert not quality.wikidata_housekeeping(title, quality.wikidata_description(a))
     # a housekeeping item is still read as one from the start of its description
     assert quality.wikidata_housekeeping("Category:Rivers", quality.wikidata_description({"title": "Category:Rivers", "summary": "Category:Rivers: Wikimedia category."}))
+
+
+HEARING_RECORDS = [
+    ("CONFIRMATION HEARINGS ON FEDERAL APPOINTMENTS", "Government Publishing Office U.S. Congress Senate Committee on Judiciary CONFIRMATION HEARINGS ON FEDERAL APPOINTMENTS Date(s) Held: 2002-05-09, 2002-05-23, 2002-06-13, 2002-06-27, 2002-07-23 107th Congress, 2nd Session GPO Document Source: CHRG-107shrg86939 Superintendents of Documents ID: Y 4.J 89/2 Related Items:"),
+    ("MIDNIGHT REGULATIONS: EXAMINING EXECUTIVE BRANCH OVERREACH", "Government Publishing Office U.S. Congress House of Representatives Committee on Science, Space, and Technology MIDNIGHT REGULATIONS: EXAMINING EXECUTIVE BRANCH OVERREACH Date(s) Held: 2016-02-10 114th Congress, 2nd Session GPO Document Source: CHRG-114hhrg20850 Superintendents of Documents ID: Y 4.SCI 2 Witnesses: Ms. Jane Doe, President, Alliance to Save Energy Mr. John Doe, Director of Regulator Policy, American Action Forum Related Items: Congressional Serial No. 114-60"),
+]
+
+
+def test_hearing_records_are_stubs():
+    for title, body in HEARING_RECORDS:
+        assert quality.is_hearing_record(body), body
+        assert quality.is_stub(title, body[:300], body), body
+        assert quality.stub_reason(title, body[:300], body) == "hearing_record", body
+
+
+def test_prose_about_the_publisher_and_a_citation_with_the_field_pass_the_hearing_record_rule():
+    assert not quality.is_hearing_record("Government Publishing Office is the federal agency that prints the Congressional Record. Its predecessor, the Government Printing Office, was created in 1860, and it has published the laws, hearings and reports of Congress since 1861.")
+    assert not quality.is_hearing_record("The transcript was cited by the court. GPO Document Source: CHRG-112shrg66052 is the identifier on govinfo.gov, where the full text of the hearing is open to anyone.")
+    assert not quality.is_hearing_record("")

@@ -635,11 +635,37 @@ export function withoutCopyNotes(body: string): string {
 }
 
 /**
+ * True when a body is a Government Publishing Office hearing record, not a
+ * description: the fields of a govinfo.gov page for a congressional hearing
+ * copied into the Internet Archive's description, "Government Publishing
+ * Office U.S. Congress Senate Committee on Judiciary CONFIRMATION HEARINGS ON
+ * FEDERAL APPOINTMENTS Date(s) Held: 2002-05-09, 2002-05-23 107th Congress,
+ * 2nd Session GPO Document Source: CHRG-107shrg86939 Superintendents of
+ * Documents ID: Y 4.J 89/2 Related Items:", sometimes with the witnesses'
+ * names and affiliations between the ID and "Related Items:" and the bills
+ * after it. Every field is in the title, the date or the identifier already,
+ * and what is left names people without saying anything about the hearing;
+ * the catalogue rule does not see it because the committee, the title and the
+ * witness list put many words between the few labels. The rule asks for both
+ * signs: the body starts with the publisher's name and carries the "GPO
+ * Document Source:" field. On the live Commons of 15 December 2026 (24,636
+ * atoms) that is exactly the 13 archive_org records stored since 27 November
+ * (3 of them served as verified) and no atom of any other source.
+ */
+export const HEARING_RECORD_START_RE = /^Government Publishing Office\b/;
+export const HEARING_RECORD_FIELD_RE = /\bGPO Document Source: /;
+
+export function isHearingRecord(body: unknown): boolean {
+  const b = clean(body);
+  return HEARING_RECORD_START_RE.test(b) && HEARING_RECORD_FIELD_RE.test(b);
+}
+
+/**
  * True when an atom would carry no knowledge: its body is a label, one word
  * or one line repeated, a notice that points elsewhere (isLinkNotice), a
  * catalogue record (isCatalogueRecord), a shelf mark (isShelfMark), a rights
  * notice (isRightsNotice), a file record (isFileRecord), an item record
- * (isItemRecord), a mirrored library record (isLibraryRecord), or says nothing beyond the title, the authors, a
+ * (isItemRecord), a mirrored library record (isLibraryRecord), a hearing record (isHearingRecord), or says nothing beyond the title, the authors, a
  * physical description (withoutPhysicalDescription) and the cataloguer's notes on the copy (withoutCopyNotes).
  * The Internet Archive search returns many uploads whose description is the
  * identifier, a file name or a word typed twice ("new book new book", "fhfh
@@ -666,6 +692,7 @@ export function isStub(title: unknown, summary: unknown, content: unknown, autho
   if (isFileRecord(body)) return true;
   if (isItemRecord(body)) return true;
   if (isLibraryRecord(body)) return true;
+  if (isHearingRecord(body)) return true;
   // What the body says once the physical description, the cataloguer's notes, the title, the authors and the upload credits are taken out of it.
   let rest = ' ' + withoutCopyNotes(withoutPhysicalDescription(body)).toLowerCase() + ' ';
   const names = [title, ...(Array.isArray(authors) ? authors : [])].map(x => clean(x).toLowerCase()).filter(x => x.length >= 3);

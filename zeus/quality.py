@@ -222,6 +222,19 @@ def is_library_record(body):
     return any(RIGHTS_RE.search(x) for x in re.split(r"[.!?]\s+", b))
 
 
+HEARING_RECORD_START_RE = re.compile(r"^Government Publishing Office\b")
+HEARING_RECORD_FIELD_RE = re.compile(r"\bGPO Document Source: ")
+
+
+def is_hearing_record(body):
+    """Mirror of isHearingRecord in text.ts: a Government Publishing Office hearing record copied into the Internet
+    Archive's description (the publisher's name first, the "GPO Document Source:" field somewhere), whose fields are
+    all in the title, the date and the identifier already. The 13 on the live Commons of 15 December 2026 were all
+    archive_org."""
+    b = clean(body)
+    return bool(HEARING_RECORD_START_RE.match(b) and HEARING_RECORD_FIELD_RE.search(b))
+
+
 def without_physical_description(body):
     """A body with its library physical description and catalogue notes taken out ("ix, 203 pages : 24 cm Includes
     bibliographical references and index" becomes ""); a body with no physical description comes back unchanged."""
@@ -285,7 +298,7 @@ def without_copy_notes(body):
     return clean(CATALOGUE_NOTES_RE.sub(" ", "".join(parts)))
 
 
-STUB_RULES = ("empty", "label", "repeat", "link_notice", "catalogue_record", "shelf_mark", "rights_notice", "file_record", "item_record", "library_record", "no_rest")
+STUB_RULES = ("empty", "label", "repeat", "link_notice", "catalogue_record", "shelf_mark", "rights_notice", "file_record", "item_record", "library_record", "hearing_record", "no_rest")
 
 
 def stub_reason(title, summary, content, authors=None):
@@ -293,7 +306,7 @@ def stub_reason(title, summary, content, authors=None):
     ingester's order (isStub in text.ts), so the first that fires is named: "empty" (no body), "label" (fewer than
     STUB_MIN_DISTINCT different words), "repeat" (one line written over and over), "link_notice", "catalogue_record",
     "shelf_mark", "rights_notice", "file_record", "item_record", "library_record" (a Library of Congress page copied by a
-    mirror), and "no_rest" (nothing beyond the title, the authors, a physical description and the cataloguer's notes on
+    mirror), "hearing_record" (a Government Publishing Office hearing page copied the same way), and "no_rest" (nothing beyond the title, the authors, a physical description and the cataloguer's notes on
     the copy, without_copy_notes)."""
     s, c = clean(summary), clean(content)
     body = c if len(c) >= len(s) else s
@@ -319,6 +332,8 @@ def stub_reason(title, summary, content, authors=None):
         return "item_record"
     if is_library_record(body):
         return "library_record"
+    if is_hearing_record(body):
+        return "hearing_record"
     rest = " " + without_copy_notes(without_physical_description(body)).lower() + " "
     for name in [title] + list(authors or []):
         n = clean(name).lower()
