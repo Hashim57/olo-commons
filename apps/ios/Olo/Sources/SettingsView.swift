@@ -7,6 +7,8 @@ struct SettingsView: View {
     @EnvironmentObject var hands: HandsFree
     /// The language Talk to Olo, Quick Ask and dictation listen for; "auto" follows the phone's language.
     @AppStorage(VoiceLanguage.preferenceKey) private var voiceLanguage: String = VoiceLanguage.auto
+    @AppStorage(OloLanguage.preferenceKey) private var oloLanguage: String = OloLanguage.auto
+    @AppStorage(RecognitionHints.vocabularyKey) private var vocabulary: String = ""
     /// "Use my calendar when I ask about my day" (CalendarBridge.inChatKey). On unless turned off.
     @AppStorage("olo.calendarInChat") private var calendarInChat: Bool = true
     /// Pocket mode: answer Olo's yes or no questions in Talk to Olo with a nod or a head shake (AirPods).
@@ -53,6 +55,15 @@ struct SettingsView: View {
                     Text(model.isSubscribed ? "A plan bought here, on the web or on the Mac works everywhere you sign in." : BillingText.freePlan + " A plan bought on the web or the Mac works here too.")
                 }
                 Section {
+                    NavigationLink { EveryoneView() } label: { Label("Olo for everyone", systemImage: "figure.and.child.holdinghands") }
+                    NavigationLink { LanguageSettingsView() } label: {
+                        LabeledContent { Text(VoiceLanguage.label(OloLanguage.resolve(preference: oloLanguage))) } label: { Label("Language", systemImage: "globe") }
+                    }
+                    Toggle(isOn: Binding(get: { model.tipsOn }, set: { model.tipsOn = $0 })) { Label("Feature tips", systemImage: "lightbulb") }
+                } footer: {
+                    Text("Olo is designed to improve human lives: in your language, by voice, by touch and in braille. Tips suggest something new every couple of days.")
+                }
+                Section {
                     NavigationLink { CircleView() } label: { Label("Share your plan", systemImage: "person.3") }
                     NavigationLink { JoinConversationView() } label: { Label("Build together", systemImage: "person.2.wave.2") }
                     ImpactLine()
@@ -67,13 +78,16 @@ struct SettingsView: View {
                 Section {
                     Toggle("Read answers aloud", isOn: $model.speakAnswers)
                     Picker("Listening in", selection: $voiceLanguage) {
-                        Text("Automatic (\(VoiceLanguage.label(VoiceLanguage.resolve(preference: VoiceLanguage.auto, deviceLocale: Locale.current.identifier))))").tag(VoiceLanguage.auto)
+                        Text("Automatic (\(VoiceLanguage.label(VoiceLanguage.automaticTag())))").tag(VoiceLanguage.auto)
                         ForEach(VoiceLanguage.options) { option in Text(option.label).tag(option.code) }
                     }
+                    TextField("Words Olo should know (names, places, terms)", text: $vocabulary, axis: .vertical)
+                        .lineLimit(1...4)
+                        .textInputAutocapitalization(.never)
                     Button("Talk to Olo") { hands.openTalk() }
                     Button("Quick Ask") { hands.openQuickAsk() }
                 } header: { Text("Voice") } footer: {
-                    Text("Answers are read in Olo's own voice when you are signed in, and in this iPhone's voice otherwise. A speech recogniser has to be told which language to listen for; Olo answers in the language you speak. Audio is not recorded or kept.")
+                    Text("Answers are read in Olo's own voice when you are signed in, and in this iPhone's voice otherwise. A speech recogniser has to be told which language to listen for: Automatic follows Olo's language. Olo answers in the language you speak. Words you add here, separated by commas, and the names in recent answers help Olo hear them right. Audio is not recorded or kept.")
                 }
                 Section {
                     NavigationLink { AskInASecondView() } label: {
@@ -109,11 +123,12 @@ struct SettingsView: View {
                 }
                 Section {
                     NavigationLink { WhatOloKnowsView() } label: { Label("What Olo knows about me", systemImage: "person.text.rectangle") }
+                    Toggle(isOn: $model.brain) { Label(BrainText.toggle, systemImage: "sparkles") }
                     NavigationLink { PrivatePlacesView() } label: {
                         LabeledContent { Text(places.places.isEmpty ? "None" : "\(places.places.count)") } label: { Label("Private places", systemImage: "location.slash") }
                     }
                 } header: { Text("Your data") } footer: {
-                    Text("Everything Olo can see, has been sent and keeps, with a way to take each back. Private places turn Private on by themselves where you choose.")
+                    Text("Everything Olo can see, has been sent and keeps, with a way to take each back. Private places turn Private on by themselves where you choose. Add to Olo brain shares your questions, scrubbed of personal details, with the public Olo brain, on every device signed in to this account; private chats never.")
                 }
                 Section("Privacy and terms") {
                     Link("Privacy Policy", destination: Legal.privacyURL)

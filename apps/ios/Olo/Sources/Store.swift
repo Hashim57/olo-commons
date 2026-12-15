@@ -248,6 +248,10 @@ struct PlansView: View {
         if let e = model.entitlement, e.subscribed {
             Text("You are on Olo \(e.planName): \(e.messagesRemaining) of \(e.messageLimit) messages left this month.")
                 .font(.subheadline).multilineTextAlignment(.center)
+            if e.tier == "starter" {
+                Text("Upgrade to Growth for ten times the messages and analyses, and share Olo with up to four people. Growth starts at once, and the App Store refunds the unused part of Starter.")
+                    .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            }
             Button("Manage in the App Store") { Task { await store.manageSubscriptions() } }.font(.footnote)
         } else {
             Text(BillingText.freePlan).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
@@ -264,7 +268,9 @@ struct PlansView: View {
 
     private func planCard(_ product: Product) -> some View {
         let info = OloProduct.phoneProduct(for: product.id)
-        let current = model.entitlement?.subscribed == true && model.entitlement?.tier == info?.tier
+        // Starter to Growth is an upgrade within the same subscription group: Apple moves the plan, never a second one.
+        let change = PlanChange.from(currentTier: model.entitlement?.tier, subscribed: model.entitlement?.subscribed ?? false, to: info?.tier ?? "")
+        let current = change == .current
         return VStack(alignment: .leading, spacing: 6) {
             Text(info?.name ?? product.displayName).font(.headline)
             Text("\(product.displayPrice) a month").font(.title3.weight(.semibold))
@@ -275,12 +281,13 @@ struct PlansView: View {
             } label: {
                 HStack {
                     if store.purchasing == product.id { ProgressView().controlSize(.small) }
-                    Text(current ? "Current plan" : "Subscribe").frame(maxWidth: .infinity)
+                    Text(change.label(planName: info?.name ?? product.displayName)).frame(maxWidth: .infinity)
                 }
                 .padding(.vertical, 4)
             }
             .buttonStyle(.borderedProminent)
             .disabled(current || store.purchasing != nil)
+            if let when = change.when { Text(when).font(.caption).foregroundStyle(.secondary) }
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
