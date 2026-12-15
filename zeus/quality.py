@@ -404,17 +404,23 @@ def wikidata_description(a):
 
 
 def usable_atoms(atoms):
-    """The atoms a build should see: each id once, no stubs, no atom carrying an email address, no court record, no Wikidata housekeeping items.
-    Returns (kept, counts) with counts = {"duplicate": n, "stub": n, "email": n, "court_record": n, "housekeeping": n, "stub_by_rule": {rule: n}},
-    where stub_by_rule names the rule that refused each stub (STUB_RULES), so a build can say which rule did the work."""
+    """The atoms a build should see: each id once, no stubs, no atom carrying an email address, no court record, no Wikidata housekeeping items,
+    and (since 15 December 2026) each atom's text with its invisible characters taken out before the rules read it (with_text_cleaned).
+    Returns (kept, counts) with counts = {"duplicate": n, "stub": n, "email": n, "court_record": n, "housekeeping": n, "stub_by_rule": {rule: n}, "text_cleaned": n},
+    where stub_by_rule names the rule that refused each stub (STUB_RULES), so a build can say which rule did the work, and
+    text_cleaned counts the atoms whose text changed."""
     seen, kept = set(), []
-    counts = {"duplicate": 0, "stub": 0, "email": 0, "court_record": 0, "housekeeping": 0, "stub_by_rule": {}}
+    counts = {"duplicate": 0, "stub": 0, "email": 0, "court_record": 0, "housekeeping": 0, "stub_by_rule": {}, "text_cleaned": 0}
     for a in atoms:
         aid = a.get("id")
         if aid in seen:
             counts["duplicate"] += 1
             continue
         seen.add(aid)
+        cleaned = with_text_cleaned(a)
+        if cleaned is not a:
+            counts["text_cleaned"] += 1
+            a = cleaned
         reason = stub_reason(a.get("title"), a.get("summary"), a.get("content"), a.get("authors"))
         if reason:
             counts["stub"] += 1
@@ -431,6 +437,52 @@ def usable_atoms(atoms):
             continue
         kept.append(a)
     return kept, counts
+
+
+# ---------------------------------------------------------------------------- invisible characters
+# Mirror of withoutInvisibles in text.ts (inside clean() since 15 December 2026). A few characters print nothing and
+# split a word in two for the exact-quote check Zeus is scored on: the soft hyphen ("environ<U+00AD>mentally"), the
+# zero-width space ("Cyber <U+200B><U+200B>Bullying"), the direction marks and embeddings ("Salamanca<U+200E>, Espana"),
+# the word joiner and the byte-order mark. The C1 controls (U+0080 to U+009F) are Windows-1252 bytes read as code
+# points ("<U+0091>High<U+0092>", "(1980<U+0096>2010)") and are decoded by that table; the undefined positions and the
+# C0 controls become a space. The zero-width joiner and non-joiner stay between two letters (Persian, Malayalam and
+# Kannada shape words with them) and go next to a space, a digit, ASCII punctuation, a few common marks or the end of
+# the text. sql/032 rewrites the atoms stored before the ingester had the rule; until it has run, and in any older
+# snapshot, this keeps a passage's text and a quote taken from it on the same bytes.
+CP1252 = {
+    0x80: "\u20ac", 0x82: "'", 0x83: "\u0192", 0x84: '"', 0x85: "...", 0x86: "\u2020", 0x87: "\u2021", 0x88: "\u02c6", 0x89: "\u2030",
+    0x8A: "\u0160", 0x8B: "\u2039", 0x8C: "\u0152", 0x8E: "\u017d", 0x91: "'", 0x92: "'", 0x93: '"', 0x94: '"', 0x95: "\u2022",
+    0x96: "-", 0x97: "-", 0x98: "\u02dc", 0x99: "\u2122", 0x9A: "\u0161", 0x9B: "\u203a", 0x9C: "\u0153", 0x9E: "\u017e", 0x9F: "\u0178",
+}
+CONTROL_RE = re.compile("[\x01-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]")
+INVISIBLE_RE = re.compile("[\u00ad\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]")
+NON_LETTER = "\\s0-9!-/:-@\\x5b-\\x60{-~\u00ab\u00bb\u060c\u061b\u061f\u201c\u201d\u2018\u2019\u2026"
+JOINER_BEFORE_RE = re.compile("(^|[" + NON_LETTER + "])[\u200c\u200d]+")
+JOINER_AFTER_RE = re.compile("[\u200c\u200d]+(?=[" + NON_LETTER + "]|$)")
+
+
+def without_invisibles(s):
+    """The text without its invisible characters and with its Windows-1252 controls decoded; a clean text comes back
+    unchanged (whitespace included: the caller collapses it, as clean() does in text.ts)."""
+    t = CONTROL_RE.sub(lambda m: CP1252.get(ord(m.group(0)), " "), str(s or ""))
+    t = INVISIBLE_RE.sub("", t)
+    t = JOINER_BEFORE_RE.sub(lambda m: m.group(1), t)
+    return JOINER_AFTER_RE.sub("", t)
+
+
+def with_text_cleaned(a):
+    """The atom with the ingester's clean() applied to its title, summary and content (without_invisibles, then
+    whitespace collapsed); the same dict when nothing changes."""
+    out = None
+    for f in ("title", "summary", "content"):
+        v = a.get(f)
+        if v is None:
+            continue
+        c = " ".join(without_invisibles(v).split())
+        if c != v:
+            out = dict(a) if out is None else out
+            out[f] = c
+    return out if out is not None else a
 
 
 # ---------------------------------------------------------------------------- rule-made name edits
