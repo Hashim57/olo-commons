@@ -173,6 +173,11 @@ public final class OloAPI: @unchecked Sendable {
         /// A private chat's earlier turns, held by the app because the server keeps nothing. helius-olo.io
         /// (v89 and later) reads them for this answer only and never stores them; older servers ignore them.
         public var history: [HistoryTurn]?
+        /// The language Olo works in on this device (OloLanguage: the person's choice, or the device's preferred
+        /// language), as a BCP-47 tag. helius-olo.io (v93 and later) answers in the language the message is
+        /// written in and uses this only when the message does not show one (a name, a number, "ok");
+        /// older servers ignore it.
+        public var language: String? = OloLanguage.current()
 
         public struct HistoryTurn: Codable, Equatable, Sendable {
             public var role: String
@@ -181,7 +186,7 @@ public final class OloAPI: @unchecked Sendable {
         }
 
         enum CodingKeys: String, CodingKey {
-            case conversationId, content, tier, grounded, ghost, autoTier, computeMode, projectId, challenge, regenerate, brain, client, voice, history
+            case conversationId, content, tier, grounded, ghost, autoTier, computeMode, projectId, challenge, regenerate, brain, client, voice, history, language
             case isPrivate = "private"
         }
 

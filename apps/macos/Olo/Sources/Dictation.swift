@@ -76,6 +76,10 @@ final class DictationController {
         self.recognizer = recognizer
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.shouldReportPartialResults = true
+        request.addsPunctuation = true
+        request.taskHint = .dictation
+        // Olo's names, the person's own words and the names in recent answers (RecognitionHints).
+        request.contextualStrings = RecognitionHints.current()
         if recognizer.supportsOnDeviceRecognition {
             request.requiresOnDeviceRecognition = true
         } else if UserDefaults.standard.bool(forKey: Prefs.dictationOnDeviceOnly) {

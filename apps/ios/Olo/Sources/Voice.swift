@@ -142,6 +142,9 @@ final class Voice: NSObject, ObservableObject {
         } else {
             req.addsPunctuation = true
             req.taskHint = .dictation
+            // Olo's names, the person's own words (Settings, Voice) and the names in recent answers,
+            // so they are heard as themselves rather than as the nearest common word.
+            req.contextualStrings = RecognitionHints.current()
         }
         if engine.isRunning { engine.stop() }
         engine.inputNode.removeTap(onBus: 0)

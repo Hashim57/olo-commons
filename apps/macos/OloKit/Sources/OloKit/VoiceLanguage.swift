@@ -72,9 +72,17 @@ public enum VoiceLanguage {
         defaults.string(forKey: preferenceKey) ?? auto
     }
 
-    /// The locale to recognise with right now.
+    /// The locale to recognise with right now: the person's choice, or on Automatic the language Olo works
+    /// in (OloLanguage), which follows the device's preferred language rather than `Locale.current`.
     public static func listeningLocale(_ defaults: UserDefaults = .standard) -> Locale {
-        Locale(identifier: resolve(preference: preference(defaults), deviceLocale: Locale.current.identifier))
+        Locale(identifier: automaticOr(preference(defaults), defaults))
+    }
+
+    /// The tag "Automatic" stands for right now, shown beside it in the pickers.
+    public static func automaticTag(_ defaults: UserDefaults = .standard) -> String { OloLanguage.current(defaults) }
+
+    static func automaticOr(_ preference: String, _ defaults: UserDefaults) -> String {
+        preference == auto ? OloLanguage.current(defaults) : normalise(preference)
     }
 
     /// The language a text is written in, as a BCP-47 tag ("de-DE", "ja-JP"), or nil when the recogniser

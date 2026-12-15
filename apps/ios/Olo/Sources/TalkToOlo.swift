@@ -447,7 +447,7 @@ struct TalkToOloView: View {
                     HStack(spacing: 6) {
                         Text("Listening in").font(.caption).foregroundStyle(.secondary)
                         Picker("Language to listen for", selection: $voiceLanguage) {
-                            Text("Automatic (\(VoiceLanguage.label(VoiceLanguage.resolve(preference: VoiceLanguage.auto, deviceLocale: Locale.current.identifier))))").tag(VoiceLanguage.auto)
+                            Text("Automatic (\(VoiceLanguage.label(VoiceLanguage.automaticTag())))").tag(VoiceLanguage.auto)
                             ForEach(VoiceLanguage.options) { option in Text(option.label).tag(option.code) }
                         }
                         .labelsHidden()
