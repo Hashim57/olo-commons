@@ -1,6 +1,6 @@
 // deno test tests/
 import { assert, assertEquals } from './_assert.ts';
-import { clean, delatex, distinctWords, hasEmailAddress, isCatalogueRecord, isCourtRecord, isFileRecord, isItemRecord, isLibraryRecord, isLinkNotice, isRightsNotice, isShelfMark, isStub, joinParts, oncely, SCAN_NOTICE_RE, UPLOAD_CREDIT_RE, withoutCopyNotes, withoutFootnoteMarks, withoutMaintenanceTags, withoutPhysicalDescription, withoutScanNotice, withoutUploadCredit, words } from '../functions/olo-ingest/text.ts';
+import { clean, delatex, distinctWords, hasEmailAddress, isCatalogueRecord, isCourtRecord, isFileRecord, isHearingRecord, isItemRecord, isLibraryRecord, isLinkNotice, isRightsNotice, isShelfMark, isStub, joinParts, oncely, SCAN_NOTICE_RE, UPLOAD_CREDIT_RE, withoutCopyNotes, withoutFootnoteMarks, withoutInvisibles, withoutMaintenanceTags, withoutPhysicalDescription, withoutScanNotice, withoutUploadCredit, words } from '../functions/olo-ingest/text.ts';
 
 Deno.test('clean strips tags, decodes entities and collapses whitespace', () => {
   assertEquals(clean('<p>Tom &amp; Jerry</p>\n\n  <b>run</b>'), 'Tom & Jerry run');
@@ -28,6 +28,44 @@ Deno.test('clean decodes the entities DOAJ abstracts arrive with: maths, Greek, 
   assertEquals(clean('&frac12; cup, &sup2;, p &le; 0.05, &rarr; done'), '½ cup, ², p ≤ 0.05, → done');
   // a bare word with a semicolon is not an entity, and a name the table does not know stays as it came
   assertEquals(clean('ratio and; sum; &nosuch; x'), 'ratio and; sum; &nosuch; x');
+});
+
+Deno.test('clean takes out the invisible characters that split words and decodes Windows-1252 controls', () => {
+  // the atoms found on the Commons of 15 December 2026, in short (75 atoms from ten sources)
+  assertEquals(clean('an environ\u00admentally safe way'), 'an environmentally safe way');
+  assertEquals(clean('Nicotinamide phosphoribosyl\u00adtransferase'), 'Nicotinamide phosphoribosyltransferase');
+  assertEquals(clean('called Cyber \u200b\u200bBullying.'), 'called Cyber Bullying.');
+  assertEquals(clean('https://www.clini\u200bcaltr\u200bials.gov; Unique'), 'https://www.clinicaltrials.gov; Unique');
+  assertEquals(clean('provincia de Salamanca\u200e, España'), 'provincia de Salamanca, España');
+  assertEquals(clean('\u202bالعدد\u202c 14 \u202bاملجلد\u202c'), 'العدد 14 املجلد');
+  assertEquals(clean('notated as \u2060F/C\u2060.'), 'notated as F/C.');
+  assertEquals(clean('\ufeffA title'), 'A title');
+  // the numeric entities of the same characters are read first, so they go too
+  assertEquals(clean('soft&#173;hyphen and zero&#x200b;width'), 'softhyphen and zerowidth');
+  // joiners stay between two letters (Persian, Malayalam, Kannada shape words with them) and go anywhere else
+  assertEquals(clean('پرداخته می\u200cشود. برای'), 'پرداخته می\u200cشود. برای');
+  assertEquals(clean('ന\u200dറ\u200dറ എന്ന'), 'ന\u200dറ\u200dറ എന്ന');
+  assertEquals(clean('Czech language: \u200d he said, warning'), 'Czech language: he said, warning');
+  // a Kannada virama is a mark, not punctuation, so the non-joiner after it stays (archive_org, 15 December 2026)
+  assertEquals(clean('ಸೈನ್ಸ್\u200cಗೆ ಆಭಾರಿ'), 'ಸೈನ್ಸ್\u200cಗೆ ಆಭಾರಿ');
+  assertEquals(clean('\u00abMot\u200c\u00bb and \u201cword\u200d\u201d'), '\u00abMot\u00bb and \u201cword\u201d');
+  assertEquals(clean('Subject: Géog.\u200b & Hist. nat.\u200b.'), 'Subject: Géog. & Hist. nat..');
+  assertEquals(clean('\u200cstart and end\u200d'), 'start and end');
+  assertEquals(clean('14\u200c15'), '1415');
+  // Windows-1252 bytes stored as code points: quotes, dashes, the ellipsis and the ligature
+  assertEquals(clean('with \x91High\x92 accuracy'), "with 'High' accuracy");
+  assertEquals(clean('manuscript \x93Quantifying the rate\x94 submitted'), 'manuscript "Quantifying the rate" submitted');
+  assertEquals(clean('Average (1980\x962010) annual'), 'Average (1980-2010) annual');
+  assertEquals(clean('Un roman de c\x9cur par Marat'), 'Un roman de cœur par Marat');
+  assertEquals(clean('and so on\x85 the end'), 'and so on... the end');
+  assertEquals(clean('each other&#146;s roles'), "each other's roles");
+  // an undefined position and a C0 control become a space, never a character that was not there
+  assertEquals(clean('a\x81b and c\x01d'), 'a b and c d');
+  // the replacement character is a sign of a text already damaged at the source; it stays
+  assertEquals(clean('a�b'), 'a�b');
+  // text with none of them comes back unchanged
+  assertEquals(clean('Coral reefs recover after bleaching.'), 'Coral reefs recover after bleaching.');
+  assertEquals(withoutInvisibles('Coral reefs recover after bleaching.'), 'Coral reefs recover after bleaching.');
 });
 
 Deno.test('clean never lets a tag through', () => {
@@ -642,4 +680,22 @@ Deno.test('withoutMaintenanceTags takes the inline editor tags out of a Wikipedi
   // a chemistry name, an editorial insertion in a quote and a plain bracketed word stay
   assertEquals(withoutMaintenanceTags('También se conoce como [8]-anuleno. "Stop posing for the Japanese [who] are in violation" [sic]'), 'También se conoce como [8]-anuleno. "Stop posing for the Japanese [who] are in violation" [sic]');
   assertEquals(withoutMaintenanceTags(null), '');
+});
+
+Deno.test('isHearingRecord: the Government Publishing Office hearing pages copied to the Internet Archive are stubs', () => {
+  // three of the 13 on the live Commons of 15 December 2026, with the witnesses' names left out
+  const records = [
+    'Government Publishing Office U.S. Congress Senate Committee on Judiciary CONFIRMATION HEARINGS ON FEDERAL APPOINTMENTS Date(s) Held: 2002-05-09, 2002-05-23, 2002-06-13, 2002-06-27, 2002-07-23 107th Congress, 2nd Session GPO Document Source: CHRG-107shrg86939 Superintendents of Documents ID: Y 4.J 89/2 Related Items:',
+    'Government Publishing Office U.S. Congress House of Representatives Committee on Science, Space, and Technology MIDNIGHT REGULATIONS: EXAMINING EXECUTIVE BRANCH OVERREACH Date(s) Held: 2016-02-10 114th Congress, 2nd Session GPO Document Source: CHRG-114hhrg20850 Superintendents of Documents ID: Y 4.SCI 2 Witnesses: Ms. Jane Doe, President, Alliance to Save Energy Mr. John Doe, Director of Regulator Policy, American Action Forum Related Items: Congressional Serial No. 114-60',
+    'Government Publishing Office U.S. Congress Senate Committee on Judiciary CONFIRMATION HEARINGS ON FEDERAL APPOINTMENTS Date(s) Held: 2010-01-20 111th Congress, 2nd Session GPO Document Source: CHRG-111shrg65688 Superintendents of Documents ID: Y 4.J 89/2 Related Items: U.S. Code: 18 U.S.C. 3553',
+  ];
+  for (const body of records) {
+    assertEquals(isHearingRecord(body), true, body);
+    assertEquals(isStub('CONFIRMATION HEARINGS ON FEDERAL APPOINTMENTS', body.slice(0, 300), body), true, body);
+  }
+  // both signs are needed: prose that names the publisher, and a bibliography line with the field, are kept
+  assertEquals(isHearingRecord('Government Publishing Office is the federal agency that prints the Congressional Record. Its predecessor, the Government Printing Office, was created in 1860, and it has published the laws, hearings and reports of Congress since 1861.'), false);
+  assertEquals(isHearingRecord('The transcript was cited by the court. GPO Document Source: CHRG-112shrg66052 is the identifier on govinfo.gov, where the full text of the hearing is open to anyone.'), false);
+  assertEquals(isHearingRecord(''), false);
+  assertEquals(isHearingRecord(null), false);
 });

@@ -19,16 +19,56 @@ const ENTITIES: Record<string, string> = {
   agrave: 'à', aacute: 'á', acirc: 'â', atilde: 'ã', auml: 'ä', aring: 'å', aelig: 'æ', ccedil: 'ç', egrave: 'è', eacute: 'é', ecirc: 'ê', euml: 'ë', igrave: 'ì', iacute: 'í', icirc: 'î', iuml: 'ï', eth: 'ð', ntilde: 'ñ', ograve: 'ò', oacute: 'ó', ocirc: 'ô', otilde: 'õ', ouml: 'ö', oslash: 'ø', ugrave: 'ù', uacute: 'ú', ucirc: 'û', uuml: 'ü', yacute: 'ý', thorn: 'þ', yuml: 'ÿ', Yuml: 'Ÿ', OElig: 'Œ', oelig: 'œ', Scaron: 'Š', scaron: 'š',
 };
 
+// The C1 control characters (U+0080 to U+009F) are Windows-1252 bytes that reached a source as code points:
+// on the Commons of 15 December 2026, data.gov descriptions read "\x91High\x92 accuracy" and "(1980\x962010)", a
+// DOAJ abstract "each other\x92s roles" and a Gutenberg title "Un roman de coe\x9cur". Windows-1252 says which
+// character each one is (the table below, with the quotes and dashes spelt as ENTITIES spells them); the five
+// positions that table leaves undefined, and the C0 controls, become a space.
+const CP1252: Record<number, string> = {
+  0x80: '€', 0x82: "'", 0x83: 'ƒ', 0x84: '"', 0x85: '...', 0x86: '†', 0x87: '‡', 0x88: 'ˆ', 0x89: '‰', 0x8a: 'Š', 0x8b: '‹', 0x8c: 'Œ', 0x8e: 'Ž',
+  0x91: "'", 0x92: "'", 0x93: '"', 0x94: '"', 0x95: '•', 0x96: '-', 0x97: '-', 0x98: '˜', 0x99: '™', 0x9a: 'š', 0x9b: '›', 0x9c: 'œ', 0x9e: 'ž', 0x9f: 'Ÿ',
+};
+
+/**
+ * Characters that print nothing and break a word in two for the search index, the exact-quote check and the
+ * reader: the soft hyphen ("environ\u00admentally", "bio\u00addiversity", "perí\u00adodo"), the zero-width space
+ * ("Cyber \u200b\u200bBullying", "clini\u200bcaltr\u200bials.gov"), the direction marks and embeddings
+ * ("Salamanca\u200e, España"; Arabic abstracts wrapped in \u202b...\u202c), the word joiner and the byte-order
+ * mark. On the Commons of 15 December 2026, 75 atoms from ten sources carried one. These always go. The zero-width
+ * joiner and non-joiner are different: Persian, Malayalam and Kannada write them between letters where they shape
+ * the word (می\u200cشود), so they stay between two letters and go next to a space, a digit, ASCII punctuation (plus
+ * the guillemets, the Arabic comma, semicolon and question mark, the curly quotes and the ellipsis) or the end of
+ * the text ("\u200d he said"). That set is spelt out, not taken from a character class, so sql/032 reads it the
+ * same whatever locale the database runs in (a Kannada virama is a mark, not punctuation, and the joiner after it
+ * stays). Whitespace collapse runs after, so a stray mark between words leaves no double space.
+ */
+export const INVISIBLE_RE = /[\u00ad\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g;
+const NON_LETTER = '\\s0-9!-/:-@\\x5b-\\x60{-~\u00ab\u00bb\u060c\u061b\u061f\u201c\u201d\u2018\u2019\u2026';
+const JOINER_BEFORE_RE = new RegExp('(^|[' + NON_LETTER + '])[\\u200c\\u200d]+', 'g');
+const JOINER_AFTER_RE = new RegExp('[\\u200c\\u200d]+(?=[' + NON_LETTER + ']|$)', 'g');
+const CONTROL_RE = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/g;
+
+/** The text without its invisible characters and with its Windows-1252 controls decoded; a clean text comes back unchanged. */
+export function withoutInvisibles(s: unknown): string {
+  return String(s ?? '')
+    .replace(CONTROL_RE, (c) => CP1252[c.charCodeAt(0)] ?? ' ')
+    .replace(INVISIBLE_RE, '')
+    .replace(JOINER_BEFORE_RE, '$1')
+    .replace(JOINER_AFTER_RE, '');
+}
+
 /**
  * Strip tags, decode the HTML entities (numeric, and the names in ENTITIES; Greek letters and the accented
- * Latin-1 letters are matched by exact case, "&Omega;" is not "&omega;"), collapse whitespace. Never returns HTML.
+ * Latin-1 letters are matched by exact case, "&Omega;" is not "&omega;"), take out the invisible characters and
+ * decode the Windows-1252 controls (withoutInvisibles, after the entities so "&#173;" and "&#150;" are read too),
+ * collapse whitespace. Never returns HTML.
  */
 export function clean(s: unknown): string {
-  return String(s ?? '')
+  return withoutInvisibles(String(s ?? '')
     .replace(/<[^>]+>/g, ' ')
     .replace(/&#(\d+);/g, (_, n) => { const c = Number(n); return c > 31 && c < 0x10ffff ? String.fromCodePoint(c) : ' '; })
     .replace(/&#x([0-9a-f]+);/gi, (_, h) => { const c = parseInt(h, 16); return c > 31 && c < 0x10ffff ? String.fromCodePoint(c) : ' '; })
-    .replace(/&([a-zA-Z]+[0-9]*);/g, (m, name) => ENTITIES[name] ?? ENTITIES[name.toLowerCase()] ?? m)
+    .replace(/&([a-zA-Z]+[0-9]*);/g, (m, name) => ENTITIES[name] ?? ENTITIES[name.toLowerCase()] ?? m))
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -595,11 +635,37 @@ export function withoutCopyNotes(body: string): string {
 }
 
 /**
+ * True when a body is a Government Publishing Office hearing record, not a
+ * description: the fields of a govinfo.gov page for a congressional hearing
+ * copied into the Internet Archive's description, "Government Publishing
+ * Office U.S. Congress Senate Committee on Judiciary CONFIRMATION HEARINGS ON
+ * FEDERAL APPOINTMENTS Date(s) Held: 2002-05-09, 2002-05-23 107th Congress,
+ * 2nd Session GPO Document Source: CHRG-107shrg86939 Superintendents of
+ * Documents ID: Y 4.J 89/2 Related Items:", sometimes with the witnesses'
+ * names and affiliations between the ID and "Related Items:" and the bills
+ * after it. Every field is in the title, the date or the identifier already,
+ * and what is left names people without saying anything about the hearing;
+ * the catalogue rule does not see it because the committee, the title and the
+ * witness list put many words between the few labels. The rule asks for both
+ * signs: the body starts with the publisher's name and carries the "GPO
+ * Document Source:" field. On the live Commons of 15 December 2026 (24,636
+ * atoms) that is exactly the 13 archive_org records stored since 27 November
+ * (3 of them served as verified) and no atom of any other source.
+ */
+export const HEARING_RECORD_START_RE = /^Government Publishing Office\b/;
+export const HEARING_RECORD_FIELD_RE = /\bGPO Document Source: /;
+
+export function isHearingRecord(body: unknown): boolean {
+  const b = clean(body);
+  return HEARING_RECORD_START_RE.test(b) && HEARING_RECORD_FIELD_RE.test(b);
+}
+
+/**
  * True when an atom would carry no knowledge: its body is a label, one word
  * or one line repeated, a notice that points elsewhere (isLinkNotice), a
  * catalogue record (isCatalogueRecord), a shelf mark (isShelfMark), a rights
  * notice (isRightsNotice), a file record (isFileRecord), an item record
- * (isItemRecord), a mirrored library record (isLibraryRecord), or says nothing beyond the title, the authors, a
+ * (isItemRecord), a mirrored library record (isLibraryRecord), a hearing record (isHearingRecord), or says nothing beyond the title, the authors, a
  * physical description (withoutPhysicalDescription) and the cataloguer's notes on the copy (withoutCopyNotes).
  * The Internet Archive search returns many uploads whose description is the
  * identifier, a file name or a word typed twice ("new book new book", "fhfh
@@ -626,6 +692,7 @@ export function isStub(title: unknown, summary: unknown, content: unknown, autho
   if (isFileRecord(body)) return true;
   if (isItemRecord(body)) return true;
   if (isLibraryRecord(body)) return true;
+  if (isHearingRecord(body)) return true;
   // What the body says once the physical description, the cataloguer's notes, the title, the authors and the upload credits are taken out of it.
   let rest = ' ' + withoutCopyNotes(withoutPhysicalDescription(body)).toLowerCase() + ' ';
   const names = [title, ...(Array.isArray(authors) ? authors : [])].map(x => clean(x).toLowerCase()).filter(x => x.length >= 3);

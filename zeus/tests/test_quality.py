@@ -82,7 +82,7 @@ def test_usable_atoms_drops_duplicates_stubs_and_housekeeping_once_each_and_keep
     town = {"id": "t1", "title": "Ehnen", "summary": "Ehnen: town.", "content": "Ehnen. town. Described in 10 Wikimedia projects.", "source": "wikidata"}
     kept, counts = quality.usable_atoms([good, stub, dict(good), cat, town, dict(stub)])
     assert [a["id"] for a in kept] == ["g1", "t1"]
-    assert counts == {"duplicate": 2, "stub": 1, "email": 0, "court_record": 0, "housekeeping": 1, "stub_by_rule": {"label": 1}}
+    assert counts == {"duplicate": 2, "stub": 1, "email": 0, "court_record": 0, "housekeeping": 1, "stub_by_rule": {"label": 1}, "text_cleaned": 0}
     # a non-wikidata atom is never judged by the wikidata rule
     wiki_cat = dict(cat, id="w1", source="wikipedia", summary="Category:Births in Ivrea is a category page on Wikipedia that groups the people born in Ivrea, in Piedmont.",
                     content="Category:Births in Ivrea is a category page on Wikipedia that groups the people born in Ivrea, in Piedmont. It has existed since 2006.")
@@ -547,3 +547,62 @@ def test_a_wikidata_atom_with_a_facts_sentence_is_knowledge_not_a_record():
     assert not quality.wikidata_housekeeping(title, quality.wikidata_description(a))
     # a housekeeping item is still read as one from the start of its description
     assert quality.wikidata_housekeeping("Category:Rivers", quality.wikidata_description({"title": "Category:Rivers", "summary": "Category:Rivers: Wikimedia category."}))
+
+
+HEARING_RECORDS = [
+    ("CONFIRMATION HEARINGS ON FEDERAL APPOINTMENTS", "Government Publishing Office U.S. Congress Senate Committee on Judiciary CONFIRMATION HEARINGS ON FEDERAL APPOINTMENTS Date(s) Held: 2002-05-09, 2002-05-23, 2002-06-13, 2002-06-27, 2002-07-23 107th Congress, 2nd Session GPO Document Source: CHRG-107shrg86939 Superintendents of Documents ID: Y 4.J 89/2 Related Items:"),
+    ("MIDNIGHT REGULATIONS: EXAMINING EXECUTIVE BRANCH OVERREACH", "Government Publishing Office U.S. Congress House of Representatives Committee on Science, Space, and Technology MIDNIGHT REGULATIONS: EXAMINING EXECUTIVE BRANCH OVERREACH Date(s) Held: 2016-02-10 114th Congress, 2nd Session GPO Document Source: CHRG-114hhrg20850 Superintendents of Documents ID: Y 4.SCI 2 Witnesses: Ms. Jane Doe, President, Alliance to Save Energy Mr. John Doe, Director of Regulator Policy, American Action Forum Related Items: Congressional Serial No. 114-60"),
+]
+
+
+def test_hearing_records_are_stubs():
+    for title, body in HEARING_RECORDS:
+        assert quality.is_hearing_record(body), body
+        assert quality.is_stub(title, body[:300], body), body
+        assert quality.stub_reason(title, body[:300], body) == "hearing_record", body
+
+
+def test_prose_about_the_publisher_and_a_citation_with_the_field_pass_the_hearing_record_rule():
+    assert not quality.is_hearing_record("Government Publishing Office is the federal agency that prints the Congressional Record. Its predecessor, the Government Printing Office, was created in 1860, and it has published the laws, hearings and reports of Congress since 1861.")
+    assert not quality.is_hearing_record("The transcript was cited by the court. GPO Document Source: CHRG-112shrg66052 is the identifier on govinfo.gov, where the full text of the hearing is open to anyone.")
+    assert not quality.is_hearing_record("")
+
+
+def test_without_invisibles_mirrors_clean():
+    # the same cases as tests/text_test.ts ("clean takes out the invisible characters ...")
+    w = quality.without_invisibles
+    assert w("an environ\u00admentally safe way") == "an environmentally safe way"
+    assert w("called Cyber \u200b\u200bBullying.") == "called Cyber Bullying."
+    assert w("https://www.clini\u200bcaltr\u200bials.gov; Unique") == "https://www.clinicaltrials.gov; Unique"
+    assert w("provincia de Salamanca\u200e, Espa\u00f1a") == "provincia de Salamanca, Espa\u00f1a"
+    assert w("\u202b\u0627\u0644\u0639\u062f\u062f\u202c 14") == "\u0627\u0644\u0639\u062f\u062f 14"
+    assert w("notated as \u2060F/C\u2060.") == "notated as F/C."
+    assert w("\ufeffA title") == "A title"
+    # joiners stay between two letters and go anywhere else; a Kannada virama is a mark, not punctuation
+    assert w("\u0645\u06cc\u200c\u0634\u0648\u062f. \u0628") == "\u0645\u06cc\u200c\u0634\u0648\u062f. \u0628"
+    assert w("\u0cb8\u0ccd\u200c\u0c97\u0cc6") == "\u0cb8\u0ccd\u200c\u0c97\u0cc6"
+    assert w("Czech language: \u200d he said") == "Czech language:  he said"
+    assert w("\u200cstart and end\u200d") == "start and end"
+    assert w("14\u200c15") == "1415"
+    assert w("\u00abMot\u200c\u00bb and \u201cword\u200d\u201d") == "\u00abMot\u00bb and \u201cword\u201d"
+    # Windows-1252 bytes stored as code points
+    assert w("with \x91High\x92 accuracy") == "with 'High' accuracy"
+    assert w("manuscript \x93Quantifying\x94 submitted") == 'manuscript "Quantifying" submitted'
+    assert w("Average (1980\x962010) annual") == "Average (1980-2010) annual"
+    assert w("Un roman de c\x9cur") == "Un roman de c\u0153ur"
+    assert w("and so on\x85 the end") == "and so on... the end"
+    assert w("a\x81b and c\x01d") == "a b and c d"
+    assert w("a\ufffdb") == "a\ufffdb"
+    assert w("Coral reefs recover after bleaching.") == "Coral reefs recover after bleaching."
+    assert w(None) == ""
+
+
+def test_usable_atoms_cleans_the_text_before_the_rules_read_it():
+    a = {"id": "x1", "source": "wikinews", "title": "A title", "summary": "an environ\u00admentally safe way to dispose of the waste", "content": ABS + " environ\u00admentally"}
+    b = {"id": "x2", "source": "wikinews", "title": "B", "summary": ABS, "content": ABS}
+    kept, counts = quality.usable_atoms([a, b])
+    assert counts["text_cleaned"] == 1
+    assert kept[0]["summary"] == "an environmentally safe way to dispose of the waste"
+    assert kept[0]["content"].endswith(" environmentally")
+    assert kept[1] is b
+    assert quality.with_text_cleaned(b) is b
