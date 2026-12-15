@@ -16,6 +16,8 @@ struct ChatView: View {
     /// The invite made from the toolbar or the Building with bar, shown in a sheet to copy or share.
     @State private var inviteLink: InviteLink?
     @State private var inviting = false
+    /// A feature the person may not have tried (FeatureTips), every couple of days.
+    @State private var featureTip: FeatureTips.Tip?
 
     private var conversation: LocalConversation? { model.conversation(conversationId) }
     private var status: String? { model.answering[conversationId] }
@@ -94,8 +96,29 @@ struct ChatView: View {
                 .onAppear { proxy.scrollTo("bottom", anchor: .bottom) }
             }
             Divider()
+            if let tip = featureTip {
+                MacTipCard(tip: tip, tryIt: { tryTip(tip) }, dismiss: { MacTips.finish(tip); featureTip = nil })
+                    .padding(.horizontal, 16).padding(.top, 8)
+                    .frame(maxWidth: 860)
+            }
             composer
                 .layoutPriority(1)
+        }
+        .task { featureTip = MacTips.start() }
+    }
+
+    /// "Try It" on a tip: does the thing where the Mac has one place for it, otherwise opens Settings.
+    private func tryTip(_ tip: FeatureTips.Tip) {
+        MacTips.finish(tip)
+        featureTip = nil
+        switch tip.action {
+        case .talk: TalkToOloController.shared.show(continuing: conversation?.serverId)
+        case .sources: searchWeb = true; composerFocused = true
+        case .build: draft = "Build me "; composerFocused = true
+        case .circles: model.openSubscribe()
+        case .language, .accessibility, .speakForMe, .braille, .heyOlo:
+            NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+        default: composerFocused = true
         }
     }
 
@@ -300,6 +323,7 @@ struct TurnView: View {
                 Text(turn.text).textSelection(.enabled)
                     .padding(.horizontal, 12).padding(.vertical, 8)
                     .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 12))
+                    .contextMenu { sentMenu }
                 if !turn.attachments.isEmpty {
                     Text(turn.attachments.joined(separator: ", ")).font(.caption).foregroundStyle(.secondary)
                 }
@@ -315,9 +339,17 @@ struct TurnView: View {
                         Text(turn.text).textSelection(.enabled)
                             .padding(.horizontal, 12).padding(.vertical, 8)
                             .background(Color.accentColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
+                            .contextMenu { sentMenu }
                         if !turn.attachments.isEmpty {
                             Text(turn.attachments.joined(separator: ", ")).font(.caption).foregroundStyle(.secondary)
                         }
+                        // What you sent can be copied too, as on the web and the iPhone.
+                        Button {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(turn.text, forType: .string)
+                        } label: { Image(systemName: "doc.on.doc").font(.caption) }
+                            .buttonStyle(.borderless).foregroundStyle(.secondary).help("Copy your message")
+                            .accessibilityLabel("Copy your message")
                     }
                 }
                 if Crisis.detect(turn.text) { CrisisBanner() }
@@ -508,6 +540,15 @@ struct TurnView: View {
             }
             footerRow
         }
+    }
+
+    /// Right click on a message that was sent: copy it, or have it said aloud (Speak for me's voice).
+    @ViewBuilder private var sentMenu: some View {
+        Button("Copy") {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(turn.text, forType: .string)
+        }
+        Button("Say It Aloud") { MacSpeakForMe.shared.say(turn.text) }
     }
 
     private var footerRow: some View {
