@@ -79,7 +79,9 @@ struct SubscribeView: View {
 
     private func planCard(_ product: Product) -> some View {
         let info = OloProduct.product(for: product.id)
-        let isCurrent = (model.entitlement?.subscribed ?? false) && model.entitlement?.tier == info?.tier
+        // Starter to Growth is an upgrade within the same subscription group: Apple moves the plan, never a second one.
+        let change = PlanChange.from(currentTier: model.entitlement?.tier, subscribed: model.entitlement?.subscribed ?? false, to: info?.tier ?? "")
+        let isCurrent = change == .current
         let busy = store.purchasing == product.id
         return VStack(alignment: .leading, spacing: 8) {
             Text(info?.name ?? product.displayName).font(.headline)
@@ -95,11 +97,12 @@ struct SubscribeView: View {
                 if busy {
                     ProgressView().controlSize(.small).frame(maxWidth: .infinity)
                 } else {
-                    Text(isCurrent ? "Current plan" : "Subscribe").frame(maxWidth: .infinity)
+                    Text(change.label(planName: info?.name ?? product.displayName)).frame(maxWidth: .infinity)
                 }
             }
             .buttonStyle(.borderedProminent)
             .disabled(store.purchasing != nil || isCurrent)
+            if let when = change.when { Text(when).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
         }
         .padding(16)
         .frame(maxWidth: .infinity, minHeight: 170, alignment: .leading)

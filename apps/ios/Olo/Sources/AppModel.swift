@@ -61,7 +61,21 @@ final class AppModel: ObservableObject {
         return d.string(forKey: "olo.tier") ?? "auto"
     }
     @Published var grounded: Bool = UserDefaults.standard.bool(forKey: "olo.sources") { didSet { UserDefaults.standard.set(grounded, forKey: "olo.sources") } }
-    @Published var brain: Bool = UserDefaults.standard.bool(forKey: "olo.brain") { didSet { UserDefaults.standard.set(brain, forKey: "olo.brain") } }
+    /// "Olo brain": whether questions from this account go to the Olo brain. The same choice as on the web and
+    /// the Mac (the account's brainSharing): read from the server, asked once when it was never made, and
+    /// saved to the account when the chip or the Settings switch changes it (AppModel+Everyone.swift).
+    @Published var brain: Bool = UserDefaults.standard.bool(forKey: "olo.brain") {
+        didSet {
+            UserDefaults.standard.set(brain, forKey: "olo.brain")
+            if !brainFromServer, brain != oldValue { saveBrainChoice(brain) }
+        }
+    }
+    /// Set while the account's choice is being applied, so reading it does not write it back.
+    var brainFromServer = false
+    /// The one-time question: may Olo add your questions to the Olo brain?
+    @Published var showBrainChoice = false
+    /// The feature tip on screen, if any (FeatureTips).
+    @Published var tip: FeatureTips.Tip?
     @Published var challenge: Bool = UserDefaults.standard.bool(forKey: "olo.challenge") { didSet { UserDefaults.standard.set(challenge, forKey: "olo.challenge") } }
     @Published var isPrivate = false {
         didSet {
@@ -169,6 +183,7 @@ final class AppModel: ObservableObject {
     func refreshProfile() async {
         guard api.token != nil else { return }
         if let p = try? await api.profile() { email = p.email }
+        await syncBrainChoice()
     }
 
     func requestCode(_ email: String) async -> String? {
@@ -183,6 +198,7 @@ final class AppModel: ObservableObject {
             self.email = s.user.email ?? email
             showSignIn = false
             await loadConversations()
+            await syncBrainChoice()
             await refreshEntitlement()
             await acceptPendingInvite()
             return nil
@@ -331,7 +347,12 @@ final class AppModel: ObservableObject {
             self.sending = false
             let flagged = outcome.verification?.flaggedCount ?? 0
             self.mood = outcome.text.isEmpty ? .idle : (flagged > 0 ? .unsure : .happy)
-            if !outcome.text.isEmpty { self.onAnswer?(outcome.text) }
+            if !outcome.text.isEmpty {
+                self.onAnswer?(outcome.text)
+                self.answerArrived()
+                // The names in the answer help the recogniser hear them next time (never from a private chat).
+                if !privateNow { RecognitionHints.remember(from: outcome.text) }
+            }
             try? await Task.sleep(nanoseconds: 2_500_000_000)
             if !self.sending { self.mood = .idle }
             if !privateNow { await self.loadConversations(); await self.refreshPeople() }

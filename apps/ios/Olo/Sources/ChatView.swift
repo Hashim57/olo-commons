@@ -7,12 +7,15 @@ struct ChatView: View {
     @EnvironmentObject var model: AppModel
     /// Switches to the Settings tab from the keyboard's toolbar.
     var showSettings: () -> Void = {}
+    /// Switches to the Library tab (a feature tip's "Try it" for Memory and Projects).
+    var showLibrary: () -> Void = {}
     @EnvironmentObject var voice: Voice
     @EnvironmentObject var hands: HandsFree
     @State private var draft = ""
     @State private var heyOloNote: String?
     @State private var showHistory = false
     @State private var pickingFiles = false
+    @State private var speakingForMe = false
     @FocusState private var focused: Bool
 
     private let starters = ["Build something", "Check it against sources", "Work through a decision"]
@@ -34,6 +37,17 @@ struct ChatView: View {
                     .padding(10).background(Color.accentColor.opacity(0.12))
                 }
                 TogetherBar()
+                if let suggestion = model.upgradeSuggestion {
+                    HStack(alignment: .top, spacing: 10) {
+                        Text(suggestion).font(.footnote).frame(maxWidth: .infinity, alignment: .leading)
+                        VStack(spacing: 6) {
+                            Button("See Growth") { model.showPlans = true }.font(.footnote.weight(.semibold)).buttonStyle(.borderedProminent).controlSize(.small)
+                            Button("Not now") { model.dismissUpgradeSuggestion() }.font(.caption)
+                        }
+                    }
+                    .padding(10).background(Color.accentColor.opacity(0.12))
+                }
+                if let tip = model.tip { tipCard(tip) }
                 if model.items.isEmpty { empty } else { thread }
                 composer
             }
@@ -60,6 +74,9 @@ struct ChatView: View {
                 }
             }
             .sheet(isPresented: $showHistory) { HistoryView() }
+            .sheet(isPresented: $speakingForMe) { NavigationStack { SpeakForMeView() } }
+            .sheet(isPresented: $model.showBrainChoice) { BrainChoiceSheet() }
+            .task { if model.tip == nil { model.startTips() } }
             .alert("Hey Olo", isPresented: Binding(get: { heyOloNote != nil }, set: { if !$0 { heyOloNote = nil } })) {
                 Button("Turn off", role: .destructive) { hands.heyOlo = false }
                 Button("OK", role: .cancel) {}
@@ -98,6 +115,42 @@ struct ChatView: View {
         case .listening, .heard: return "Hey Olo is listening. Tap to turn off."
         case .unavailable: return "Hey Olo cannot listen. Tap to see why."
         case .off, .starting: return "Hey Olo is on. Tap to turn off."
+        }
+    }
+
+    /// A feature the person may not have tried, every couple of days (FeatureTips).
+    private func tipCard(_ tip: FeatureTips.Tip) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "lightbulb").foregroundStyle(Color.accentColor).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(tip.title).font(.footnote.weight(.semibold))
+                Text(tip.body).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Button("Try it") { tryTip(tip) }.font(.footnote.weight(.semibold)).padding(.top, 2)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Button { model.finishTip() } label: { Image(systemName: "xmark").font(.caption) }
+                .buttonStyle(.borderless).accessibilityLabel("Dismiss the tip")
+        }
+        .padding(10)
+        .background(Color.accentColor.opacity(0.08))
+        .accessibilityElement(children: .contain)
+    }
+
+    private func tryTip(_ tip: FeatureTips.Tip) {
+        model.finishTip()
+        switch tip.action {
+        case .talk: hands.openTalk(conversationId: model.isPrivate ? nil : model.conversationId)
+        case .heyOlo: hands.heyOlo = true
+        case .deep: model.tier = "high"; focused = true
+        case .sources: model.grounded = true; focused = true
+        case .build: draft = "Build me "; focused = true
+        case .privateChat: model.newConversation(); model.isPrivate = true
+        case .organise: showHistory = true
+        case .speakForMe: speakingForMe = true
+        case .circles: model.showPlans = true
+        case .memory, .projects: showLibrary()
+        case .export: model.banner = "Tap the share button at the top of a conversation to export it as PDF, Word, Markdown or CSV."
+        case .language, .accessibility, .braille: showSettings()
         }
     }
 
@@ -174,6 +227,8 @@ struct ChatView: View {
                     Button { focused = false; hands.look = LookRequest(mode: .factCheck) } label: { Label("Fact-check a photo", systemImage: "photo") }
                     Button { focused = false; hands.look = LookRequest(mode: .ask, start: .camera) } label: { Label("Point and ask", systemImage: "camera") }
                     Button { focused = false; hands.liveCheck = true } label: { Label("Live check a conversation", systemImage: "checkmark.bubble") }
+                    Divider()
+                    Button { focused = false; speakingForMe = true } label: { Label("Speak for me", systemImage: "person.wave.2") }
                 } label: {
                     Image(systemName: "plus.circle").font(.system(size: 32))
                 }
@@ -262,12 +317,14 @@ struct MessageView: View {
                 Text(author).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 Text(item.text).padding(.horizontal, 14).padding(.vertical, 10)
                     .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 16))
+                    .contextMenu { sentMenu }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         } else if item.role == "user" {
             VStack(alignment: .trailing, spacing: 4) {
                 Text(item.text).padding(.horizontal, 14).padding(.vertical, 10)
                     .background(Color.accentColor.opacity(0.16), in: RoundedRectangle(cornerRadius: 16))
+                    .contextMenu { sentMenu }
                 if !item.attached.isEmpty {
                     Label(item.attached.joined(separator: ", "), systemImage: "paperclip").font(.caption).foregroundStyle(.secondary).lineLimit(2)
                 }
@@ -304,6 +361,15 @@ struct MessageView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    /// Press and hold a message that was sent: copy it, ask it again, or have it said aloud.
+    @ViewBuilder private var sentMenu: some View {
+        Button { UIPasteboard.general.string = item.text } label: { Label("Copy", systemImage: "doc.on.doc") }
+        if item.author == nil {
+            Button { model.ask(item.text) } label: { Label("Ask again", systemImage: "arrow.clockwise") }.disabled(model.sending)
+        }
+        Button { SpeakForMe.shared.say(item.text) } label: { Label("Say it aloud", systemImage: "speaker.wave.2") }
     }
 
     private func verdicts(_ v: AnswerVerification) -> some View {
@@ -354,16 +420,38 @@ struct MessageView: View {
     }
 }
 
+/// Your conversations: search, pinned first, then each group, then the rest, newest first. Press and
+/// hold (or swipe) a conversation to pin it, put it in a group, or delete it. The same organisation as
+/// the web and the Mac (chat.updateConversationOrganization), so a chat pinned here is pinned there.
 struct HistoryView: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+    @State private var naming: Conversation?
+    @State private var groupName = ""
+    @State private var deleting: Conversation?
+    @State private var collapsed: Set<String> = []
+
+    private var matching: [Conversation] {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        let list = q.isEmpty ? model.conversations : model.conversations.filter {
+            $0.title.localizedCaseInsensitiveContains(q) || ($0.folder ?? "").localizedCaseInsensitiveContains(q)
+        }
+        return list.sorted { $0.updatedAt > $1.updatedAt }
+    }
+    private var pinned: [Conversation] { matching.filter(\.isPinned) }
+    private func inGroup(_ g: String) -> [Conversation] { matching.filter { !$0.isPinned && $0.folder == g } }
+    private var ungrouped: [Conversation] { matching.filter { !$0.isPinned && ($0.folder ?? "").isEmpty } }
+
     var body: some View {
         NavigationStack {
             List {
                 if model.conversations.isEmpty {
                     Text("Your conversations will appear here.").foregroundStyle(.secondary)
+                } else if matching.isEmpty {
+                    Text("No conversation matches \"\(query)\".").foregroundStyle(.secondary)
                 }
-                if !model.sharedWithMe.isEmpty {
+                if !model.sharedWithMe.isEmpty && query.isEmpty {
                     Section("Shared with you") {
                         ForEach(model.sharedWithMe) { s in
                             Button {
@@ -377,18 +465,87 @@ struct HistoryView: View {
                         }
                     }
                 }
-                ForEach(model.conversations) { c in
-                    Button {
-                        Task { await model.open(c); dismiss() }
-                    } label: {
-                        Text(c.title).lineLimit(2).foregroundStyle(.primary)
+                if !pinned.isEmpty {
+                    Section { ForEach(pinned) { row($0) } } header: { Label("Pinned", systemImage: "pin.fill") }
+                }
+                ForEach(model.groups, id: \.self) { group in
+                    let items = inGroup(group)
+                    if !items.isEmpty {
+                        Section {
+                            if !collapsed.contains(group) { ForEach(items) { row($0) } }
+                        } header: {
+                            Button {
+                                if collapsed.contains(group) { collapsed.remove(group) } else { collapsed.insert(group) }
+                            } label: {
+                                HStack {
+                                    Label(group, systemImage: "folder")
+                                    Spacer()
+                                    Text("\(items.count)").foregroundStyle(.secondary)
+                                    Image(systemName: collapsed.contains(group) ? "chevron.right" : "chevron.down").font(.caption)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("\(group), \(items.count) conversations, \(collapsed.contains(group) ? "collapsed" : "expanded")")
+                        }
                     }
                 }
+                if !ungrouped.isEmpty {
+                    Section(pinned.isEmpty && model.groups.isEmpty ? "" : "Other conversations") { ForEach(ungrouped) { row($0) } }
+                }
             }
+            .searchable(text: $query, prompt: "Search conversations")
             .navigationTitle("Conversations")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
+                ToolbarItem(placement: .primaryAction) {
+                    Button { model.newConversation(); dismiss() } label: { Image(systemName: "square.and.pencil") }.accessibilityLabel("New conversation")
+                }
+            }
+            .refreshable { await model.loadConversations() }
             .task { await model.loadConversations(); await model.loadSharedWithMe() }
+            .alert("Put in a group", isPresented: Binding(get: { naming != nil }, set: { if !$0 { naming = nil } })) {
+                TextField("Group name", text: $groupName)
+                Button("Save") { if let c = naming { model.move(c, to: groupName) }; naming = nil }
+                Button("Cancel", role: .cancel) { naming = nil }
+            } message: { Text("Groups keep related conversations together, here and on your other devices.") }
+            .confirmationDialog("Delete this conversation?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
+                Button("Delete", role: .destructive) { if let c = deleting { model.delete(c) }; deleting = nil }
+                Button("Cancel", role: .cancel) { deleting = nil }
+            } message: { Text("It is deleted from the web and your Mac too. This cannot be undone.") }
+        }
+    }
+
+    private func row(_ c: Conversation) -> some View {
+        Button {
+            Task { await model.open(c); dismiss() }
+        } label: {
+            HStack(spacing: 8) {
+                if c.isPinned { Image(systemName: "pin.fill").font(.caption2).foregroundStyle(.orange).accessibilityHidden(true) }
+                Text(c.title).lineLimit(2).foregroundStyle(.primary)
+                Spacer(minLength: 0)
+                if c.id == model.conversationId { Image(systemName: "checkmark").font(.caption).foregroundStyle(Color.accentColor).accessibilityLabel("Open now") }
+            }
+        }
+        .swipeActions(edge: .leading) {
+            Button { model.setPinned(c, !c.isPinned) } label: { Label(c.isPinned ? "Unpin" : "Pin", systemImage: c.isPinned ? "pin.slash" : "pin") }.tint(.orange)
+        }
+        .swipeActions(edge: .trailing) {
+            Button(role: .destructive) { deleting = c } label: { Label("Delete", systemImage: "trash") }
+            Button { groupName = c.folder ?? ""; naming = c } label: { Label("Group", systemImage: "folder") }.tint(.indigo)
+        }
+        .contextMenu {
+            Button { model.setPinned(c, !c.isPinned) } label: { Label(c.isPinned ? "Unpin" : "Pin", systemImage: c.isPinned ? "pin.slash" : "pin") }
+            Menu {
+                ForEach(model.groups.filter { $0 != c.folder }, id: \.self) { g in
+                    Button(g) { model.move(c, to: g) }
+                }
+                Button { groupName = ""; naming = c } label: { Label("New group", systemImage: "folder.badge.plus") }
+                if c.folder != nil { Button { model.move(c, to: nil) } label: { Label("Take out of \(c.folder ?? "the group")", systemImage: "folder.badge.minus") } }
+            } label: { Label("Move to group", systemImage: "folder") }
+            Button { UIPasteboard.general.string = c.title } label: { Label("Copy title", systemImage: "doc.on.doc") }
+            Divider()
+            Button(role: .destructive) { deleting = c } label: { Label("Delete", systemImage: "trash") }
         }
     }
 }

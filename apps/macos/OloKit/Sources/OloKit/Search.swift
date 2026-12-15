@@ -11,15 +11,63 @@ public enum Tokenizer {
     public static func tokens(_ text: String) -> [String] {
         var out: [String] = []
         var current = ""
+        func flush() {
+            guard !current.isEmpty else { return }
+            out.append(contentsOf: unspaced(current))
+            current = ""
+        }
         for scalar in text.lowercased().unicodeScalars {
             if CharacterSet.alphanumerics.contains(scalar) {
                 current.unicodeScalars.append(scalar)
-            } else if !current.isEmpty {
-                out.append(current); current = ""
+            } else {
+                flush()
             }
         }
-        if !current.isEmpty { out.append(current) }
+        flush()
         return out.filter { $0.count >= 2 && !stopwords.contains($0) }
+    }
+
+    /// Chinese, Japanese, Korean and Thai are written without spaces between words, so a whole
+    /// sentence used to come back as one "word" and could never match anything shorter (Abstain
+    /// then hid every sentence of a Japanese answer as unchecked). A run in those scripts is read as
+    /// its overlapping pairs of characters, the usual way to index such text without a dictionary;
+    /// Latin, Cyrillic and other spaced scripts are unchanged.
+    static func unspaced(_ word: String) -> [String] {
+        let chars = Array(word)
+        guard chars.contains(where: isUnspacedScript) else { return [word] }
+        var out: [String] = []
+        var run: [Character] = []
+        var other = ""
+        func endRun() {
+            if run.count == 1 { out.append(String(run)) }
+            else if run.count > 1 { for i in 0..<(run.count - 1) { out.append(String(run[i...(i + 1)])) } }
+            run = []
+        }
+        for c in chars {
+            if isUnspacedScript(c) {
+                if !other.isEmpty { out.append(other); other = "" }
+                run.append(c)
+            } else {
+                endRun()
+                other.append(c)
+            }
+        }
+        endRun()
+        if !other.isEmpty { out.append(other) }
+        return out
+    }
+
+    static func isUnspacedScript(_ c: Character) -> Bool {
+        guard let v = c.unicodeScalars.first?.value else { return false }
+        return (0x3040...0x30FF).contains(v)      // Hiragana, Katakana
+            || (0x3400...0x4DBF).contains(v)      // CJK extension A
+            || (0x4E00...0x9FFF).contains(v)      // CJK unified ideographs
+            || (0xF900...0xFAFF).contains(v)      // CJK compatibility ideographs
+            || (0xAC00...0xD7AF).contains(v)      // Hangul syllables
+            || (0x0E00...0x0E7F).contains(v)      // Thai
+            || (0x0E80...0x0EFF).contains(v)      // Lao
+            || (0x1780...0x17FF).contains(v)      // Khmer
+            || (0x1000...0x109F).contains(v)      // Myanmar
     }
 }
 
@@ -80,6 +128,18 @@ public enum Sentences {
         var i = 0
         while i < chars.count {
             let c = chars[i]
+            // Chinese and Japanese end a sentence with a full-width stop and write the next one straight on.
+            if c == "\u{3002}" || c == "\u{FF01}" || c == "\u{FF1F}" {
+                var j = i + 1
+                while j < chars.count, "\u{300D}\u{300F}\u{FF09}\"')".contains(chars[j]) { j += 1 }
+                let s = String(chars[start..<j]).trimmingCharacters(in: .whitespacesAndNewlines)
+                if !s.isEmpty { out.append(s) }
+                var k = j
+                while k < chars.count, chars[k].isWhitespace { k += 1 }
+                start = k
+                i = k
+                continue
+            }
             if c == "." || c == "!" || c == "?" {
                 var j = i + 1
                 while j < chars.count, "\"')]".contains(chars[j]) { j += 1 }

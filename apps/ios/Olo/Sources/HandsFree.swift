@@ -277,6 +277,18 @@ final class HandsFree: ObservableObject {
             case .woke:
                 // Felt the moment the name is recognised, before the spoken cue.
                 if haptics, foreground { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+                // "Hey Olo" is heard in English, but a question in German heard by an English recogniser
+                // comes out as English nonsense. When Olo works in another language, the wake listener
+                // hands over to Quick Ask, which says "Go ahead, I'm listening." and listens in the
+                // person's language; Hey Olo listens again when Quick Ask is done.
+                if foreground, !OloLanguage.isEnglish(VoiceLanguage.listeningLocale().identifier) {
+                    clearTimers()
+                    tracker.rearm()
+                    voice.stopListening(notify: false)
+                    // Opening Quick Ask stops the wake listener and restarts it when Quick Ask closes (refresh()).
+                    openQuickAsk(question: "", listen: true, cue: true)
+                    return
+                }
                 ackTimer?.cancel()
                 ackTimer = after(HandsFree.ackAfter) { [weak self] in
                     guard let self, self.tracker.phase == .capturing, self.tracker.question.isEmpty else { return }

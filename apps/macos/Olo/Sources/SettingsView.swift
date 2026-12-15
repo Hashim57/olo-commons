@@ -64,6 +64,7 @@ struct SettingsView: View {
     var body: some View {
         TabView {
             GeneralSettings().tabItem { Label("General", systemImage: "gearshape") }
+            EveryoneSettings().tabItem { Label("Language and Access", systemImage: "globe") }
             FolderSettings().tabItem { Label("Folders", systemImage: "folder") }
             OfflineSettings().tabItem { Label("Offline", systemImage: "wifi.slash") }
             AccountSettings().tabItem { Label("Account", systemImage: "person.crop.circle") }
