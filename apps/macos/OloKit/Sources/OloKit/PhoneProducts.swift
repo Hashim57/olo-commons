@@ -14,3 +14,45 @@ extension OloProduct {
 
     public static func phoneProduct(for id: String) -> OloProduct? { phone.first { $0.id == id } }
 }
+
+/// Moving between plans. Both plans of each app sit in one App Store subscription group, so buying the
+/// other one is a change of plan, not a second subscription: Apple moves the person up at once (with a
+/// prorated refund of what is left) or down at the next renewal.
+public enum PlanChange: Equatable, Sendable {
+    case current, upgrade, downgrade, subscribe
+
+    static let rank: [String: Int] = ["free": 0, "starter": 1, "growth": 2, "enterprise": 3]
+
+    /// How a plan of `productTier` relates to the person's plan now.
+    public static func from(currentTier: String?, subscribed: Bool, to productTier: String) -> PlanChange {
+        guard subscribed, let currentTier, let now = rank[currentTier], now > 0 else { return .subscribe }
+        let target = rank[productTier] ?? 0
+        if target == now { return .current }
+        return target > now ? .upgrade : .downgrade
+    }
+
+    /// The button's words.
+    public func label(planName: String) -> String {
+        switch self {
+        case .current: return "Current plan"
+        case .upgrade: return "Upgrade to \(planName)"
+        case .downgrade: return "Switch to \(planName)"
+        case .subscribe: return "Subscribe"
+        }
+    }
+
+    /// The line under the button saying when the change takes effect.
+    public var when: String? {
+        switch self {
+        case .upgrade: return "Starts now. The App Store refunds what is left of your current plan."
+        case .downgrade: return "Starts when your current plan renews."
+        default: return nil
+        }
+    }
+
+    /// Time to suggest moving up: under a tenth of the month's messages left on a paid plan below Growth.
+    public static func shouldSuggestUpgrade(tier: String, subscribed: Bool, remaining: Int, limit: Int) -> Bool {
+        guard subscribed, (rank[tier] ?? 0) == 1, limit > 0 else { return false }
+        return Double(remaining) / Double(limit) < 0.1
+    }
+}
