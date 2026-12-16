@@ -80,7 +80,12 @@ LIBRARY_DETAILS_RE = re.compile(r"(?:^|\s)M\u00e1s detalles\b")
 LIBRARY_FAMA_FIELD_RE = re.compile(r"\b(?:SIGNATURA|DESCR\. F\u00cdSICA|CLASIFICAC\.|PUBLICACI\u00d3N)\s|\bCat\u00e1logo Fama\b")
 LIBRARY_FAMA_MIN_FIELDS = 2   # a body with this many distinct Fama fields is the catalogue page even without its "Mas detalles" button
 
-PHYSICAL_RE = re.compile(r"^(?:[xivlc]+, )?(?:\d+ (?:p\.|pages?|v\.|volumes?|leaves)|volumes?|\d+ (?:volume|guide|portfolio) \((?:unpaged|\d+ p\.?)\))(?: of plates)?[^A-Za-z0-9]*(?:(?:ill\.?|illustrations|col\.|colou?r|maps?|ports?\.?|facsims?\.?|music|charts?|plates)[^A-Za-z0-9]*)*(?:\d+(?: x \d+)? cm\.?)?", re.I)
+# The groups of a pagination ("xlviii, 1021, [1] pages", "viii, 379 p., [5] leaves of plates", "4 t. en 2 v.", "3 volumes in 6"), as the
+# ingester reads them since 16 December 2026 (PAGINATION_GROUP, PAGINATION_UNIT and PAGINATION in text.ts).
+PAGINATION_GROUP = r"\[?(?:\d+|[xivlc]+)\]?"
+PAGINATION_UNIT = r"(?:p\.|pages?|v\.|t\.|volumes?|leaves|h\.|unnumbered (?:pages?|leaves))"
+PAGINATION = rf"(?:{PAGINATION_GROUP}, )*{PAGINATION_GROUP} {PAGINATION_UNIT}(?: of plates)?(?: (?:en|in) \d+(?: v\.)?)?"
+PHYSICAL_RE = re.compile(rf"^(?:{PAGINATION}(?:, {PAGINATION})*|volumes?|\d+ (?:volume|guide|portfolio) \((?:unpaged|\d+ p\.?)\))[^A-Za-z0-9]*(?:(?:ill\.?|illustrations|col\.|colou?r|maps?|ports?\.?|facsims?\.?|music|charts?|plates)[^A-Za-z0-9]*)*(?:\d+(?: x \d+)? cm\.?)?", re.I)
 CATALOGUE_NOTES_RE = re.compile(r"\bIncludes? (?:bibliographical references?|bibliography|bibliographies|index(?:es)?|discography|filmography)(?: \((?:p\.|pages?)? ?[\d, -]+\))?(?: and index(?:es)?)?\.?|\bBibliography: (?:p\.|pages?) [\d, -]+\.?", re.I)
 
 NAMESPACE_RE = re.compile(r"^(Category|Template|Module|Wikipedia|Portal|Help|MediaWiki|File|Draft|Book|Wikidata|Property|Lexeme):", re.I)
@@ -235,6 +240,27 @@ def is_hearing_record(body):
     return bool(HEARING_RECORD_START_RE.match(b) and HEARING_RECORD_FIELD_RE.search(b))
 
 
+# A catalogue's contents note for a work in volumes (VOLUME_MARK_RE, VOLUME_SEPARATOR_RE and CONTENTS_LABEL_RE in text.ts): parts
+# divided by the MARC double dash, each starting with a volume mark ("v. 1.", "Vol.1:", "T. II (", "v. 4, pt. 1.", "Appendix to volume 1.").
+VOLUME_MARK_RE = re.compile(r"^(?:(?:v|vols?|t|pt|bd|no)\.? ?(?:\d+|[IVXLC]+)(?:-(?:\d+|[IVXLC]+))?(?:, pt\.? ?\d+)?(?:[.:]|(?= \())|(?:appendix|supplement|index|atlas)(?: to (?:v|vol|volume)\.? ?\d+)?[.:])", re.I)
+VOLUME_SEPARATOR_RE = re.compile(r"\s*--\s*")
+CONTENTS_LABEL_RE = re.compile(r"^[A-Za-z]+(?: [a-z]+){0,2}: ")
+
+
+def is_volume_list(body):
+    """Mirror of isVolumeList in text.ts: a contents note for a work in volumes stored as the whole description ("v. 1.
+    A-Hezekiah -- v. 2. Hi-Rossini -- v. 3. Rossmann-Zwyssig"). Once the physical description, the catalogue notes and one
+    leading label ("Contiene:") are off, two or more parts divided by the double dash, every one starting with a volume
+    mark. A note that mentions volumes in a sentence or a list divided by semicolons is kept. The 5 on the live Commons of
+    16 December 2026 were all archive_org."""
+    b = clean(body)
+    m = PHYSICAL_RE.match(b)
+    rest = b[m.end():] if m and m.group(0).strip() else b
+    rest = CONTENTS_LABEL_RE.sub("", re.sub(r"^[^A-Za-z0-9\[]+", "", clean(CATALOGUE_NOTES_RE.sub(" ", rest))), 1)
+    parts = [p.strip() for p in VOLUME_SEPARATOR_RE.split(rest) if p.strip()]
+    return len(parts) >= 2 and all(VOLUME_MARK_RE.match(p) for p in parts)
+
+
 def without_physical_description(body):
     """A body with its library physical description and catalogue notes taken out ("ix, 203 pages : 24 cm Includes
     bibliographical references and index" becomes ""); a body with no physical description comes back unchanged."""
@@ -298,7 +324,7 @@ def without_copy_notes(body):
     return clean(CATALOGUE_NOTES_RE.sub(" ", "".join(parts)))
 
 
-STUB_RULES = ("empty", "label", "repeat", "link_notice", "catalogue_record", "shelf_mark", "rights_notice", "file_record", "item_record", "library_record", "hearing_record", "no_rest")
+STUB_RULES = ("empty", "label", "repeat", "link_notice", "catalogue_record", "shelf_mark", "rights_notice", "file_record", "item_record", "library_record", "hearing_record", "volume_list", "no_rest")
 
 
 def stub_reason(title, summary, content, authors=None):
@@ -306,8 +332,9 @@ def stub_reason(title, summary, content, authors=None):
     ingester's order (isStub in text.ts), so the first that fires is named: "empty" (no body), "label" (fewer than
     STUB_MIN_DISTINCT different words), "repeat" (one line written over and over), "link_notice", "catalogue_record",
     "shelf_mark", "rights_notice", "file_record", "item_record", "library_record" (a Library of Congress page copied by a
-    mirror), "hearing_record" (a Government Publishing Office hearing page copied the same way), and "no_rest" (nothing beyond the title, the authors, a physical description and the cataloguer's notes on
-    the copy, without_copy_notes)."""
+    mirror), "hearing_record" (a Government Publishing Office hearing page copied the same way), "volume_list" (a contents
+    note for a work in volumes), and "no_rest" (nothing beyond the title, the authors, a physical description and the
+    cataloguer's notes on the copy, without_copy_notes)."""
     s, c = clean(summary), clean(content)
     body = c if len(c) >= len(s) else s
     if not body:
@@ -334,6 +361,8 @@ def stub_reason(title, summary, content, authors=None):
         return "library_record"
     if is_hearing_record(body):
         return "hearing_record"
+    if is_volume_list(body):
+        return "volume_list"
     rest = " " + without_copy_notes(without_physical_description(body)).lower() + " "
     for name in [title] + list(authors or []):
         n = clean(name).lower()

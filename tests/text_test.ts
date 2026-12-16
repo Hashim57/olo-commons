@@ -1,6 +1,6 @@
 // deno test tests/
 import { assert, assertEquals } from './_assert.ts';
-import { clean, delatex, distinctWords, hasEmailAddress, isCatalogueRecord, isCourtRecord, isFileRecord, isHearingRecord, isItemRecord, isLibraryRecord, isLinkNotice, isRightsNotice, isShelfMark, isStub, joinParts, oncely, SCAN_NOTICE_RE, UPLOAD_CREDIT_RE, withoutCopyNotes, withoutFootnoteMarks, withoutInvisibles, withoutMaintenanceTags, withoutBrokenWikiLinks, withoutPhysicalDescription, withoutScanNotice, withoutUploadCredit, words } from '../functions/olo-ingest/text.ts';
+import { clean, delatex, distinctWords, hasEmailAddress, isCatalogueRecord, isCourtRecord, isFileRecord, isHearingRecord, isItemRecord, isVolumeList, isLibraryRecord, isLinkNotice, isRightsNotice, isShelfMark, isStub, joinParts, oncely, SCAN_NOTICE_RE, UPLOAD_CREDIT_RE, withoutCopyNotes, withoutFootnoteMarks, withoutInvisibles, withoutMaintenanceTags, withoutBrokenWikiLinks, withoutPhysicalDescription, withoutScanNotice, withoutUploadCredit, words } from '../functions/olo-ingest/text.ts';
 
 Deno.test('clean strips tags, decodes entities and collapses whitespace', () => {
   assertEquals(clean('<p>Tom &amp; Jerry</p>\n\n  <b>run</b>'), 'Tom & Jerry run');
@@ -463,6 +463,44 @@ Deno.test('withoutPhysicalDescription: a body that is only pagination, size and 
     assert(isStub('Some scanned book', r, r), r);
   }
   assertEquals(withoutPhysicalDescription('ix, 203 pages : 24 cm Includes bibliographical references and index'), '');
+});
+
+Deno.test('withoutPhysicalDescription reads the bracketed, Spanish and "in" paginations the Archive sends', () => {
+  // the 11 shapes on the Commons of 16 December 2026 that the earlier pattern did not read
+  assertEquals(withoutPhysicalDescription('xlviii, 1021, [1] pages ; 23 cm "List of fuller titles of books quoted in the glossary": pages xxvii-xlvii'), '"List of fuller titles of books quoted in the glossary": pages xxvii-xlvii');
+  assertEquals(withoutPhysicalDescription('viii, 379 p., [5] leaves of plates : From ms. 119 D 44 in the Earl of Macclesfield\'s library'), 'From ms. 119 D 44 in the Earl of Macclesfield\'s library');
+  assertEquals(withoutPhysicalDescription('4 t. en 2 v. ; 27 cm Contiene: Vol.1: T. I (1847. XI, 310 p.)'), 'Contiene: Vol.1: T. I (1847. XI, 310 p.)');
+  assertEquals(withoutPhysicalDescription('3 volumes in 6 : 28 cm Augusta Co. originally included all of West Virginia'), 'Augusta Co. originally included all of West Virginia');
+  assertEquals(withoutPhysicalDescription('2 volumes in 1. 23 cm "Prolégomènes de la version du Talmud": v. 1, p. [1]-232'), '"Prolégomènes de la version du Talmud": v. 1, p. [1]-232');
+  assertEquals(withoutPhysicalDescription('[28] p. : 23 cm Ridder Joris wil Kleine Ridder leren zwaardvechten.'), 'Ridder Joris wil Kleine Ridder leren zwaardvechten.');
+  assertEquals(withoutPhysicalDescription('348 pages, 1 unnumbered page : 22 cm 500 recipes, those appearing in the 1988 edition'), '500 recipes, those appearing in the 1988 edition');
+  // the rest is only measured, never stored, so the bracket the pattern eats after the plates does not matter
+  assertEquals(withoutPhysicalDescription('[6], cxx, 867, [1], 15, [1] pages, 3 unnumbered leaves of plates ([16] pages at end advertisements) : 27 cm Includes index'), '16] pages at end advertisements) : 27 cm');
+  // a body that does not start with a pagination comes back as it was
+  assertEquals(withoutPhysicalDescription('Two volumes of letters, the first written in 1847.'), 'Two volumes of letters, the first written in 1847.');
+});
+
+Deno.test('isVolumeList: a contents note for a work in volumes, stored as the whole description, is a stub', () => {
+  // the five on the Commons of 16 December 2026, all archive_org
+  const lists = [
+    'v. 1. A-Hezekiah -- v. 2. Hi-Rossini -- v. 3. Rossmann-Zwyssig -- v. 4. Supplement Special edition Issued in 13 parts, 1908-16',
+    '4 t. en 2 v. ; 27 cm Contiene: Vol.1: T. I (1847. XI, 310 p.) -- T. II (1847. 312 p., [2] h. lám. pleg.) -- Vol.2: T. III (1848. VIII, 9-306 p.) -- T. IV (1848. 390 p.)',
+    'Includes indexes. v. 1. General introduction. Alphonsus. A looking glasse. Orlando Furioso. Notes to plays -- v. 2. Frier Bacon and frier bongay. James the fourth. The pinner of Wakefield',
+    '4 volumes in 5 : 24 cm + Vol. 1. History and climatology -- v. 2. Population and mortality -- v. 4, pt. 1. Social and judicial statistics -- v. 4, pt. 2. Schools, universities -- Appendix to volume 1. Organization, census acts and regulations',
+    'Vol. 2., "Mit Beiträgen von ... Ferdinand Haug." T.1. Das badische Oberland.--T.2. Das badische Unterland',
+  ];
+  for (const body of lists) {
+    assertEquals(isVolumeList(body), true, body);
+    assertEquals(isStub('Catalogue of the collection', body.slice(0, 300), body), true, body);
+  }
+  // a note that mentions volumes in a sentence, a list divided by semicolons and an imprint that varies by volume are kept
+  assertEquals(isVolumeList('Vol. 3 accompanied by an Appendix Reissued in 1903 as Inscriptiones Graecae, consilio et auctoritate Academiae Litterarum Regiae Borussicae editae; v. 1 and v. 4, pt. 1 of the Corpus inscriptionum Atticarum became v. 1 of the Inscriptiones Graecae'), false);
+  assertEquals(isVolumeList('Vols. I-III edited by C.E. Doble; vols. IV-V, by D.W. Rannie; vols. VI-VIII edited under the superintendence of the committee of the Oxford historical society'), false);
+  assertEquals(isVolumeList('Includes bibliographical references Imprint varies: v. 2-7, Birmingham, E. Arber. --v. 8, Westminster, A. Constable Reproductions of original title-pages'), false);
+  assertEquals(isVolumeList('A projected fourth volume, which was to contain the Cyropaedia, has apparently not been published. v. 1. Hellenica -- v. 2. Hellenica books III-VII'), false);
+  assertEquals(isVolumeList('v. 1. A-Hezekiah'), false);
+  assertEquals(isVolumeList(''), false);
+  assertEquals(isVolumeList(null), false);
 });
 
 Deno.test('withoutPhysicalDescription: a record with a real summary after the measurements is kept', () => {
