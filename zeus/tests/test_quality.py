@@ -643,3 +643,25 @@ def test_physical_description_reads_bracketed_spanish_and_in_paginations():
     assert w("[28] p. : 23 cm Ridder Joris wil Kleine Ridder leren zwaardvechten.") == "Ridder Joris wil Kleine Ridder leren zwaardvechten."
     assert w("348 pages, 1 unnumbered page : 22 cm 500 recipes, those appearing in the 1988 edition") == "500 recipes, those appearing in the 1988 edition"
     assert w("Two volumes of letters, the first written in 1847.") == "Two volumes of letters, the first written in 1847."
+
+
+def test_upload_credits_mirror_the_ingester():
+    # the same cases as tests/text_test.ts ("isStub: a body that is the title and an upload credit is a stub")
+    ccr = "California Code of Regulations, (Vol. 20), Title 15, Crime Prevention and Corrections"
+    pro = ccr + " Uploaded by Public.Resource.Org. Please see our page on the California Building Standards Commission for more information on these documents."
+    assert quality.stub_reason(ccr, pro[:600], pro, ["State of California"]) == "no_rest"
+    google = "Book digitized by Google from the library of Harvard University and uploaded to the Internet Archive by user tpb."
+    assert quality.stub_reason("Su i principii direttivi di un nuovo Codice di procedura penale", google, google) == "no_rest"
+    tantric = "Collection of Tantric Works. Uploaded by Yogendra Sharma, 'Baglamukhi Rahasyam 1st Edition 1964 - Pitambara Peeth'"
+    assert quality.stub_reason("Baglamukhi Rahasyam 1st Edition 1964 Pitambara Peeth", tantric, tantric, ["Yogendra Sharma"]) == "no_rest"
+    # a real description with a credit after it is kept, and the credit alone is what the rule takes out
+    gimbels = "Gimbels, letter dated 26 November, 1958, to a customer about the delivery of a winter coat ordered from the catalogue, with the store manager's apology for the delay and a credit note for the postage. Digital copy created and uploaded by Gerard Arthus."
+    assert quality.stub_reason("Gimbels Letter 26 November 1958", gimbels, gimbels) is None
+    assert quality.without_upload_credit(gimbels) == gimbels.replace(" Digital copy created and uploaded by Gerard Arthus.", "")
+    for prose in [
+        "The plates were digitised by hand in 1990, and the text was checked against the first edition.",
+        "Games uploaded by human players of all levels are won 11-20% of the time at the same difficulty.",
+        "Please see the Data Set Revisions section of this document for detailed information.",
+    ]:
+        assert quality.without_upload_credit(prose) == prose
+    assert quality.without_upload_credit("") == ""

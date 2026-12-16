@@ -261,6 +261,24 @@ def is_volume_list(body):
     return len(parts) >= 2 and all(VOLUME_MARK_RE.match(p) for p in parts)
 
 
+# A sentence that credits whoever made or uploaded the digital copy, or points the reader to another page for the
+# description (UPLOAD_CREDIT_RE in text.ts, since 6 December 2026): "Uploaded by Public.Resource.Org. Please see our page on
+# the California Building Standards Commission for more information on these documents.", "Book digitized by Google from the
+# library of Harvard University and uploaded to the Internet Archive by user tpb." It must start the body or follow a sentence
+# end, so a scan mentioned in passing is left alone; a dot inside a name ("Public.Resource.Org") does not end the sentence.
+UPLOAD_CREDIT_RE = re.compile(r"(?:^|(?<=[.!?]\s))(?:(?:this |the )?(?:best |digital )?(?:book|item|text|volume|novel|file|copy|scan|pdf)s?\s+(?:was\s+|is\s+|has been\s+|were\s+|are\s+)?)?(?:created and uploaded|digiti[sz]ed|scanned|uploaded|contributed|archived)\s+by\s+(?:[^.!?]|[.!?](?!\s|$))*(?:[.!?](?=\s|$)|$)|(?:^|(?<=[.!?]\s))please (?:see|visit) (?:our|the|this) (?:page|website|site|homepage)\b[^.!?]*(?:[.!?](?=\s|$)|$)", re.I)
+
+
+def without_upload_credit(body):
+    """Mirror of withoutUploadCredit in text.ts: the body with its upload credits and "please see our page" pointers taken
+    out; a body without one comes back unchanged. Missing from this mirror from 6 to 16 December 2026, so the build kept
+    two archive_org atoms the ingester refuses (a California Code of Regulations volume with only the Public.Resource.Org
+    line, and an uploader's name with a file name)."""
+    if not UPLOAD_CREDIT_RE.search(body):
+        return body
+    return clean(UPLOAD_CREDIT_RE.sub(" ", body))
+
+
 def without_physical_description(body):
     """A body with its library physical description and catalogue notes taken out ("ix, 203 pages : 24 cm Includes
     bibliographical references and index" becomes ""); a body with no physical description comes back unchanged."""
@@ -333,8 +351,8 @@ def stub_reason(title, summary, content, authors=None):
     STUB_MIN_DISTINCT different words), "repeat" (one line written over and over), "link_notice", "catalogue_record",
     "shelf_mark", "rights_notice", "file_record", "item_record", "library_record" (a Library of Congress page copied by a
     mirror), "hearing_record" (a Government Publishing Office hearing page copied the same way), "volume_list" (a contents
-    note for a work in volumes), and "no_rest" (nothing beyond the title, the authors, a physical description and the
-    cataloguer's notes on the copy, without_copy_notes)."""
+    note for a work in volumes), and "no_rest" (nothing beyond the title, the authors, a physical description, the
+    cataloguer's notes on the copy and the upload credits, without_copy_notes and without_upload_credit)."""
     s, c = clean(summary), clean(content)
     body = c if len(c) >= len(s) else s
     if not body:
@@ -368,7 +386,7 @@ def stub_reason(title, summary, content, authors=None):
         n = clean(name).lower()
         if len(n) >= 3:
             rest = rest.replace(n, " ")
-    return "no_rest" if len(clean(rest)) < STUB_MIN_REST else None
+    return "no_rest" if len(without_upload_credit(clean(rest))) < STUB_MIN_REST else None
 
 
 def has_email_address(*parts):
