@@ -1,6 +1,6 @@
 // deno test tests/
 import { assert, assertEquals } from './_assert.ts';
-import { clean, delatex, distinctWords, hasEmailAddress, isCatalogueRecord, isCourtRecord, isFileRecord, isHearingRecord, isItemRecord, isLibraryRecord, isLinkNotice, isRightsNotice, isShelfMark, isStub, joinParts, oncely, SCAN_NOTICE_RE, UPLOAD_CREDIT_RE, withoutCopyNotes, withoutFootnoteMarks, withoutInvisibles, withoutMaintenanceTags, withoutPhysicalDescription, withoutScanNotice, withoutUploadCredit, words } from '../functions/olo-ingest/text.ts';
+import { clean, delatex, distinctWords, hasEmailAddress, isCatalogueRecord, isCourtRecord, isFileRecord, isHearingRecord, isItemRecord, isLibraryRecord, isLinkNotice, isRightsNotice, isShelfMark, isStub, joinParts, oncely, SCAN_NOTICE_RE, UPLOAD_CREDIT_RE, withoutCopyNotes, withoutFootnoteMarks, withoutInvisibles, withoutMaintenanceTags, withoutBrokenWikiLinks, withoutPhysicalDescription, withoutScanNotice, withoutUploadCredit, words } from '../functions/olo-ingest/text.ts';
 
 Deno.test('clean strips tags, decodes entities and collapses whitespace', () => {
   assertEquals(clean('<p>Tom &amp; Jerry</p>\n\n  <b>run</b>'), 'Tom & Jerry run');
@@ -680,6 +680,28 @@ Deno.test('withoutMaintenanceTags takes the inline editor tags out of a Wikipedi
   // a chemistry name, an editorial insertion in a quote and a plain bracketed word stay
   assertEquals(withoutMaintenanceTags('También se conoce como [8]-anuleno. "Stop posing for the Japanese [who] are in violation" [sic]'), 'También se conoce como [8]-anuleno. "Stop posing for the Japanese [who] are in violation" [sic]');
   assertEquals(withoutMaintenanceTags(null), '');
+});
+
+Deno.test('withoutBrokenWikiLinks turns the wiki links an editor left broken into their labels, Wikinews only', () => {
+  // the ten atoms on the Commons of 16 December 2026: a template or link with the wrong opener, closer or both
+  assertEquals(withoutBrokenWikiLinks('Pakistani Taliban leader {{w|Hakimullah Mehsud]] was believed to have control'), 'Pakistani Taliban leader Hakimullah Mehsud was believed to have control');
+  assertEquals(withoutBrokenWikiLinks('already stated that {w|carbon monoxide}} levels in the air'), 'already stated that carbon monoxide levels in the air');
+  assertEquals(withoutBrokenWikiLinks('[[w:Bucharest, Romania|Bucharest, Romania]] The Romanian Finance Minister'), 'Bucharest, Romania The Romanian Finance Minister');
+  assertEquals(withoutBrokenWikiLinks('degree from the {{w|University of Southern California|University of Southern California]] in 1968'), 'degree from the University of Southern California in 1968');
+  assertEquals(withoutBrokenWikiLinks("Kamui Kobayashi's {{w|BMW Sauber|Sauber}. Rubens"), "Kamui Kobayashi's Sauber. Rubens");
+  assertEquals(withoutBrokenWikiLinks('in the apartment in {[w|Tbilisi}} and in their laboratories'), 'in the apartment in Tbilisi and in their laboratories');
+  assertEquals(withoutBrokenWikiLinks('attacks against the [[|Pakistani Talian|Taliban]] in the nearby Swat valley'), 'attacks against the Taliban in the nearby Swat valley');
+  assertEquals(withoutBrokenWikiLinks('facing their {{w|Merseyside} rivals and cup holders'), 'facing their Merseyside rivals and cup holders');
+  // a closer written with a space in it was the space after the link
+  assertEquals(withoutBrokenWikiLinks('told [[Agence France-Presse|AFP] ]he expected a possible vaccine'), 'told AFP he expected a possible vaccine');
+  // a single opener needs a doubled closer
+  assertEquals(withoutBrokenWikiLinks('This is the first [US]] "sample return" mission since Apollo'), 'This is the first US "sample return" mission since Apollo');
+  // an editorial insertion, a footnote mark, a bare bracket and a template with parameters are left alone
+  assertEquals(withoutBrokenWikiLinks('"Stop posing for the Japanese [who] are in violation" [sic] here[1] and a [ stray bracket'), '"Stop posing for the Japanese [who] are in violation" [sic] here[1] and a [ stray bracket');
+  assertEquals(withoutBrokenWikiLinks('Its current location is {{Map|lat=27.2|lat2=N|long=85.8|long2=W], about 210 miles south'), 'Its current location is {{Map|lat=27.2|lat2=N|long=85.8|long2=W], about 210 miles south');
+  // Wikinews only, because these are not links: a code's parameters in an arXiv abstract and the braces of LaTeX
+  assertEquals(withoutBrokenWikiLinks('the [[144,12,12]] bivariate-bicycle code'), 'the 144,12,12 bivariate-bicycle code');
+  assertEquals(withoutBrokenWikiLinks(null), '');
 });
 
 Deno.test('isHearingRecord: the Government Publishing Office hearing pages copied to the Internet Archive are stubs', () => {

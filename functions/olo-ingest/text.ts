@@ -107,6 +107,35 @@ export function withoutMaintenanceTags(s: unknown): string {
 }
 
 /**
+ * A wiki link or template an editor left broken, which the Wikinews extract
+ * keeps as written because the parser never recognised it: "{{w|Hakimullah
+ * Mehsud]]", "{w|carbon monoxide}}", "[[w:Bucharest, Romania|Bucharest,
+ * Romania]]", "{{w|BMW Sauber|Sauber}", "[[|Pakistani Talian|Taliban]]",
+ * "[[Agence France-Presse|AFP] ]", "[US]]". On the Commons of 16 December
+ * 2026, 10 of the 3,724 wikinews atoms carry one. The link becomes its label
+ * (the last part between the bars), which is what the page shows and the
+ * writer meant, and the brackets go.
+ *
+ * Two shapes, so that an ordinary bracket is left alone: a doubled opener or
+ * a "w|" / "w:" prefix (BROKEN_LINK_RE), or a single opener with a doubled
+ * closer (BROKEN_CLOSER_RE). "[they] would like" and "[1]" have neither. A
+ * closer written with a space in it ("AFP] ]he") was the space after the
+ * link, so it is put back after the label (BROKEN_LINK_SPACED_RE). A
+ * template with parameters ("{{Map|lat=27.2|...}") keeps its "=" and is not
+ * matched: it has no label to keep. Wikinews only: "[[144,12,12]]" in an
+ * arXiv abstract is a code's parameters, and the braces of the LaTeX in
+ * OpenAlex and DOAJ abstracts are not brackets.
+ */
+export const BROKEN_LINK_SPACED_RE = /(?:[{[]{2}\|?(?:w[|:])?|[{[]\|?w[|:])(?:[^{}[\]|=]{1,120}\|)*([^{}[\]|=]{1,120})[}\]] [}\]]/g;
+export const BROKEN_LINK_RE = /(?:[{[]{2}\|?(?:w[|:])?|[{[]\|?w[|:])(?:[^{}[\]|=]{1,120}\|)*([^{}[\]|=]{1,120})[}\]]{1,2}/g;
+export const BROKEN_CLOSER_RE = /[{[](?:[^{}[\]|=]{1,120}\|)*([^{}[\]|=]{1,120})[}\]]{2}/g;
+
+/** The text with each broken wiki link replaced by its label; a text without one comes back unchanged. */
+export function withoutBrokenWikiLinks(s: unknown): string {
+  return String(s ?? '').replace(BROKEN_LINK_SPACED_RE, '$1 ').replace(BROKEN_LINK_RE, '$1').replace(BROKEN_CLOSER_RE, '$1').replace(/\s+/g, ' ').trim();
+}
+
+/**
  * Join a field that may be a string or a list of strings into one cleaned
  * string, dropping parts that repeat an earlier part. The Internet Archive
  * often returns the same description twice (Delpher newspaper records carry
