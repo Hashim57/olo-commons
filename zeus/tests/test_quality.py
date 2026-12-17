@@ -608,6 +608,52 @@ def test_usable_atoms_cleans_the_text_before_the_rules_read_it():
     assert quality.with_text_cleaned(b) is b
 
 
+def test_without_file_names_mirrors_the_wikinews_rule():
+    # the same cases as tests/text_test.ts ("withoutFileNames takes the name of a missing image file ...")
+    w = quality.without_file_names
+    assert w("File:Oskar Lafontaine.jpg Lafontaine was the Party chair of the SPD.") == "Lafontaine was the Party chair of the SPD."
+    assert w("File:Illustrazione globicefalo.JPG Six whales have died") == "Six whales have died"
+    assert w("File:Kahramanmara\u015f Turkey Provinces locator.gif On Wednesday, Muhsin") == "On Wednesday, Muhsin"
+    assert w("to achieve a deal between the two sides. File:2007 and 2008 Violence in Kenya.jpg President Kibaki has named") == "to achieve a deal between the two sides. President Kibaki has named"
+    assert w("five years in prison and one was acquitted. File:TrialSaddam.jpg") == "five years in prison and one was acquitted."
+    assert w("File:7.62x39 mm.jpg The rifle fires File:AK-47 type II Part DM-ST-89-01131.jpg ammunition") == "The rifle fires ammunition"
+    assert w("The committed image: every conventional claim stays true. Profile:John Smith spoke. File: none.") == "The committed image: every conventional claim stays true. Profile:John Smith spoke. File: none."
+    assert w("no name here") == "no name here"
+    assert w(None) == ""
+
+
+def test_without_doubled_formulas_mirrors_the_doaj_rule():
+    # the same cases as tests/text_test.ts ("withoutDoubledFormulas keeps the rendering ...")
+    w = quality.without_doubled_formulas
+    assert w("reaches its maximum at phase $$\\pi $$ \u03c0 . The results show") == "reaches its maximum at phase \u03c0 . The results show"
+    assert w("cross sections of $$W^+W^-$$ W + W - pair production") == "cross sections of W + W - pair production"
+    assert w("an $$F_1$$ F 1 score of $$92.4\\%$$ 92.4 % on SMAP") == "an F 1 score of 92.4 % on SMAP"
+    assert w("in the accuracy of $${\\mathscr {O}}(10^{-12})$$ O(10-12) , whereas") == "in the accuracy of O(10-12) , whereas"
+    assert w("repurchase $20 billion of its own stock by August 17") == "repurchase $20 billion of its own stock by August 17"
+    assert w("no formula here") == "no formula here"
+    assert w(None) == ""
+
+
+def test_with_text_cleaned_applies_each_extract_rule_to_its_own_source_only():
+    body = "File:Ivory Billed Woodpecker.jpg Thursday, April 28, 2005 Wildlife scientists confirmed on Thursday that " + ABS
+    wn = {"id": "w1", "source": "wikinews", "title": "Woodpecker File:Bird.jpg found", "summary": body[:600], "content": body}
+    c = quality.with_text_cleaned(wn)
+    # the name goes from the title too, and the dateline the name hid comes off the body, as sql/036 does
+    assert c["title"] == "Woodpecker found"
+    assert c["content"].startswith("Wildlife scientists confirmed on Thursday that ")
+    assert c["summary"].startswith("Wildlife scientists confirmed")
+    # a Wikinews body that begins with a dateline but held no file name is left as it is
+    wn2 = {"id": "w2", "source": "wikinews", "title": "T", "summary": "Thursday, April 28, 2005 " + ABS, "content": "Thursday, April 28, 2005 " + ABS}
+    assert quality.with_text_cleaned(wn2) is wn2
+    # the same text from another source is not touched; the formula rule runs on doaj only
+    other = {"id": "o1", "source": "wikipedia", "title": "Woodpecker File:Bird.jpg found", "summary": body[:600], "content": body}
+    assert quality.with_text_cleaned(other) is other
+    doaj = {"id": "d1", "source": "doaj", "title": "T", "summary": "at phase $$\\pi $$ \u03c0 . " + ABS, "content": "at phase $$\\pi $$ \u03c0 . " + ABS}
+    assert quality.with_text_cleaned(doaj)["content"] == "at phase \u03c0 . " + ABS
+    arxiv = {"id": "x1", "source": "arxiv", "title": "T", "summary": "at phase $$\\pi $$ \u03c0 . " + ABS, "content": "at phase $$\\pi $$ \u03c0 . " + ABS}
+    assert quality.with_text_cleaned(arxiv) is arxiv
+
+
 VOLUME_LISTS = [
     # the five on the live Commons of 16 December 2026, all archive_org (the same cases as tests/text_test.ts)
     "v. 1. A-Hezekiah -- v. 2. Hi-Rossini -- v. 3. Rossmann-Zwyssig -- v. 4. Supplement Special edition Issued in 13 parts, 1908-16",

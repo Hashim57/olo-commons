@@ -517,15 +517,50 @@ def without_invisibles(s):
     return JOINER_AFTER_RE.sub("", t)
 
 
+# ---------------------------------------------------------------------------- extract rules by source
+# Mirrors of two rules the ingester applies as it reads a source, not inside clean(), so they run here only on that
+# source's atoms. Wikinews (withoutFileNames in text.ts, 17 December 2026): the name of a picture deleted from
+# Wikimedia Commons stays in the extract as the plain text "File:Name.jpg", with its caption dropped ("File:Oskar
+# Lafontaine.jpg Lafontaine was the Party chair of the SPD"); 81 of the 3,751 wikinews atoms on the 17 Dec live
+# Commons carry one, 62 at the very start, where in 3 it hid the dateline the ingester strips from every Wikinews
+# body ("File:Ivory Billed Woodpecker.jpg Thursday, April 28, 2005 Wildlife scientists"). DOAJ (withoutDoubledFormulas,
+# the same day): Springer Nature abstracts carry each formula twice, as its MathJax source and then its rendering
+# ("$$\pi $$ π", "$$92.4\%$$ 92.4 %"); 7 of the 577 doaj atoms. sql/036 and sql/037 rewrite the stored ones; until they
+# have run, and in any older snapshot, these keep a passage's text and a quote taken from it on the bytes the Commons
+# will hold. The dateline strip runs on a Wikinews body only when a file name came out of it, as sql/036 does.
+FILE_NAME_RE = re.compile(r"(?:^|(?<=\s))File:\s*[^|\[\]{}]{1,120}?\.(?:jpe?g|png|gif|svg|tiff?|webp|ogg|ogv|webm|pdf)(?=\s|$|[.,;:)])", re.I)
+WIKINEWS_DATELINE_RE = re.compile(r"^(?:[A-Z][a-z]+day,\s*)?[A-Z][a-z]+\s+\d{1,2},\s+\d{4}\s*")
+DOUBLED_FORMULA_RE = re.compile(r"\$\$[^$]{1,255}\$\$\s*")
+
+
+def without_file_names(s):
+    """The text without the names of missing image files, whitespace collapsed; a text without one comes back unchanged."""
+    return " ".join(FILE_NAME_RE.sub("", str(s or "")).split())
+
+
+def without_doubled_formulas(s):
+    """The text without the MathJax source of each rendered formula, whitespace collapsed; a text without one comes back unchanged."""
+    return " ".join(DOUBLED_FORMULA_RE.sub("", str(s or "")).split())
+
+
 def with_text_cleaned(a):
     """The atom with the ingester's clean() applied to its title, summary and content (without_invisibles, then
-    whitespace collapsed); the same dict when nothing changes."""
+    whitespace collapsed), and the extract rule of its source (without_file_names for wikinews, with the dateline
+    then stripped from a body the rule changed; without_doubled_formulas for doaj); the same dict when nothing changes."""
+    source = a.get("source") or a.get("source_slug")
     out = None
     for f in ("title", "summary", "content"):
         v = a.get(f)
         if v is None:
             continue
         c = " ".join(without_invisibles(v).split())
+        if source == "wikinews":
+            w = without_file_names(c)
+            if w != c and f != "title":
+                w = WIKINEWS_DATELINE_RE.sub("", w)
+            c = w
+        elif source == "doaj":
+            c = without_doubled_formulas(c)
         if c != v:
             out = dict(a) if out is None else out
             out[f] = c
