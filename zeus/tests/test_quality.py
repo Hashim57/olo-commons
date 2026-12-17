@@ -606,3 +606,62 @@ def test_usable_atoms_cleans_the_text_before_the_rules_read_it():
     assert kept[0]["content"].endswith(" environmentally")
     assert kept[1] is b
     assert quality.with_text_cleaned(b) is b
+
+
+VOLUME_LISTS = [
+    # the five on the live Commons of 16 December 2026, all archive_org (the same cases as tests/text_test.ts)
+    "v. 1. A-Hezekiah -- v. 2. Hi-Rossini -- v. 3. Rossmann-Zwyssig -- v. 4. Supplement Special edition Issued in 13 parts, 1908-16",
+    "4 t. en 2 v. ; 27 cm Contiene: Vol.1: T. I (1847. XI, 310 p.) -- T. II (1847. 312 p., [2] h. l\u00e1m. pleg.) -- Vol.2: T. III (1848. VIII, 9-306 p.) -- T. IV (1848. 390 p.)",
+    "Includes indexes. v. 1. General introduction. Alphonsus. A looking glasse. Orlando Furioso. Notes to plays -- v. 2. Frier Bacon and frier bongay. James the fourth. The pinner of Wakefield",
+    "4 volumes in 5 : 24 cm + Vol. 1. History and climatology -- v. 2. Population and mortality -- v. 4, pt. 1. Social and judicial statistics -- v. 4, pt. 2. Schools, universities -- Appendix to volume 1. Organization, census acts and regulations",
+    "Vol. 2., \"Mit Beitr\u00e4gen von ... Ferdinand Haug.\" T.1. Das badische Oberland.--T.2. Das badische Unterland",
+]
+
+
+def test_volume_lists_are_stubs():
+    for body in VOLUME_LISTS:
+        assert quality.is_volume_list(body), body
+        assert quality.stub_reason("Catalogue of the collection", body[:300], body) == "volume_list", body
+
+
+def test_notes_that_mention_volumes_in_a_sentence_pass_the_volume_list_rule():
+    assert not quality.is_volume_list("Vol. 3 accompanied by an Appendix Reissued in 1903 as Inscriptiones Graecae, consilio et auctoritate Academiae Litterarum Regiae Borussicae editae; v. 1 and v. 4, pt. 1 of the Corpus inscriptionum Atticarum became v. 1 of the Inscriptiones Graecae")
+    assert not quality.is_volume_list("Vols. I-III edited by C.E. Doble; vols. IV-V, by D.W. Rannie; vols. VI-VIII edited under the superintendence of the committee of the Oxford historical society")
+    assert not quality.is_volume_list("Includes bibliographical references Imprint varies: v. 2-7, Birmingham, E. Arber. --v. 8, Westminster, A. Constable Reproductions of original title-pages")
+    assert not quality.is_volume_list("A projected fourth volume, which was to contain the Cyropaedia, has apparently not been published. v. 1. Hellenica -- v. 2. Hellenica books III-VII")
+    assert not quality.is_volume_list("v. 1. A-Hezekiah")
+    assert not quality.is_volume_list("")
+
+
+def test_physical_description_reads_bracketed_spanish_and_in_paginations():
+    # the same cases as tests/text_test.ts
+    w = quality.without_physical_description
+    assert w('xlviii, 1021, [1] pages ; 23 cm "List of fuller titles of books quoted in the glossary": pages xxvii-xlvii') == '"List of fuller titles of books quoted in the glossary": pages xxvii-xlvii'
+    assert w("viii, 379 p., [5] leaves of plates : From ms. 119 D 44 in the Earl of Macclesfield's library") == "From ms. 119 D 44 in the Earl of Macclesfield's library"
+    assert w("4 t. en 2 v. ; 27 cm Contiene: Vol.1: T. I (1847. XI, 310 p.)") == "Contiene: Vol.1: T. I (1847. XI, 310 p.)"
+    assert w("3 volumes in 6 : 28 cm Augusta Co. originally included all of West Virginia") == "Augusta Co. originally included all of West Virginia"
+    assert w("[28] p. : 23 cm Ridder Joris wil Kleine Ridder leren zwaardvechten.") == "Ridder Joris wil Kleine Ridder leren zwaardvechten."
+    assert w("348 pages, 1 unnumbered page : 22 cm 500 recipes, those appearing in the 1988 edition") == "500 recipes, those appearing in the 1988 edition"
+    assert w("Two volumes of letters, the first written in 1847.") == "Two volumes of letters, the first written in 1847."
+
+
+def test_upload_credits_mirror_the_ingester():
+    # the same cases as tests/text_test.ts ("isStub: a body that is the title and an upload credit is a stub")
+    ccr = "California Code of Regulations, (Vol. 20), Title 15, Crime Prevention and Corrections"
+    pro = ccr + " Uploaded by Public.Resource.Org. Please see our page on the California Building Standards Commission for more information on these documents."
+    assert quality.stub_reason(ccr, pro[:600], pro, ["State of California"]) == "no_rest"
+    google = "Book digitized by Google from the library of Harvard University and uploaded to the Internet Archive by user tpb."
+    assert quality.stub_reason("Su i principii direttivi di un nuovo Codice di procedura penale", google, google) == "no_rest"
+    tantric = "Collection of Tantric Works. Uploaded by Yogendra Sharma, 'Baglamukhi Rahasyam 1st Edition 1964 - Pitambara Peeth'"
+    assert quality.stub_reason("Baglamukhi Rahasyam 1st Edition 1964 Pitambara Peeth", tantric, tantric, ["Yogendra Sharma"]) == "no_rest"
+    # a real description with a credit after it is kept, and the credit alone is what the rule takes out
+    gimbels = "Gimbels, letter dated 26 November, 1958, to a customer about the delivery of a winter coat ordered from the catalogue, with the store manager's apology for the delay and a credit note for the postage. Digital copy created and uploaded by Gerard Arthus."
+    assert quality.stub_reason("Gimbels Letter 26 November 1958", gimbels, gimbels) is None
+    assert quality.without_upload_credit(gimbels) == gimbels.replace(" Digital copy created and uploaded by Gerard Arthus.", "")
+    for prose in [
+        "The plates were digitised by hand in 1990, and the text was checked against the first edition.",
+        "Games uploaded by human players of all levels are won 11-20% of the time at the same difficulty.",
+        "Please see the Data Set Revisions section of this document for detailed information.",
+    ]:
+        assert quality.without_upload_credit(prose) == prose
+    assert quality.without_upload_credit("") == ""

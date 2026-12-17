@@ -96,9 +96,28 @@ jobs:
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: |
+          # The management API answers 503 while Supabase is in scheduled maintenance ("Service temporarily
+          # unavailable for scheduled maintenance", with an estimated completion time). Run 68 on 15 December
+          # 2026 was approved during one and failed at once, so the day's olo-ingest never reached the project
+          # until someone noticed. A 503 is waited out: up to six more tries ten minutes apart (an hour, which
+          # covers the windows seen so far). Any other failure stops at once, as before.
+          deploy_one() {
+            local f="$1" try=0 out
+            while :; do
+              # --yes: the CLI now asks before deploying and cannot ask in CI; approval is the environment gate above.
+              if out=$(supabase functions deploy "$f" --no-verify-jwt --yes --project-ref "$SUPABASE_PROJECT_REF" 2>&1); then
+                printf '%s\n' "$out"; return 0
+              fi
+              printf '%s\n' "$out"
+              if ! printf '%s' "$out" | grep -q 'status 503'; then return 1; fi
+              try=$((try + 1))
+              if [ "$try" -gt 6 ]; then echo "Still 503 after $try tries; giving up. Run the workflow again once the maintenance is over."; return 1; fi
+              echo "Management API answered 503 (maintenance); try $try of 6 failed, waiting 10 minutes before the next."
+              sleep 600
+            done
+          }
           for f in ${{ steps.which.outputs.list }}; do
             echo "Deploying $f"
-            # --yes: the CLI now asks before deploying and cannot ask in CI; approval is the environment gate above.
-            supabase functions deploy "$f" --no-verify-jwt --yes --project-ref "$SUPABASE_PROJECT_REF"
+            deploy_one "$f"
           done
           supabase functions list --project-ref "$SUPABASE_PROJECT_REF"

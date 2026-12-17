@@ -107,6 +107,35 @@ export function withoutMaintenanceTags(s: unknown): string {
 }
 
 /**
+ * A wiki link or template an editor left broken, which the Wikinews extract
+ * keeps as written because the parser never recognised it: "{{w|Hakimullah
+ * Mehsud]]", "{w|carbon monoxide}}", "[[w:Bucharest, Romania|Bucharest,
+ * Romania]]", "{{w|BMW Sauber|Sauber}", "[[|Pakistani Talian|Taliban]]",
+ * "[[Agence France-Presse|AFP] ]", "[US]]". On the Commons of 16 December
+ * 2026, 10 of the 3,724 wikinews atoms carry one. The link becomes its label
+ * (the last part between the bars), which is what the page shows and the
+ * writer meant, and the brackets go.
+ *
+ * Two shapes, so that an ordinary bracket is left alone: a doubled opener or
+ * a "w|" / "w:" prefix (BROKEN_LINK_RE), or a single opener with a doubled
+ * closer (BROKEN_CLOSER_RE). "[they] would like" and "[1]" have neither. A
+ * closer written with a space in it ("AFP] ]he") was the space after the
+ * link, so it is put back after the label (BROKEN_LINK_SPACED_RE). A
+ * template with parameters ("{{Map|lat=27.2|...}") keeps its "=" and is not
+ * matched: it has no label to keep. Wikinews only: "[[144,12,12]]" in an
+ * arXiv abstract is a code's parameters, and the braces of the LaTeX in
+ * OpenAlex and DOAJ abstracts are not brackets.
+ */
+export const BROKEN_LINK_SPACED_RE = /(?:[{[]{2}\|?(?:w[|:])?|[{[]\|?w[|:])(?:[^{}[\]|=]{1,120}\|)*([^{}[\]|=]{1,120})[}\]] [}\]]/g;
+export const BROKEN_LINK_RE = /(?:[{[]{2}\|?(?:w[|:])?|[{[]\|?w[|:])(?:[^{}[\]|=]{1,120}\|)*([^{}[\]|=]{1,120})[}\]]{1,2}/g;
+export const BROKEN_CLOSER_RE = /[{[](?:[^{}[\]|=]{1,120}\|)*([^{}[\]|=]{1,120})[}\]]{2}/g;
+
+/** The text with each broken wiki link replaced by its label; a text without one comes back unchanged. */
+export function withoutBrokenWikiLinks(s: unknown): string {
+  return String(s ?? '').replace(BROKEN_LINK_SPACED_RE, '$1 ').replace(BROKEN_LINK_RE, '$1').replace(BROKEN_CLOSER_RE, '$1').replace(/\s+/g, ' ').trim();
+}
+
+/**
  * Join a field that may be a string or a list of strings into one cleaned
  * string, dropping parts that repeat an earlier part. The Internet Archive
  * often returns the same description twice (Delpher newspaper records carry
@@ -328,12 +357,19 @@ export function isShelfMark(body: unknown): boolean {
 
 /**
  * A library catalogue's physical description at the start of a body: pagination
- * with optional roman front matter ("ix, 203 pages", "88 p.", "1 volume
- * (unpaged)", "1 guide (191 p.)"), illustration notes and the height in
- * centimetres ("xv, 415 p. : ill. ; 24 cm"). Letters and digits are left for
- * the rules that follow, so the pattern cannot backtrack.
+ * with optional roman front matter and unnumbered groups ("ix, 203 pages",
+ * "88 p.", "xlviii, 1021, [1] pages", "viii, 379 p., [5] leaves of plates",
+ * "4 t. en 2 v.", "3 volumes in 6", "1 volume (unpaged)", "1 guide (191 p.)"),
+ * illustration notes and the height in centimetres ("xv, 415 p. : ill. ; 24
+ * cm"). Letters and digits are left for the rules that follow, so the pattern
+ * cannot backtrack. The bracketed, Spanish and "in" forms were added on 16
+ * December 2026 (11 archive_org atoms on that day's Commons started with one
+ * the earlier pattern did not read, no atom of any other source).
  */
-export const PHYSICAL_RE = /^(?:[xivlc]+, )?(?:\d+ (?:p\.|pages?|v\.|volumes?|leaves)|volumes?|\d+ (?:volume|guide|portfolio) \((?:unpaged|\d+ p\.?)\))(?: of plates)?[^A-Za-z0-9]*(?:(?:ill\.?|illustrations|col\.|colou?r|maps?|ports?\.?|facsims?\.?|music|charts?|plates)[^A-Za-z0-9]*)*(?:\d+(?: x \d+)? cm\.?)?/i;
+const PAGINATION_GROUP = String.raw`\[?(?:\d+|[xivlc]+)\]?`;
+const PAGINATION_UNIT = String.raw`(?:p\.|pages?|v\.|t\.|volumes?|leaves|h\.|unnumbered (?:pages?|leaves))`;
+const PAGINATION = String.raw`(?:${PAGINATION_GROUP}, )*${PAGINATION_GROUP} ${PAGINATION_UNIT}(?: of plates)?(?: (?:en|in) \d+(?: v\.)?)?`;
+export const PHYSICAL_RE = new RegExp(String.raw`^(?:${PAGINATION}(?:, ${PAGINATION})*|volumes?|\d+ (?:volume|guide|portfolio) \((?:unpaged|\d+ p\.?)\))[^A-Za-z0-9]*(?:(?:ill\.?|illustrations|col\.|colou?r|maps?|ports?\.?|facsims?\.?|music|charts?|plates)[^A-Za-z0-9]*)*(?:\d+(?: x \d+)? cm\.?)?`, 'i');
 
 /** The catalogue's standard notes, which describe the book's apparatus and not its subject. */
 export const CATALOGUE_NOTES_RE = /\bIncludes? (?:bibliographical references?|bibliography|bibliographies|index(?:es)?|discography|filmography)(?: \((?:p\.|pages?)? ?[\d, -]+\))?(?: and index(?:es)?)?\.?|\bBibliography: (?:p\.|pages?) [\d, -]+\.?/gi;
@@ -661,11 +697,43 @@ export function isHearingRecord(body: unknown): boolean {
 }
 
 /**
+ * A catalogue's contents note for a work in volumes, stored as the whole
+ * description: "v. 1. A-Hezekiah -- v. 2. Hi-Rossini -- v. 3. Rossmann-Zwyssig
+ * -- v. 4. Supplement", "Contiene: Vol.1: T. I (1847. XI, 310 p.) -- T. II
+ * (1847. 312 p.) -- Vol.2: T. III (1848. VIII, 9-306 p.)", "T.1. Das badische
+ * Oberland.--T.2. Das badische Unterland". It says how the set is divided,
+ * which the catalogue page says, and nothing about the work. The rule: once
+ * the physical description, the catalogue notes and one leading label
+ * ("Contiene:") are taken off, the body is two or more parts separated by
+ * the MARC double dash, and every part starts with a volume mark (v., vol.,
+ * t., pt., Bd., no., a number or a roman numeral, a stop or colon after it,
+ * or a bracket; or an appendix, supplement, index or atlas named as a part).
+ * A note that mentions volumes in a sentence ("Vol. 3
+ * accompanied by an Appendix Reissued in 1903 as ..."), a list divided by
+ * semicolons ("Vols. I-III edited by C.E. Doble; vols. IV-V, by D.W.
+ * Rannie") and an imprint that varies by volume ("v. 2-7, Birmingham, E.
+ * Arber") are kept. On the Commons of 16 December 2026 (25,400 atoms) the
+ * rule matches 5 archive_org atoms and no atom of any other source.
+ */
+export const VOLUME_MARK_RE = /^(?:(?:v|vols?|t|pt|bd|no)\.? ?(?:\d+|[IVXLC]+)(?:-(?:\d+|[IVXLC]+))?(?:, pt\.? ?\d+)?(?:[.:]|(?= \())|(?:appendix|supplement|index|atlas)(?: to (?:v|vol|volume)\.? ?\d+)?[.:])/i;
+export const VOLUME_SEPARATOR_RE = /\s*--\s*/;
+export const CONTENTS_LABEL_RE = /^[A-Za-z]+(?: [a-z]+){0,2}: /;
+
+export function isVolumeList(body: unknown): boolean {
+  const b = clean(body);
+  const m = b.match(PHYSICAL_RE);
+  let rest = m && m[0].trim() ? b.slice(m[0].length) : b;
+  rest = clean(rest.replace(CATALOGUE_NOTES_RE, ' ')).replace(/^[^A-Za-z0-9[]+/, '').replace(CONTENTS_LABEL_RE, '');
+  const parts = rest.split(VOLUME_SEPARATOR_RE).map(p => p.trim()).filter(Boolean);
+  return parts.length >= 2 && parts.every(p => VOLUME_MARK_RE.test(p));
+}
+
+/**
  * True when an atom would carry no knowledge: its body is a label, one word
  * or one line repeated, a notice that points elsewhere (isLinkNotice), a
  * catalogue record (isCatalogueRecord), a shelf mark (isShelfMark), a rights
  * notice (isRightsNotice), a file record (isFileRecord), an item record
- * (isItemRecord), a mirrored library record (isLibraryRecord), a hearing record (isHearingRecord), or says nothing beyond the title, the authors, a
+ * (isItemRecord), a mirrored library record (isLibraryRecord), a hearing record (isHearingRecord), a contents note for a work in volumes (isVolumeList), or says nothing beyond the title, the authors, a
  * physical description (withoutPhysicalDescription) and the cataloguer's notes on the copy (withoutCopyNotes).
  * The Internet Archive search returns many uploads whose description is the
  * identifier, a file name or a word typed twice ("new book new book", "fhfh
@@ -693,6 +761,7 @@ export function isStub(title: unknown, summary: unknown, content: unknown, autho
   if (isItemRecord(body)) return true;
   if (isLibraryRecord(body)) return true;
   if (isHearingRecord(body)) return true;
+  if (isVolumeList(body)) return true;
   // What the body says once the physical description, the cataloguer's notes, the title, the authors and the upload credits are taken out of it.
   let rest = ' ' + withoutCopyNotes(withoutPhysicalDescription(body)).toLowerCase() + ' ';
   const names = [title, ...(Array.isArray(authors) ? authors : [])].map(x => clean(x).toLowerCase()).filter(x => x.length >= 3);

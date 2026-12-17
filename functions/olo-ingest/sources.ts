@@ -2,7 +2,7 @@
 // search URLs the gap filler uses. No I/O here, so `deno test tests/` covers
 // them without the network. index.ts does the fetching.
 
-import { clean, delatex, joinParts, withoutFootnoteMarks, withoutMaintenanceTags } from './text.ts';
+import { clean, delatex, joinParts, withoutBrokenWikiLinks, withoutFootnoteMarks, withoutMaintenanceTags } from './text.ts';
 import { openLicence } from './licence.ts';
 
 export type Candidate = {
@@ -681,12 +681,13 @@ export const WIKINEWS_NOT_AN_ARTICLE_RE = /^(Crosswords|Digest)\/|\/Notes$/;
 
 /**
  * Wikinews (MediaWiki API, prop=extracts|info|revisions) pages -> candidates. The dateline is the fact's date.
- * The extract loses the footnote marks of its inline references ("found here[1] (warning"; text.ts) first.
+ * The extract loses the footnote marks of its inline references ("found here[1] (warning") and the wiki links an
+ * editor left broken ("{{w|Hakimullah Mehsud]]" becomes "Hakimullah Mehsud"; both in text.ts) first.
  */
 export function wikinewsCandidates(r: any, n: number): Candidate[] {
   const out: Candidate[] = [];
   for (const p of Object.values((r?.query?.pages || {}) as Record<string, any>)) {
-    const text = withoutFootnoteMarks(clean(p?.extract || ''));
+    const text = withoutBrokenWikiLinks(withoutFootnoteMarks(clean(p?.extract || '')));
     if (!p?.title || text.length < 200 || /^(Wikinews|Category|Template|Portal):/.test(p.title) || WIKINEWS_NOT_AN_ARTICLE_RE.test(String(p.title))) continue;
     const date = wikinewsDate(text) || (p.touched ? String(p.touched).slice(0, 10) : undefined);
     const body = text.replace(/^(?:[A-Z][a-z]+day,\s*)?[A-Z][a-z]+\s+\d{1,2},\s+\d{4}\s*/, '');
