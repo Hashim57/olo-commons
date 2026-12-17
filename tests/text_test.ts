@@ -1,6 +1,6 @@
 // deno test tests/
 import { assert, assertEquals } from './_assert.ts';
-import { clean, delatex, distinctWords, hasEmailAddress, isCatalogueRecord, isCourtRecord, isFileRecord, isHearingRecord, isItemRecord, isVolumeList, isLibraryRecord, isLinkNotice, isRightsNotice, isShelfMark, isStub, joinParts, oncely, SCAN_NOTICE_RE, UPLOAD_CREDIT_RE, withoutCopyNotes, withoutFootnoteMarks, withoutInvisibles, withoutMaintenanceTags, withoutBrokenWikiLinks, withoutPhysicalDescription, withoutScanNotice, withoutUploadCredit, words } from '../functions/olo-ingest/text.ts';
+import { clean, delatex, distinctWords, hasEmailAddress, isCatalogueRecord, isCourtRecord, isFileRecord, isHearingRecord, isItemRecord, isVolumeList, isLibraryRecord, isLinkNotice, isRightsNotice, isShelfMark, isStub, joinParts, oncely, SCAN_NOTICE_RE, UPLOAD_CREDIT_RE, withoutCopyNotes, withoutFootnoteMarks, withoutInvisibles, withoutMaintenanceTags, withoutBrokenWikiLinks, withoutFileNames, withoutPhysicalDescription, withoutScanNotice, withoutUploadCredit, words } from '../functions/olo-ingest/text.ts';
 
 Deno.test('clean strips tags, decodes entities and collapses whitespace', () => {
   assertEquals(clean('<p>Tom &amp; Jerry</p>\n\n  <b>run</b>'), 'Tom & Jerry run');
@@ -758,4 +758,23 @@ Deno.test('isHearingRecord: the Government Publishing Office hearing pages copie
   assertEquals(isHearingRecord('The transcript was cited by the court. GPO Document Source: CHRG-112shrg66052 is the identifier on govinfo.gov, where the full text of the hearing is open to anyone.'), false);
   assertEquals(isHearingRecord(''), false);
   assertEquals(isHearingRecord(null), false);
+});
+
+Deno.test('withoutFileNames takes the name of a missing image file out of a Wikinews extract, Wikinews only', () => {
+  // at the start of the text, where 62 of the 81 atoms on the Commons of 17 December 2026 have it
+  assertEquals(withoutFileNames('File:Oskar Lafontaine.jpg Lafontaine was the Party chair of the SPD.'), 'Lafontaine was the Party chair of the SPD.');
+  assertEquals(withoutFileNames('File:Illustrazione globicefalo.JPG Six whales have died'), 'Six whales have died');
+  assertEquals(withoutFileNames('File:Liberal Party of Australia.png An Australian Electoral Commission report'), 'An Australian Electoral Commission report');
+  assertEquals(withoutFileNames('File:Kahramanmaraş Turkey Provinces locator.gif On Wednesday, Muhsin'), 'On Wednesday, Muhsin');
+  // in front of the dateline, which the body strip then sees
+  assertEquals(withoutFileNames('File:Ivory Billed Woodpecker.jpg Thursday, April 28, 2005 Wildlife scientists confirmed'), 'Thursday, April 28, 2005 Wildlife scientists confirmed');
+  // between two sentences, and at the end
+  assertEquals(withoutFileNames('to achieve a deal between the two sides. File:2007 and 2008 Violence in Kenya.jpg President Kibaki has named'), 'to achieve a deal between the two sides. President Kibaki has named');
+  assertEquals(withoutFileNames('five years in prison and one was acquitted. File:TrialSaddam.jpg'), 'five years in prison and one was acquitted.');
+  // a name with a dot in it runs to the extension, and two names in one text both go
+  assertEquals(withoutFileNames('File:7.62x39 mm.jpg The rifle fires File:AK-47 type II Part DM-ST-89-01131.jpg ammunition'), 'The rifle fires ammunition');
+  // not a file name: a phrase that opens with the word, a name without an extension, a word that only contains it
+  assertEquals(withoutFileNames('The committed image: every conventional claim stays true. Profile:John Smith spoke. File: none.'), 'The committed image: every conventional claim stays true. Profile:John Smith spoke. File: none.');
+  assertEquals(withoutFileNames('no name here'), 'no name here');
+  assertEquals(withoutFileNames(null), '');
 });
