@@ -136,6 +136,50 @@ export function withoutBrokenWikiLinks(s: unknown): string {
 }
 
 /**
+ * The name of an image whose file no longer exists. When a Wikinews article
+ * places a picture that has since been deleted from Wikimedia Commons, the
+ * parser renders the link as the plain text "File:Name.jpg" and drops the
+ * caption, and the extract keeps that text: "File:Oskar Lafontaine.jpg
+ * Lafontaine was the Party chair of the SPD", "File:Ivory Billed
+ * Woodpecker.jpg Thursday, April 28, 2005 Wildlife scientists confirmed".
+ * On the Commons of 17 December 2026, 81 of the 3,751 wikinews atoms carry
+ * one (62 at the very start of the text, where it also hid the dateline
+ * from the strip that takes it off the body in 3 of them). The search index
+ * reads the name as words, the page shows it and Zeus quotes it. The name
+ * goes, from "File:" to the image extension, and the words around it close
+ * up; a name may hold dots ("File:7.62x39 mm.jpg"), so the match runs to the
+ * first extension that ends a word. Wikinews only: "file:" and "image:"
+ * also open ordinary phrases in abstracts ("the committed image: every
+ * conventional claim"), which have no extension after them and are not
+ * matched, but the rule is kept to the source that has the problem.
+ */
+export const FILE_NAME_RE = /(?:^|(?<=\s))File:\s*[^|[\]{}]{1,120}?\.(?:jpe?g|png|gif|svg|tiff?|webp|ogg|ogv|webm|pdf)(?=\s|$|[.,;:)])/gi;
+
+/** The text without the names of missing image files; a text without one comes back unchanged. */
+export function withoutFileNames(s: unknown): string {
+  return String(s ?? '').replace(FILE_NAME_RE, '').replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * A formula written twice. Springer Nature abstracts reach DOAJ with each
+ * formula as its MathJax source followed by its rendering: "$$\pi $$ π",
+ * "$$W^+W^-$$ W + W -", "$$92.4\%$$ 92.4 %", "$${\mathscr {O}}(10^{-12})$$
+ * O(10-12)". On the Commons of 17 December 2026, 7 of the 577 doaj atoms
+ * carry one (23 formulas), stored since 27 November; the search index reads
+ * the backslashes and braces as part of the words, and a quote of the
+ * sentence holds both copies. The source between the double dollars goes,
+ * with the space after it, and the rendering, which is what the publisher's
+ * page shows, stays. DOAJ only: a single dollar is currency in a Wikinews
+ * article, and an arXiv abstract's maths goes through delatex instead.
+ */
+export const DOUBLED_FORMULA_RE = /\$\$[^$]{1,255}\$\$\s*/g;
+
+/** The text without the MathJax source of each rendered formula; a text without one comes back unchanged. */
+export function withoutDoubledFormulas(s: unknown): string {
+  return String(s ?? '').replace(DOUBLED_FORMULA_RE, '').replace(/\s+/g, ' ').trim();
+}
+
+/**
  * Join a field that may be a string or a list of strings into one cleaned
  * string, dropping parts that repeat an earlier part. The Internet Archive
  * often returns the same description twice (Delpher newspaper records carry
