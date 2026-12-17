@@ -13,7 +13,7 @@
 // DOAJ's own metadata is CC BY-SA 4.0; the abstract stays under the open-access
 // licence of the article, which DOAJ requires every listed journal to state.
 
-import { clean } from './text.ts';
+import { clean, withoutDoubledFormulas } from './text.ts';
 import { bareDoi } from './sources.ts';
 
 export type DoajCandidate = { external_id?: string; url: string; title: string; summary?: string; content?: string; authors?: string[]; published_at?: string; licence?: string; lang?: string; doi?: string };
@@ -34,7 +34,7 @@ export function doajCandidate(rec: any): DoajCandidate | null {
   const b = rec.bibjson || {};
   if (!/^[a-f0-9]{16,64}$/i.test(id)) return null;
   const title = clean(b.title).slice(0, 300);
-  const abs = clean(b.abstract);
+  const abs = withoutDoubledFormulas(clean(b.abstract));
   if (!title || abs.length < 150) return null;
   const ids: any[] = Array.isArray(b.identifier) ? b.identifier : [];
   const doi = bareDoi(ids.find((x) => String(x?.type || '').toLowerCase() === 'doi')?.id);
