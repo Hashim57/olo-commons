@@ -1,0 +1,395 @@
+{
+  "week_start": "2026-12-12",
+  "week_end": "2026-12-18",
+  "latest": "v55",
+  "reference": "v49",
+  "versions_this_week": [
+    "v50",
+    "v51",
+    "v52",
+    "v53",
+    "v54",
+    "v55"
+  ],
+  "latest_scores": {
+    "version": "v55",
+    "commons_eval": 0.885,
+    "vitaminc_dev": 0.63,
+    "vitaminc_n": 300,
+    "eval3": 0.915,
+    "eval3_n": 200,
+    "eval3_patterns": {
+      "before_after": 1.0,
+      "modal_shift": 0.933,
+      "near_miss_names": 1.0,
+      "paraphrase_decade": 0.312,
+      "relation_flip": 0.958,
+      "two_passage": 0.923
+    },
+    "eval3_wrong": {
+      "before_after": {},
+      "modal_shift": {
+        "contradicted": 1
+      },
+      "near_miss_names": {},
+      "paraphrase_decade": {
+        "contradicted": 11
+      },
+      "relation_flip": {
+        "supported": 2
+      },
+      "two_passage": {
+        "contradicted": 1,
+        "not_covered": 2
+      }
+    },
+    "aggrefact": 0.601,
+    "aggrefact_n": 600,
+    "aggrefact_error": null,
+    "minutes": 60.1,
+    "steps": 846,
+    "planned_steps": 962,
+    "train_examples": 15393,
+    "priority_rows": 7915,
+    "learning": {
+      "probe_n": 800,
+      "probe_accuracy": 0.912,
+      "mistakes": 70,
+      "mistakes_by_kind_of_error": {
+        "contradicted->invalid": 1,
+        "contradicted->not_covered": 36,
+        "contradicted->supported": 8,
+        "not_covered->contradicted": 2,
+        "supported->contradicted": 2,
+        "supported->invalid": 1,
+        "supported->not_covered": 20
+      },
+      "pool_rows_trained": 1277,
+      "pool_rows_in_probe": 30,
+      "note": "a sample of this version's own training rows, never a held-out row; the wrong ones are trained again by the next version"
+    }
+  },
+  "reference_scores": {
+    "version": "v49",
+    "commons_eval": 0.925,
+    "vitaminc_dev": 0.687,
+    "vitaminc_n": 300,
+    "eval3": 0.975,
+    "eval3_n": 200,
+    "eval3_patterns": {
+      "before_after": 1.0,
+      "modal_shift": 0.933,
+      "near_miss_names": 1.0,
+      "paraphrase_decade": 0.812,
+      "relation_flip": 0.979,
+      "two_passage": 1.0
+    },
+    "eval3_wrong": {
+      "before_after": {},
+      "modal_shift": {
+        "contradicted": 1
+      },
+      "near_miss_names": {},
+      "paraphrase_decade": {
+        "contradicted": 3
+      },
+      "relation_flip": {
+        "supported": 1
+      },
+      "two_passage": {}
+    },
+    "aggrefact": 0.596,
+    "aggrefact_n": 600,
+    "aggrefact_error": null,
+    "minutes": 60.0,
+    "steps": 853,
+    "planned_steps": 939,
+    "train_examples": 15039,
+    "priority_rows": 7559,
+    "learning": {
+      "probe_n": 800,
+      "probe_accuracy": 0.902,
+      "mistakes": 78,
+      "mistakes_by_kind_of_error": {
+        "contradicted->not_covered": 36,
+        "contradicted->supported": 5,
+        "not_covered->contradicted": 9,
+        "not_covered->supported": 7,
+        "supported->contradicted": 8,
+        "supported->invalid": 1,
+        "supported->not_covered": 12
+      },
+      "pool_rows_trained": 999,
+      "pool_rows_in_probe": 21,
+      "note": "a sample of this version's own training rows, never a held-out row; the wrong ones are trained again by the next version"
+    }
+  },
+  "headline": {
+    "vitaminc_dev": {
+      "now": 0.63,
+      "week_ago": 0.687,
+      "change": "-5.7 pts"
+    },
+    "eval3": {
+      "now": 0.915,
+      "week_ago": 0.975,
+      "change": "-6.0 pts"
+    },
+    "aggrefact": {
+      "now": 0.601,
+      "week_ago": 0.596,
+      "change": "+0.5 pts"
+    }
+  },
+  "commits": [
+    [
+      "2026-12-17",
+      "zeus: STATUS log for the 2026-12-17 run (Wikinews file names, DOAJ doubled formulas, 10 gold, source-aware mirrors)"
+    ],
+    [
+      "2026-12-17",
+      "zeus: the build reads Wikinews and DOAJ text as the ingester now stores it (mirrors of withoutFileNames and withoutDoubledFormulas)"
+    ],
+    [
+      "2026-12-17",
+      "zeus: 10 gold examples for 2026-12-17"
+    ],
+    [
+      "2026-12-17",
+      "olo-ingest: a Springer formula reaches DOAJ twice, as MathJax source and rendering; the source goes, and sql/037 for the 7 stored"
+    ],
+    [
+      "2026-12-17",
+      "olo-ingest: the name of a deleted image stays in a Wikinews extract as \"File:Name.jpg\"; it goes, and sql/036 for the 81 stored"
+    ],
+    [
+      "2026-12-16",
+      "zeus: STATUS log for the 2026-12-16 run (broken wiki links, volume lists, deploy retry, 10 gold, upload-credit mirror)"
+    ],
+    [
+      "2026-12-16",
+      "docs: TRUST.md, the data card and the README list sql/034 and sql/035 and today's two rules"
+    ],
+    [
+      "2026-12-16",
+      "zeus: the build's stub mirror takes out upload credits as the ingester has since 6 December"
+    ],
+    [
+      "2026-12-16",
+      "zeus: 10 gold examples for 2026-12-16"
+    ],
+    [
+      "2026-12-16",
+      "olo-ingest: a catalogue contents note for a work in volumes is a record, not a description; sql/035 for the 5 stored"
+    ],
+    [
+      "2026-12-16",
+      "olo-ingest: a wiki link a Wikinews editor left broken becomes its label; sql/034 for the 10 stored"
+    ],
+    [
+      "2026-12-15",
+      "zeus: STATUS log for the 2026-12-15 run (invisible characters, hearing records, 10 gold, build mirror)"
+    ],
+    [
+      "2026-12-15",
+      "zeus: the build reads atom text as clean() now stores it, without the invisible characters (mirror of withoutInvisibles)"
+    ],
+    [
+      "2026-12-15",
+      "zeus: 10 gold examples for 2026-12-15"
+    ],
+    [
+      "2026-12-15",
+      "olo-ingest: a Government Publishing Office hearing page copied to the Internet Archive is a record, not a description; sql/033 for the 13 stored"
+    ],
+    [
+      "2026-12-15",
+      "olo-ingest: clean() takes out the invisible characters that split words and decodes Windows-1252 controls; sql/032 for the 72 stored"
+    ],
+    [
+      "2026-12-14",
+      "zeus: STATUS log for the 2026-12-14 10:03 UTC run (entities, wiki marks, marks-v1, 10 gold)"
+    ],
+    [
+      "2026-12-14",
+      "zeus: a figure in square brackets is a citation mark, never a value (marks-v1)"
+    ],
+    [
+      "2026-12-14",
+      "zeus: 10 gold examples for 2026-12-14 (third file of the day)"
+    ],
+    [
+      "2026-12-14",
+      "olo-ingest: Wikinews loses its footnote marks and Wikipedia its inline maintenance tags; sql/031 for the 68 stored"
+    ],
+    [
+      "2026-12-14",
+      "olo-ingest: clean() decodes the entities DOAJ abstracts arrive with; sql/030 decodes the 30 stored atoms"
+    ],
+    [
+      "2026-12-14",
+      "zeus: STATUS log for the second run of 2026-12-14"
+    ],
+    [
+      "2026-12-14",
+      "zeus: mirror the copy-note rule and the Sevilla newspaper pages in quality.py"
+    ],
+    [
+      "2026-12-14",
+      "zeus: 10 more gold examples for 2026-12-14 (second run of the day)"
+    ],
+    [
+      "2026-12-14",
+      "olo-ingest: a cataloguer's note on the copy is not a description, and the Sevilla newspaper pages are library records"
+    ],
+    [
+      "2026-12-14",
+      "zeus: STATUS log for the 2026-12-14 run (v51 read, base model check)"
+    ],
+    [
+      "2026-12-14",
+      "zeus: test that the quantity swap never edits a decade, a century or a year"
+    ],
+    [
+      "2026-12-14",
+      "zeus: 10 gold examples for 2026-12-14"
+    ],
+    [
+      "2026-12-14",
+      "olo-ingest: lower the embedding budget to 1,450 ms, where the measured cut-offs begin"
+    ],
+    [
+      "2026-12-12",
+      "zeus: STATUS log for the 2026-12-12 daily run"
+    ],
+    [
+      "2026-12-12",
+      "zeus: hard_entity_swap trades a counted quantity for one the same passage counts the same way"
+    ],
+    [
+      "2026-12-12",
+      "zeus: 10 gold examples for 2026-12-12"
+    ],
+    [
+      "2026-12-12",
+      "olo-ingest: delatex turns LaTeX accents into letters and reads a maths tilde as a space"
+    ],
+    [
+      "2026-12-12",
+      "olo-ingest: tally the embeddings in every run note and stop at an embedding budget"
+    ]
+  ],
+  "base": "mistralai/Mistral-7B-Instruct-v0.2",
+  "olo_answers": {
+    "runs_this_week": [],
+    "latest": {
+      "date": "2026-11-18",
+      "label": "2026-11-18 14:17 and 14:33",
+      "questions": "70 of 70 (two halves of 35)",
+      "asked": 70,
+      "of": 70,
+      "answered_by": "written, checked by Zeus v22; after PR #89; 24 of the second half's 35 answers written by the Cloudflare fallback",
+      "retrieval": 1.0,
+      "citation": 0.979,
+      "verification": 0.867,
+      "verification_note": "0.867",
+      "facts": 0.871,
+      "abstained": 1
+    },
+    "reference": {
+      "date": "2026-11-18",
+      "label": "2026-11-18 14:17 and 14:33",
+      "questions": "70 of 70 (two halves of 35)",
+      "asked": 70,
+      "of": 70,
+      "answered_by": "written, checked by Zeus v22; after PR #89; 24 of the second half's 35 answers written by the Cloudflare fallback",
+      "retrieval": 1.0,
+      "citation": 0.979,
+      "verification": 0.867,
+      "verification_note": "0.867",
+      "facts": 0.871,
+      "abstained": 1
+    },
+    "set": "tests/answers/questions-v1.jsonl",
+    "change": {
+      "retrieval": "+0.0 pts",
+      "citation": "+0.0 pts",
+      "verification": "+0.0 pts",
+      "facts": "+0.0 pts"
+    }
+  },
+  "answer_tally": {
+    "measured": false,
+    "reason": "no anon key in OLO_ANON_KEY or SUPABASE_ANON_KEY"
+  },
+  "review_queue": {
+    "measured": false,
+    "reason": "no anon key in OLO_ANON_KEY or SUPABASE_ANON_KEY"
+  },
+  "history_tail": [
+    {
+      "version": "v48",
+      "date": "2026-12-10",
+      "vitaminc_dev": 0.62,
+      "eval3": 0.98,
+      "aggrefact": 0.6,
+      "minutes": 60.1
+    },
+    {
+      "version": "v49",
+      "date": "2026-12-11",
+      "vitaminc_dev": 0.687,
+      "eval3": 0.975,
+      "aggrefact": 0.596,
+      "minutes": 60.0
+    },
+    {
+      "version": "v50",
+      "date": "2026-12-12",
+      "vitaminc_dev": 0.667,
+      "eval3": 0.955,
+      "aggrefact": 0.615,
+      "minutes": 60.0
+    },
+    {
+      "version": "v51",
+      "date": "2026-12-13",
+      "vitaminc_dev": 0.65,
+      "eval3": 0.93,
+      "aggrefact": 0.586,
+      "minutes": 60.1
+    },
+    {
+      "version": "v52",
+      "date": "2026-12-14",
+      "vitaminc_dev": 0.673,
+      "eval3": 0.95,
+      "aggrefact": 0.624,
+      "minutes": 60.1
+    },
+    {
+      "version": "v53",
+      "date": "2026-12-16",
+      "vitaminc_dev": 0.643,
+      "eval3": 0.965,
+      "aggrefact": 0.644,
+      "minutes": 60.1
+    },
+    {
+      "version": "v54",
+      "date": "2026-12-17",
+      "vitaminc_dev": 0.63,
+      "eval3": 0.96,
+      "aggrefact": 0.5770000000000001,
+      "minutes": 60.0
+    },
+    {
+      "version": "v55",
+      "date": "2026-12-18",
+      "vitaminc_dev": 0.63,
+      "eval3": 0.915,
+      "aggrefact": 0.601,
+      "minutes": 60.1
+    }
+  ]
+}
