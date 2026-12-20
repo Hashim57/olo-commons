@@ -859,7 +859,7 @@ const COMMANDS: Record<string, string> = {
   displaystyle: '', textstyle: '', scriptstyle: '', scriptscriptstyle: '', limits: '', nolimits: '', nonumber: '', notag: '',
   // variant Greek letters spell like the plain ones
   varepsilon: 'epsilon', varphi: 'phi', vartheta: 'theta', varrho: 'rho', varsigma: 'sigma', varpi: 'pi', varkappa: 'kappa',
-  quad: ' ', qquad: ' ', ' ': ' ', ',': ' ', ';': ' ', ':': ' ', '!': '', '&': '&', '%': '%', '$': '$', '#': '#', '_': '_', '{': '{', '}': '}', '\\': ' ',
+  quad: ' ', qquad: ' ', ' ': ' ', ',': ' ', ';': ' ', ':': ' ', '!': '', '|': '\u2016', '&': '&', '%': '%', '$': '$', '#': '#', '_': '_', '{': '{', '}': '}', '\\': ' ',
 };
 
 // LaTeX accents -> the combining mark that, composed with the letter (NFC), gives the accented letter: \"o -> ö,
@@ -919,7 +919,8 @@ export function delatex(s: unknown): string {
   t = t.replace(/\\(?:frac|dfrac|tfrac)\s*([0-9A-Za-z])\s*([0-9A-Za-z])(?![A-Za-z])/g, '$1/$2');
   t = t.replace(/\\sqrt\s*\{([^{}]*)\}/g, 'sqrt($1)');
   // unwrap formatting commands, repeated so nested ones unwrap too
-  for (let i = 0; i < 3; i++) t = t.replace(UNWRAP, '$1');
+  // the braces stay until the end, so an unwrapped word cannot fuse with a command before it (\subset\mathrm{int}X)
+  for (let i = 0; i < 3; i++) t = t.replace(UNWRAP, '{$1}');
   // superscripts and subscripts: 10^{-3} -> 10^-3, x_{i} -> x_i, ^\circ -> degrees
   t = t.replace(/\^\\circ/g, ' degrees').replace(/([\^_])\{([^{}]*)\}/g, '$1$2');
   // \left. and \right. are an invisible bracket and its dot, which would otherwise end a sentence
@@ -929,15 +930,17 @@ export function delatex(s: unknown): string {
   // "\mathcal O" -> "O"); a closing delimiter or a symbol keeps the text's own space; a name that stays a word keeps the text's own space and gets one where it would otherwise
   // fuse with a letter or a digit ("s\sum_x" -> "s sum_x", "\alpha\beta" -> "alpha beta"); a letter command is part
   // of its word ("Stra\ss e" -> "Straße").
-  t = t.replace(/\\([a-zA-Z]+)(\s*)|\\([ ,;:!&%$#_{}\\])/g, (m, name, ws, sym, at: number, whole: string) => {
+  t = t.replace(/\\([a-zA-Z]+)(\s*)|\\([ ,;:!&%$#_{}|\\])/g, (m, name, ws, sym, at: number, whole: string) => {
     if (sym !== undefined) return COMMANDS[sym];
     if (name in LETTERS) return LETTERS[name] + ws;
     const out = name in COMMANDS ? COMMANDS[name] : name;
     if (!out || OPENING.has(name)) return out;
     if (!WORDY.test(out[out.length - 1])) return out + ws;
-    const before = WORDY.test(out[0]) && at > 0 && /[\p{L}\p{N})\]]/u.test(whole[at - 1]) ? ' ' : '';
+    const before = WORDY.test(out[0]) && at > 0 && (/[\p{L}\p{N})\]}]/u.test(whole[at - 1]) || whole.slice(Math.max(0, at - 2), at) === '}{') ? ' ' : '';
     const next = whole[at + m.length];
-    return before + out + (ws || (next !== undefined && WORDY.test(next) ? ' ' : ''));
+    // a command or a group right after it may print nothing round a word (\mathbb R, \mathrm{int}), so a backslash or
+    // an opening brace next counts as a letter here
+    return before + out + (ws || (next !== undefined && (WORDY.test(next) || next === '\\' || next === '{') ? ' ' : ''));
   });
   // what is left of the grouping braces carries no meaning in plain text
   t = t.replace(/[{}]/g, '');

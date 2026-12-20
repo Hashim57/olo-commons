@@ -131,6 +131,9 @@ Deno.test('delatex spells the delimiters, drops the sizes and spaces a bare comm
   assertEquals(delatex('$\\left(\\frac{a}{b}\\right)^2$, $\\bigl((\\log n)^{\\varrho+1}/n\\bigr)$, $\\left. f \\right|_{x=0}$'), '(a/b)^2, ((log n)^rho+1/n), f |_x=0');
   assertEquals(delatex('$P \\leftrightarrow Q$ and $\\pi_i \\propto w_i^\\gamma$ and $\\delta \\lesssim \\epsilon$'), 'P <-> Q and pi_i proportional to w_i^gamma and delta <~ epsilon');
   assertEquals(delatex('$\\alpha\\beta$ and $2\\pi r$ and $x\\in S$'), 'alpha beta and 2 pi r and x in S');
+  // A name before a command that prints nothing keeps its space (arXiv eb1ae269 on 20 December 2026).
+  assertEquals(delatex('a bounded convex open set $\\Omega\\subset\\mathbb R^N$, $N\\ge2$'), 'a bounded convex open set Omega subset R^N, N >= 2');
+  assertEquals(delatex('each compact $K\\subset\\mathrm{int}X$ and $\\|v\\|_\\Sigma$ and $\\|\\nabla f(x)\\|$'), 'each compact K subset intX and ‖v‖_Sigma and ‖nabla f(x)‖');
 });
 
 Deno.test('delatex reads a bare font command, a variant Greek letter, a braceless fraction and a tie', () => {
