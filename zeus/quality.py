@@ -543,10 +543,22 @@ def without_doubled_formulas(s):
     return " ".join(DOUBLED_FORMULA_RE.sub("", str(s or "")).split())
 
 
+# functions/olo-ingest/text.ts, ESCAPED_NEWLINE_RE (18 December 2026): OpenAlex sends some publishers' abstracts with
+# their line breaks written out as backslash and n ("parts of \\nthe organisation"), 3 of the 1,258 openalex atoms;
+# a backslash-n that starts a LaTeX command (\\nabla, \\neq, \\nu) is not one.
+ESCAPED_NEWLINE_RE = re.compile(r"\\n(?![a-zA-Z])|\\n(?=[a-zA-Z])(?!(?:abla|eq|e|u|ot|otin|eg|i|mid|exists|cong|leq|geq|sim|parallel|subseteq|supseteq|onumber|otag|ewline|olimits)(?![a-zA-Z]))")
+
+
+def without_escaped_newlines(s):
+    """The text with its written-out line breaks turned into spaces, whitespace collapsed; a text without one comes back unchanged."""
+    return " ".join(ESCAPED_NEWLINE_RE.sub(" ", str(s or "")).split())
+
+
 def with_text_cleaned(a):
     """The atom with the ingester's clean() applied to its title, summary and content (without_invisibles, then
     whitespace collapsed), and the extract rule of its source (without_file_names for wikinews, with the dateline
-    then stripped from a body the rule changed; without_doubled_formulas for doaj); the same dict when nothing changes."""
+    then stripped from a body the rule changed; without_doubled_formulas for doaj; without_escaped_newlines for
+    openalex); the same dict when nothing changes."""
     source = a.get("source") or a.get("source_slug")
     out = None
     for f in ("title", "summary", "content"):
@@ -561,6 +573,8 @@ def with_text_cleaned(a):
             c = w
         elif source == "doaj":
             c = without_doubled_formulas(c)
+        elif source == "openalex":
+            c = without_escaped_newlines(c)
         if c != v:
             out = dict(a) if out is None else out
             out[f] = c
