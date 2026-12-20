@@ -2,7 +2,7 @@
 // search URLs the gap filler uses. No I/O here, so `deno test tests/` covers
 // them without the network. index.ts does the fetching.
 
-import { clean, delatex, joinParts, withoutBrokenWikiLinks, withoutFileNames, withoutFootnoteMarks, withoutMaintenanceTags } from './text.ts';
+import { clean, delatex, joinParts, withoutBrokenWikiLinks, withoutEscapedNewlines, withoutFileNames, withoutFootnoteMarks, withoutMaintenanceTags } from './text.ts';
 import { openLicence } from './licence.ts';
 
 export type Candidate = {
@@ -703,7 +703,9 @@ export function openalexAbstract(inv: any): string {
   if (!inv || typeof inv !== 'object') return '';
   const words: string[] = [];
   for (const [w, positions] of Object.entries(inv as Record<string, number[]>)) for (const i of positions || []) words[i] = w;
-  return clean(words.filter(Boolean).join(' '));
+  // Physics abstracts come with their LaTeX ("$\\ensuremath{\\pi}\\ensuremath{\\pi}$ scattering", "$\\mathrm{HgTe}$"), 10 of the
+  // 1,258 openalex atoms on the Commons of 18 December 2026, so they go through delatex as arXiv abstracts do.
+  return clean(delatex(withoutEscapedNewlines(words.filter(Boolean).join(' '))));
 }
 
 /** OpenAlex works -> candidates: open-access, not retracted, with an abstract; DOI kept for the retraction check. */
@@ -721,7 +723,7 @@ export function openalexCandidates(works: any[], n: number): Candidate[] {
     if (!/^https:\/\//.test(url)) continue;
     const venue = w.primary_location?.source?.display_name;
     const lic = w.primary_location?.license || w.open_access?.oa_status;
-    out.push({ external_id: id || undefined, url, title: clean(w.title).slice(0, 300), summary: abs.slice(0, 600), content: abs + (venue ? ` Published in ${clean(venue)}.` : ''),
+    out.push({ external_id: id || undefined, url, title: clean(delatex(w.title)).slice(0, 300), summary: abs.slice(0, 600), content: abs + (venue ? ` Published in ${clean(venue)}.` : ''),
       authors: (w.authorships || []).slice(0, 8).map((a: any) => clean(a?.author?.display_name)).filter(Boolean), published_at: /^\d{4}-\d{2}-\d{2}$/.test(String(w.publication_date || '')) ? w.publication_date : undefined,
       licence: 'CC0 1.0 (metadata); abstract as published' + (lic && /^cc-/i.test(String(lic)) ? ` (${String(lic).toUpperCase()})` : ''), doi });
     if (out.length >= n) break;
