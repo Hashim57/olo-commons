@@ -58,6 +58,14 @@ Deno.test('dates and languages are only set when they are unambiguous', () => {
   assertEquals(doajCandidate(rec({}, { journal: { title: 'Revista', language: ['ES', 'EN'] } }))!.lang, undefined);
 });
 
+Deno.test('the LaTeX left in a DOAJ abstract after its doubled formulas go is read as plain text', () => {
+  // A Springer physics abstract on the Commons of 18 December 2026: the MathJax source goes first, then the rest.
+  const abs = 'The deceleration $$\\dot{\\Omega}$$ Ω̇ satisfies $-9\\,\\lesssim \\,\\dot{{\\rm{\\Omega }}}(t)/(1{0}^{-12}\\,{\\rm{rad}}\\,{{\\rm{s}}}^{-2})\\lesssim \\,-6$ over the whole run, which is long enough an abstract for the candidate to be kept by the length rule of the connector.';
+  const c = doajCandidate(rec({}, { abstract: abs }))!;
+  assert(c.content!.startsWith('The deceleration Ω̇ satisfies -9 <~ Omega (t)/(10^-12 rad s^-2) <~ -6 over the whole run'), c.content!.slice(0, 120));
+  assert(!/[$\\{}]/.test(c.content!), 'no dollar signs, backslashes or braces left');
+});
+
 Deno.test('doajCandidates reads the results array and stops at n', () => {
   const resp = { total: 4, page: 1, pageSize: 10, results: [rec(), rec({ id: 'ffffffffffffffffffffffffffffffff' }), rec({}, { abstract: 'x' }), rec({ id: 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee' })] };
   assertEquals(doajCandidates(resp, 2).length, 2);

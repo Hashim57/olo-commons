@@ -1,6 +1,6 @@
 // deno test tests/
 import { assert, assertEquals } from './_assert.ts';
-import { clean, delatex, distinctWords, hasEmailAddress, isCatalogueRecord, isCourtRecord, isFileRecord, isHearingRecord, isItemRecord, isVolumeList, isLibraryRecord, isLinkNotice, isRightsNotice, isShelfMark, isStub, joinParts, oncely, SCAN_NOTICE_RE, UPLOAD_CREDIT_RE, withoutCopyNotes, withoutFootnoteMarks, withoutInvisibles, withoutMaintenanceTags, withoutBrokenWikiLinks, withoutDoubledFormulas, withoutFileNames, withoutPhysicalDescription, withoutScanNotice, withoutUploadCredit, words } from '../functions/olo-ingest/text.ts';
+import { clean, delatex, distinctWords, hasEmailAddress, isCatalogueRecord, isCourtRecord, isFileRecord, isHearingRecord, isItemRecord, isVolumeList, isLibraryRecord, isLinkNotice, isRightsNotice, isShelfMark, isStub, joinParts, oncely, SCAN_NOTICE_RE, UPLOAD_CREDIT_RE, withoutCopyNotes, withoutFootnoteMarks, withoutInvisibles, withoutMaintenanceTags, withoutBrokenWikiLinks, withoutDoubledFormulas, withoutEscapedNewlines, withoutFileNames, withoutPhysicalDescription, withoutScanNotice, withoutUploadCredit, words } from '../functions/olo-ingest/text.ts';
 
 Deno.test('clean strips tags, decodes entities and collapses whitespace', () => {
   assertEquals(clean('<p>Tom &amp; Jerry</p>\n\n  <b>run</b>'), 'Tom & Jerry run');
@@ -120,6 +120,40 @@ Deno.test('delatex spells symbols and keeps unknown command names', () => {
   assertEquals(delatex('at $90^\\circ$'), 'at 90 degrees');
   assertEquals(delatex('\\begin{equation} E = mc^2 \\end{equation}'), 'E = mc^2');
   assertEquals(delatex('50\\% of \\$3 \\& more'), '50% of $3 & more');
+});
+
+Deno.test('delatex spells the delimiters, drops the sizes and spaces a bare command off its neighbours', () => {
+  // The shapes the live Commons held on 18 December 2026, once the backslashes had gone: "langle k^2rangle",
+  // "f(x)lvert xranglelangle xrvert", "lfloorαNrfloor", "lceill/krceil", "ssum_x", "P leftrightarrow Q".
+  assertEquals(delatex('similar to $\\langle k^2\\rangle/\\langle k\\rangle$ in networks'), 'similar to ⟨k^2⟩/⟨k⟩ in networks');
+  assertEquals(delatex('$H(s) = -(1-s)\\sum_{i=1}^n X_i + s\\sum_x f(x)\\lvert x\\rangle\\langle x\\rvert$'), 'H(s) = -(1-s) sum_i=1^n X_i + s sum_x f(x)|x⟩⟨x|');
+  assertEquals(delatex('at most $\\lfloor \\alpha N\\rfloor/N$ and $\\lceil l/k\\rceil$ and $\\lVert x\\rVert$'), 'at most ⌊alpha N⌋/N and ⌈l/k⌉ and ‖x‖');
+  assertEquals(delatex('$\\left(\\frac{a}{b}\\right)^2$, $\\bigl((\\log n)^{\\varrho+1}/n\\bigr)$, $\\left. f \\right|_{x=0}$'), '(a/b)^2, ((log n)^rho+1/n), f |_x=0');
+  assertEquals(delatex('$P \\leftrightarrow Q$ and $\\pi_i \\propto w_i^\\gamma$ and $\\delta \\lesssim \\epsilon$'), 'P <-> Q and pi_i proportional to w_i^gamma and delta <~ epsilon');
+  assertEquals(delatex('$\\alpha\\beta$ and $2\\pi r$ and $x\\in S$'), 'alpha beta and 2 pi r and x in S');
+  // A name before a command that prints nothing keeps its space (arXiv eb1ae269 on 20 December 2026).
+  assertEquals(delatex('a bounded convex open set $\\Omega\\subset\\mathbb R^N$, $N\\ge2$'), 'a bounded convex open set Omega subset R^N, N >= 2');
+  assertEquals(delatex('each compact $K\\subset\\mathrm{int}X$ and $\\|v\\|_\\Sigma$ and $\\|\\nabla f(x)\\|$'), 'each compact K subset intX and ‖v‖_Sigma and ‖nabla f(x)‖');
+});
+
+Deno.test('delatex reads a bare font command, a variant Greek letter, a braceless fraction and a tie', () => {
+  // "mathcal O(M)", "widetilde O(n^1/4)", "mathrmd_TV", "mathsfTPR_mc", "an varepsilon-fraction", "tfrac12",
+  // "by~citepguan2025monitoring" on the Commons of 18 December 2026.
+  assertEquals(delatex('cost $\\mathcal O(M)$ and $\\widetilde O(n^{1/4})$ samples'), 'cost O(M) and O(n^1/4) samples');
+  assertEquals(delatex('with $\\mathrm d_{TV}(P,Q) \\ge \\varepsilon$ and $\\mathsf{TPR}_{mc}$'), 'with d_TV(P,Q) >= epsilon and TPR_mc');
+  assertEquals(delatex('from $0, 1, \\tfrac12, \\tfrac13, \\ldots$ and $\\frac ab$'), 'from 0, 1, 1/2, 1/3, ... and a/b');
+  assertEquals(delatex('proposed by~\\citep{guan2025monitoring}, see~\\eqref{eq:main} and Figure~1'), 'proposed by , see and Figure 1');
+  assertEquals(delatex('in the $1.45--2.42$ range, with i.i.d.\\ weights'), 'in the 1.45 to 2.42 range, with i.i.d. weights');
+  // A hyphen pair between letters is left as written (an accent test above keeps "Maros--Mészáros"), and so is a
+  // tilde that means "about".
+  assertEquals(delatex('about ~5 km from $x$'), 'about ~5 km from x');
+});
+
+Deno.test('withoutEscapedNewlines turns a written-out line break into a space and leaves a LaTeX command alone', () => {
+  assertEquals(withoutEscapedNewlines('parts of \\nthe organisation, such as the British \\nGeological Survey'), 'parts of  the organisation, such as the British  Geological Survey');
+  assertEquals(withoutEscapedNewlines('a \\nabla f and $x \\neq y$ and $\\nu$'), 'a \\nabla f and $x \\neq y$ and $\\nu$');
+  assertEquals(withoutEscapedNewlines('no break here'), 'no break here');
+  assertEquals(clean(delatex(withoutEscapedNewlines('BGS\u2019s forerunner, a \\nbranch of the Ordnance \\nSurvey'))), 'BGS\u2019s forerunner, a branch of the Ordnance Survey');
 });
 
 Deno.test('delatex then clean gives a readable arXiv title', () => {

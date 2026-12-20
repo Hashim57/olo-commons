@@ -813,15 +813,53 @@ export function isStub(title: unknown, summary: unknown, content: unknown, autho
   return withoutUploadCredit(rest.replace(/\s+/g, ' ').trim()).length < STUB_MIN_REST;
 }
 
+/**
+ * OpenAlex rebuilds an abstract from its inverted index, and some publishers' abstracts reach it with the line
+ * breaks of the source written out as the two characters backslash and n ("parts of \nthe organisation, such as
+ * the British \nGeological Survey"), 3 of the 1,258 openalex atoms on the Commons of 18 December 2026. Read as
+ * LaTeX, "\nthe" would be an unknown command and keep its letters, so these are turned into spaces first. A
+ * backslash-n that starts a LaTeX command (\nabla, \neq, \nu, \not, \notin, \neg, \ni, \nmid) is left for delatex.
+ */
+export const ESCAPED_NEWLINE_RE = /\\n(?![a-zA-Z])|\\n(?=[a-zA-Z])(?!(?:abla|eq|e|u|ot|otin|eg|i|mid|exists|cong|leq|geq|sim|parallel|subseteq|supseteq|onumber|otag|ewline|olimits)(?![a-zA-Z]))/g;
+
+/** The text with its written-out line breaks ("\n") turned into spaces; a text without them comes back unchanged. */
+export function withoutEscapedNewlines(s: unknown): string {
+  return String(s ?? '').replace(ESCAPED_NEWLINE_RE, ' ');
+}
+
 // LaTeX commands that are safe to replace by a plain-text spelling. Anything
 // not listed is kept as its name without the backslash (\alpha -> alpha), which
-// reads better in a summary than a stray backslash and still carries meaning.
+// reads better in a summary than a stray backslash and still carries meaning;
+// a space is put on either side of the name where it would otherwise fuse with
+// a letter or a digit (s\sum_x -> s sum_x, \alpha\beta -> alpha beta), because
+// LaTeX ends a command at the first non-letter and the plain text has no
+// backslash left to show where one word ends.
+// Why the delimiters, sizes and bare font commands (18 December 2026): the
+// whole live Commons held 45 arXiv abstracts where a command the table did
+// not know had fused with its argument or its neighbour, "langle k^2rangle",
+// "f(x)lvert xranglelangle xrvert", "mathcal O(M)", "widetilde O(n^1/4)",
+// "mathsfTPR_mc", "lfloorαNrfloor", "tfrac12", "ppropto e^-U",
+// "P leftrightarrow Q", "an varepsilon-fraction", "by~citepguan2025monitoring".
 const COMMANDS: Record<string, string> = {
   times: ' x ', cdot: ' . ', pm: ' +/- ', mp: ' -/+ ', leq: ' <= ', le: ' <= ', geq: ' >= ', ge: ' >= ', neq: ' != ', ne: ' != ',
-  leqslant: ' <= ', geqslant: ' >= ',
+  leqslant: ' <= ', geqslant: ' >= ', ll: ' << ', gg: ' >> ', lesssim: ' <~ ', gtrsim: ' >~ ', propto: ' proportional to ',
   approx: ' ~ ', sim: ' ~ ', simeq: ' ~ ', equiv: ' == ', to: ' -> ', rightarrow: ' -> ', leftarrow: ' <- ', Rightarrow: ' => ', mapsto: ' -> ',
+  longrightarrow: ' -> ', Longrightarrow: ' => ', leftrightarrow: ' <-> ', Leftrightarrow: ' <=> ', iff: ' <=> ', implies: ' => ',
   infty: 'infinity', ldots: '...', cdots: '...', dots: '...', percent: '%', degree: ' degrees', circ: ' degrees', ell: 'l', prime: "'",
-  quad: ' ', qquad: ' ', ' ': ' ', ',': ' ', ';': ' ', '!': '', '&': '&', '%': '%', '$': '$', '#': '#', '_': '_', '{': '{', '}': '}', '\\': ' ',
+  // delimiters: the brackets they stand for
+  langle: '\u27e8', rangle: '\u27e9', lvert: '|', rvert: '|', vert: '|', lVert: '\u2016', rVert: '\u2016', Vert: '\u2016',
+  lfloor: '\u230a', rfloor: '\u230b', lceil: '\u2308', rceil: '\u2309', lbrace: '{', rbrace: '}', mid: ' | ', setminus: ' minus ',
+  // sizes, which only tell the typesetter how tall a bracket is
+  left: '', right: '', big: '', Big: '', bigg: '', Bigg: '', bigl: '', bigr: '', Bigl: '', Bigr: '', biggl: '', biggr: '', Biggl: '', Biggr: '',
+  bigm: '', Bigm: '', biggm: '', Biggm: '',
+  // fonts and decorations written without braces round a one-letter argument (\mathcal O, \widetilde O, \mathrm J)
+  mathcal: '', mathbb: '', mathrm: '', mathbf: '', mathit: '', mathsf: '', mathtt: '', mathfrak: '', mathscr: '', boldsymbol: '', bm: '',
+  hat: '', widehat: '', tilde: '', widetilde: '', bar: '', vec: '', dot: '', ddot: '', overline: '', underline: '', text: '', textit: '', textbf: '', textrm: '',
+  textsc: '', texttt: '', emph: '', mbox: '', operatorname: '', ensuremath: '', rm: '', bf: '', it: '', sf: '', tt: '', cal: '',
+  displaystyle: '', textstyle: '', scriptstyle: '', scriptscriptstyle: '', limits: '', nolimits: '', nonumber: '', notag: '',
+  // variant Greek letters spell like the plain ones
+  varepsilon: 'epsilon', varphi: 'phi', vartheta: 'theta', varrho: 'rho', varsigma: 'sigma', varpi: 'pi', varkappa: 'kappa',
+  quad: ' ', qquad: ' ', ' ': ' ', ',': ' ', ';': ' ', ':': ' ', '!': '', '|': '\u2016', '&': '&', '%': '%', '$': '$', '#': '#', '_': '_', '{': '{', '}': '}', '\\': ' ',
 };
 
 // LaTeX accents -> the combining mark that, composed with the letter (NFC), gives the accented letter: \"o -> ö,
@@ -842,7 +880,17 @@ const accented = (mark: string, letter: string) => (letter + ACCENTS[mark]).norm
 const LETTERS: Record<string, string> = { ss: 'ß', o: 'ø', O: 'Ø', ae: 'æ', AE: 'Æ', oe: 'œ', OE: 'Œ', aa: 'å', AA: 'Å', l: 'ł', L: 'Ł', i: 'ı', j: 'ȷ' };
 
 // Commands whose single argument should be kept as plain text and the wrapper dropped.
-const UNWRAP = /\\(?:text|textit|textbf|textrm|textsc|texttt|emph|mathrm|mathbf|mathit|mathcal|mathbb|mathsf|boldsymbol|bm|hat|tilde|bar|vec|overline|underline|mbox|operatorname|label|ref|cite|url)\s*\{([^{}]*)\}/g;
+const UNWRAP = /\\(?:text|textit|textbf|textrm|textsc|texttt|emph|mathrm|mathbf|mathit|mathcal|mathbb|mathsf|mathtt|mathfrak|mathscr|boldsymbol|bm|hat|widehat|tilde|widetilde|bar|vec|dot|ddot|overline|underline|mbox|operatorname|ensuremath|url)\s*\{([^{}]*)\}/g;
+// Commands whose argument is a key for the typesetter, not a word for the reader: a citation key, a label, a
+// cross-reference ("by~\citep{guan2025monitoring}", "see~\eqref{eq:main}"). The whole command goes, with its
+// optional argument.
+const DROP = /\\(?:cite[a-zA-Z]*|label|ref|eqref|autoref|cref|Cref|pageref|footnotemark|index|vspace|hspace|hphantom|vphantom|phantom)\*?\s*(?:\[[^\]]*\]\s*)?\{[^{}]*\}/g;
+// A tie (~) is LaTeX's unbreakable space when it joins two words or a word and a command ("Figure~1", "by~\cite").
+const TIE = /(?<=[\p{L}\p{N}.,)\]])~(?=[\p{L}\p{N}(\\])/gu;
+// Opening delimiters, which like a size or a bare font command take the space after them with them.
+const OPENING = new Set(['langle', 'lvert', 'lVert', 'lfloor', 'lceil', 'lbrace']);
+// Letters and digits, before or after which a bare command name would fuse into one word.
+const WORDY = /[\p{L}\p{N}]/u;
 
 /**
  * Turn the LaTeX found in arXiv titles and abstracts into readable plain text:
@@ -858,19 +906,42 @@ export function delatex(s: unknown): string {
   // dollar signs come in pairs around maths; an odd one is probably currency, leave it. Inside maths a tilde is a
   // space ("0.2~\leqslant~d"), not the "about" of prose ("~5 km"), so it becomes one there and nowhere else.
   if (((t.match(/\$/g) || []).length % 2) === 0) t = t.replace(/\$\$?([^$]*)\$\$?/g, (_, inner) => inner.replace(/(^|[^\\])~/g, '$1 '));
+  // the tie between two words is a space; a double hyphen between two numbers is the range it typesets ("1.45--2.42")
+  t = t.replace(TIE, ' ').replace(/(?<=\d)--(?=\d)/g, ' to ');
   // accents: \"o -> ö, \'{e} -> é, \c{c} -> ç, \v s -> š, \"\i -> ï
   t = t.replace(ACCENT_MARK, (_, mark, di, braced, dotless, bare) => accented(mark, di || dotless || braced || bare));
   t = t.replace(ACCENT_LETTER, (_, mark, di, braced, spaced) => accented(mark, di || braced || spaced));
   t = t.replace(/\\begin\{[a-z*]+\}|\\end\{[a-z*]+\}/g, ' ');
-  // \frac{a}{b} -> a/b (one level; nested fractions fall through to brace removal)
+  // citation keys, labels and cross-references carry nothing for the reader
+  t = t.replace(DROP, '');
+  // \frac{a}{b} -> a/b (one level; nested fractions fall through to brace removal); \frac12 and \tfrac ab -> 1/2, a/b
   t = t.replace(/\\(?:frac|dfrac|tfrac)\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, '$1/$2');
+  t = t.replace(/\\(?:frac|dfrac|tfrac)\s*([0-9A-Za-z])\s*([0-9A-Za-z])(?![A-Za-z])/g, '$1/$2');
   t = t.replace(/\\sqrt\s*\{([^{}]*)\}/g, 'sqrt($1)');
   // unwrap formatting commands, repeated so nested ones unwrap too
-  for (let i = 0; i < 3; i++) t = t.replace(UNWRAP, '$1');
+  // the braces stay until the end, so an unwrapped word cannot fuse with a command before it (\subset\mathrm{int}X)
+  for (let i = 0; i < 3; i++) t = t.replace(UNWRAP, '{$1}');
   // superscripts and subscripts: 10^{-3} -> 10^-3, x_{i} -> x_i, ^\circ -> degrees
   t = t.replace(/\^\\circ/g, ' degrees').replace(/([\^_])\{([^{}]*)\}/g, '$1$2');
-  // named commands, letters and symbols
-  t = t.replace(/\\([a-zA-Z]+|[ ,;!&%$#_{}\\])/g, (_, name) => (name in LETTERS ? LETTERS[name] : name in COMMANDS ? COMMANDS[name] : name));
+  // \left. and \right. are an invisible bracket and its dot, which would otherwise end a sentence
+  t = t.replace(/\\(?:left|right)\s*\./g, '');
+  // named commands, letters and symbols. LaTeX ends a command at the first non-letter and swallows the spaces after
+  // it, so an opening delimiter, a size or a bare font command takes the space after it with it ("\langle k" -> "⟨k",
+  // "\mathcal O" -> "O"); a closing delimiter or a symbol keeps the text's own space; a name that stays a word keeps the text's own space and gets one where it would otherwise
+  // fuse with a letter or a digit ("s\sum_x" -> "s sum_x", "\alpha\beta" -> "alpha beta"); a letter command is part
+  // of its word ("Stra\ss e" -> "Straße").
+  t = t.replace(/\\([a-zA-Z]+)(\s*)|\\([ ,;:!&%$#_{}|\\])/g, (m, name, ws, sym, at: number, whole: string) => {
+    if (sym !== undefined) return COMMANDS[sym];
+    if (name in LETTERS) return LETTERS[name] + ws;
+    const out = name in COMMANDS ? COMMANDS[name] : name;
+    if (!out || OPENING.has(name)) return out;
+    if (!WORDY.test(out[out.length - 1])) return out + ws;
+    const before = WORDY.test(out[0]) && at > 0 && (/[\p{L}\p{N})\]}]/u.test(whole[at - 1]) || whole.slice(Math.max(0, at - 2), at) === '}{') ? ' ' : '';
+    const next = whole[at + m.length];
+    // a command or a group right after it may print nothing round a word (\mathbb R, \mathrm{int}), so a backslash or
+    // an opening brace next counts as a letter here
+    return before + out + (ws || (next !== undefined && (WORDY.test(next) || next === '\\' || next === '{') ? ' ' : ''));
+  });
   // what is left of the grouping braces carries no meaning in plain text
   t = t.replace(/[{}]/g, '');
   return t.replace(/\s+/g, ' ').trim();

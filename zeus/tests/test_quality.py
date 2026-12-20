@@ -711,3 +711,16 @@ def test_upload_credits_mirror_the_ingester():
     ]:
         assert quality.without_upload_credit(prose) == prose
     assert quality.without_upload_credit("") == ""
+
+
+def test_without_escaped_newlines_mirrors_the_openalex_rule():
+    # The shape the live Commons held on 18 December 2026 (openalex W1593370041), and LaTeX commands left alone.
+    w = quality.without_escaped_newlines
+    assert w("parts of \\nthe organisation, such as the British \\nGeological Survey") == "parts of the organisation, such as the British Geological Survey"
+    assert w("a \\nabla f and $x \\neq y$ and $\\nu$") == "a \\nabla f and $x \\neq y$ and $\\nu$"
+    assert w("no break here") == "no break here"
+    a = {"source": "openalex", "title": "NERC at forty", "content": "a \\nbranch of the Ordnance \\nSurvey"}
+    assert quality.with_text_cleaned(a)["content"] == "a branch of the Ordnance Survey"
+    # Other sources keep their text: only OpenAlex sends the written-out breaks.
+    b = {"source": "arxiv", "title": "T", "content": "a \\nbranch"}
+    assert quality.with_text_cleaned(b) is b

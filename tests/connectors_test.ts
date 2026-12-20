@@ -344,7 +344,8 @@ Deno.test('arxiv: live LaTeX in titles and abstracts becomes readable text', asy
   const out = arxivCandidates(await text('arxiv.latex.xml'));
   assertEquals(out.length, 3);
   const [tail, kl, stack] = out;
-  assert(tail.content!.startsWith('Let T_n be the number of triangles in the Erdős-Rényi random graph G(n,p) with n^-1/2ll pll1'), tail.content!.slice(0, 120));
+  // \ll spelt and spaced since 18 December 2026; it fused with its neighbours before ("n^-1/2ll pll1").
+  assert(tail.content!.startsWith('Let T_n be the number of triangles in the Erdős-Rényi random graph G(n,p) with n^-1/2 << p << 1 and fix η in(0,1)'), tail.content!.slice(0, 120));
   assert(tail.content!.includes('η_*=0.009217...'));
   assertEquals(kl.title, 'Kazhdan--Lusztig Polynomials for permutations with P_id,w(1)=3 and Irreducible Singular Locus');
   assert(kl.content!.includes('positions a<b<c<d'), '&lt; decoded after delatex');
@@ -551,6 +552,16 @@ Deno.test('openalex: works with abstracts kept; http landing pages fall back to 
   assertEquals(nodoi.url, 'https://openalex.org/W2100000003');
   assertEquals(nodoi.doi, undefined);
   assertEquals(openalexCandidates(r.results, 2).length, 2);
+});
+
+Deno.test('openalexAbstract: a physics abstract\'s LaTeX and a written-out line break become readable text', () => {
+  // The shapes the live Commons held on 18 December 2026 (10 openalex atoms with LaTeX, 3 with "\\n" line breaks).
+  const words = 'the high-energy $\\ensuremath{\\pi}\\ensuremath{\\pi}$ scattering amplitude of $p$-type $\\mathrm{HgTe}\\ensuremath{-}{\\mathrm{Hg}}_{1\\ensuremath{-}x}$ films, parts of \\nthe organisation, such as the British \\nGeological Survey, have a much longer history than the council that now runs them'.split(' ');
+  const inv: Record<string, number[]> = {};
+  words.forEach((w, i) => { (inv[w] ||= []).push(i); });
+  assertEquals(openalexAbstract(inv), 'the high-energy pi pi scattering amplitude of p-type HgTe-Hg_1-x films, parts of the organisation, such as the British Geological Survey, have a much longer history than the council that now runs them');
+  const [c] = openalexCandidates([{ id: 'https://openalex.org/W1', title: 'The $\\mathrm{HgTe}$ Hall mobility', abstract_inverted_index: inv, primary_location: { landing_page_url: 'https://example.org/p' } }], 1);
+  assertEquals(c.title, 'The HgTe Hall mobility');
 });
 
 Deno.test('openalexAbstract: gaps and empty input', () => {
