@@ -3,12 +3,15 @@ import OloKit
 
 /// The panels that take the place of a conversation in the main window.
 enum LibraryPanel: String, CaseIterable, Identifiable {
-    case build, browser, memory, artifacts, watching, scheduled, zeus, skills, connectors, jobs
+    case myDay, build, browser, memory, artifacts, watching, scheduled, zeus, skills, connectors, jobs, braille, speakForMe
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
+        case .myDay: return "My Day"
+        case .braille: return "Braille Pad"
+        case .speakForMe: return "Speak for Me"
         case .build: return "Build with Olo"
         case .browser: return "Browser"
         case .memory: return "Memory"
@@ -24,6 +27,9 @@ enum LibraryPanel: String, CaseIterable, Identifiable {
 
     var symbol: String {
         switch self {
+        case .myDay: return "sun.horizon.fill"
+        case .braille: return "circle.grid.2x3.fill"
+        case .speakForMe: return "person.wave.2"
         case .build: return "hammer"
         case .browser: return "safari"
         case .memory: return "brain"

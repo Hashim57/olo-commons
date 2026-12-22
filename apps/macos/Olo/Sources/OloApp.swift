@@ -16,7 +16,13 @@ struct OloApp: App {
             MainView()
                 .environment(model)
                 .frame(minWidth: 1100, minHeight: 640)
-                .task { await model.bootstrap() }
+                .task {
+                    // Set up by a carer for someone who needs it: Olo opens on their day.
+                    if MacCareStore.shared.profile.isSetUp && MacCareStore.shared.profile.openOnGuide { model.panel = .myDay }
+                    MacScreenshotMode.apply(to: model)
+                    await model.bootstrap()
+                    MacScreenshotMode.apply(to: model)
+                }
         }
         .defaultSize(width: 1240, height: 800)
         .commands { OloCommands(model: model) }

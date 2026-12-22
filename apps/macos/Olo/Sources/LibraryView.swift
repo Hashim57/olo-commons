@@ -294,6 +294,9 @@ struct PanelHost: View {
     var body: some View {
         Group {
             switch panel {
+            case .myDay: MyDayView()
+            case .braille: MacBraillePad()
+            case .speakForMe: SpeakForMePanel()
             case .build: BuildWithOloView()
             case .browser: BrowserView()
             case .memory: MemoryView()
