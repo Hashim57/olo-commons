@@ -27,7 +27,8 @@ final class DayGuideTests: XCTestCase {
     }
 
     func testSaysTheDateAndTimeAsPeopleDo() {
-        XCTAssertEqual(CareGuide.dateAndTime(at(22, 40), calendar: cal), "Today is Tuesday the 22nd of December, 2026. It is 10:40 in the evening.")
+        XCTAssertEqual(CareGuide.dateAndTime(at(21, 40), calendar: cal), "Today is Tuesday the 22nd of December, 2026. It is 9:40 in the evening.")
+        XCTAssertEqual(CareGuide.dateAndTime(at(22, 40), calendar: cal), "Today is Tuesday the 22nd of December, 2026. It is 10:40 at night.")
         XCTAssertEqual(CareGuide.dateAndTime(at(9), calendar: cal), "Today is Tuesday the 22nd of December, 2026. It is 9 o'clock in the morning.")
         XCTAssertEqual(CareGuide.dateAndTime(at(0, 5, day: 1), calendar: cal), "Today is Tuesday the 1st of December, 2026. It is 12:05 at night.")
         XCTAssertEqual(CareGuide.ordinal(11), "11th")
