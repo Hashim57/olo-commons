@@ -101,4 +101,9 @@ States: **done** (on the Mac, same procedures as the web and iPhone), **partial*
 - **Speak for Me**: Olo's ElevenLabs voice through `/api/voice/speak`, the Mac's voice otherwise,
   with large phrase buttons.
 - The app icon is now the blue Olo character of the iPhone app.
+- **Keeping people safe, by name, and Zeus beside Olo**: the Mac's self-harm banner (UK numbers only) is
+  now OloKit `Safety`: medical emergencies, danger, being lost and scams too, asking by name, with the
+  numbers for the country in the Mac's settings (a Mac does not read its location for this). "Your
+  name" in Settings, Language and Access; the empty window greets by name; name and region go with each
+  question. The toolbar shows the Zeus version checking answers, with its measured scores on a click.
 

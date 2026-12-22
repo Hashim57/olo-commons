@@ -152,6 +152,20 @@ verdicts. It replaces the earlier React Native app under the same bundle id, `co
   - **Speak for me in Olo's voice**: what is typed or a saved phrase (now a grid of large buttons) is
     said in Olo's ElevenLabs voice through `/api/voice/speak` (the key stays on the server), or the
     iPhone's voice when signed out, offline or turned off.
+  - **Keeping people safe** (`OloKit/Safety.swift`, `SafetyViews.swift`): a message about a medical
+    emergency happening now, being hurt or threatened, being lost, a scam, or self-harm gets "Maggie,
+    are you all right?" under it, with tap-to-call numbers for the country the iPhone is in (when
+    location is already allowed; never asked for, never sent) or the country in its settings: the
+    emergency number, and crisis, domestic abuse, NHS 111 or Stop Scams 159 lines where Olo is sure of
+    them, 112 anywhere else. A lost person with My Day gets their carer first. Answers are never blocked.
+  - **By name**: "What should Olo call you?" in Settings (filled from My Day); the empty chat greets by
+    name in Olo's language; the name (never with a private chat) and the iPhone's region go with each
+    question so answers use the name where it fits and fit the country (olo-web v95).
+  - **My Day in the person's language**: the guide, its date and its reminders follow Olo's language
+    (the iPhone's by default): English, Spanish, French, German, Portuguese or Italian, English
+    otherwise. The app's buttons and labels are still in English.
+  - **Zeus beside Olo**: the chat's title shows "Olo" with a Zeus badge for the version checking answers
+    (`zeus.status`, olo-web v95), and a tap opens what Zeus does and its measured scores.
   - **Screenshot mode** (Debug builds only, `-OloScreenshot guide|guide-more|braille|speak|today`) and
     `.github/workflows/app-screenshots.yml`, which takes the App Store pictures on GitHub's Mac
     runners and commits them to `apps/screenshots/`.
