@@ -1,3 +1,4 @@
+import CoreHaptics
 import OloKit
 import SwiftUI
 import UIKit
@@ -8,16 +9,25 @@ import UIKit
 /// Tap the dots of a letter, then "Next letter". Each dot answers with its own feel and, with VoiceOver,
 /// its number. "Ask Olo" sends what is written; the answer arrives on the Read side.
 ///
-/// Read: the answer as rows of braille cells. Run a finger over them: a raised dot is felt as a firm
-/// tap the moment the finger reaches it, a flat place as nothing, and each new cell as a faint tick, so
-/// the shape of each letter comes through the glass. A cell held still is spoken, on request. Pages move
+/// Read: the answer, or the person's day guide, as rows of braille cells. Run a finger over them and each
+/// raised dot is felt as a small dome (OloKit BrailleTouch): a continuous vibration that rises as the
+/// finger climbs the dot, crisp at its rim and rounder at its top, and falls to nothing between dots and
+/// over flat places, with a faint tick at each new cell. The haptics engine drives one long vibration and
+/// changes its strength and crispness as the finger moves, so it feels like running a finger over paper,
+/// not like a series of taps. iPhones without Core Haptics get one firm tap per raised dot. A cell held still is spoken, on request. Pages move
 /// with the buttons below or a three-finger swipe with VoiceOver.
 ///
 /// This is uncontracted braille (OloKit Braille): letters, numbers, capitals and common punctuation.
 struct BraillePadView: View {
     @EnvironmentObject var model: AppModel
+    @EnvironmentObject var guide: CareStore
+    @EnvironmentObject var calendar: CalendarBridge
     enum Side: String, CaseIterable { case write = "Write", read = "Read" }
-    @State private var side: Side = .write
+    enum Source: String, CaseIterable { case answer = "Olo's answer", day = "My day" }
+    @State private var side: Side = ScreenshotMode.screen == "braille" ? .read : .write
+    @State private var source: Source = ScreenshotMode.screen == "braille" ? .day : .answer
+    /// The day guide as it was when "My day" was chosen, so the page does not jump back as the minutes pass.
+    @State private var dayText = ""
 
     var body: some View {
         VStack(spacing: 12) {
@@ -28,8 +38,19 @@ struct BraillePadView: View {
             .padding(.horizontal)
             switch side {
             case .write: BrailleWriter(sent: { side = .read })
-            case .read: BrailleReader(text: latestAnswer)
+            case .read:
+                if guide.profile.isSetUp {
+                    Picker("Read", selection: $source) {
+                        ForEach(Source.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .padding(.horizontal)
+                }
+                BrailleReader(text: source == .day && guide.profile.isSetUp ? dayText : latestAnswer)
             }
+        }
+        .onChange(of: source, initial: true) { _, now in
+            if now == .day { dayText = CareGuide.guide(guide.profile, now: Date(), events: calendar.today).joined(separator: " ") }
         }
         .navigationTitle("Braille pad")
         .navigationBarTitleDisplayMode(.inline)
@@ -173,8 +194,7 @@ private struct BrailleReader: View {
         return Array(cells[start..<min(start + perPage, cells.count)])
     }
 
-    private let rigid = UIImpactFeedbackGenerator(style: .rigid)
-    private let tick = UISelectionFeedbackGenerator()
+    @StateObject private var haptics = BrailleHaptics()
 
     var body: some View {
         VStack(spacing: 10) {
@@ -191,7 +211,7 @@ private struct BrailleReader: View {
                 .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 0)
                     .onChanged { feel($0.location, cellW: cellW, cellH: cellH) }
-                    .onEnded { _ in lastDot = nil; lastCell = nil })
+                    .onEnded { _ in lastDot = nil; lastCell = nil; haptics.lift() })
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Braille page \(page + 1) of \(pages)")
                 .accessibilityValue(pageText)
@@ -199,7 +219,8 @@ private struct BrailleReader: View {
             }
             .clipShape(RoundedRectangle(cornerRadius: 14))
             .padding(.horizontal)
-            .onAppear { rigid.prepare(); tick.prepare() }
+            .onAppear { haptics.prepare() }
+            .onDisappear { haptics.lift() }
             .onChange(of: text) { _, _ in page = 0 }
 
             HStack {
@@ -240,30 +261,111 @@ private struct BrailleReader: View {
             .frame(width: size, height: size)
     }
 
-    /// Where the finger is, as (cell on this page, dot 1 to 6 or nil between dots).
+    /// Where the finger is, and how it feels there (OloKit BrailleTouch).
     private func feel(_ p: CGPoint, cellW: CGFloat, cellH: CGFloat) {
         let col = Int(p.x / cellW), row = Int(p.y / cellH)
-        guard col >= 0, col < Self.perRow, row >= 0, row < Self.rows else { return }
+        guard col >= 0, col < Self.perRow, row >= 0, row < Self.rows else { haptics.touch(.nothing); return }
         let index = row * Self.perRow + col
-        guard index < pageCells.count else { lastCell = nil; lastDot = nil; return }
+        guard index < pageCells.count else { lastCell = nil; lastDot = nil; haptics.touch(.nothing); return }
         let cell = pageCells[index]
         if index != lastCell {
             lastCell = index
             lastDot = nil
-            tick.selectionChanged()
+            haptics.newCell()
             if speakCells, let source = cell.source, source != " " {
                 UIAccessibility.post(notification: .announcement, argument: String(source))
                 if !UIAccessibility.isVoiceOverRunning { SpeakForMe.shared.say(String(source)) }
             }
         }
-        // The dot under the finger, inside its cell: two columns, three rows.
-        let x = (p.x - CGFloat(col) * cellW) / cellW, y = (p.y - CGFloat(row) * cellH) / cellH
-        let dotCol = x < 0.5 ? 0 : 1
-        let dotRow = min(2, Int(y * 3))
-        let dot = dotCol * 3 + dotRow + 1
-        if dot != lastDot {
-            lastDot = dot
-            if cell.has(dot) { rigid.impactOccurred(intensity: 1.0); rigid.prepare() }
+        let x = Double(p.x - CGFloat(col) * cellW), y = Double(p.y - CGFloat(row) * cellH)
+        let f = BrailleTouch.feel(x: x, y: y, width: Double(cellW), height: Double(cellH), cell: cell)
+        haptics.touch(f)
+        let raised = f.dot.map { cell.has($0) } ?? false
+        if raised, f.dot != lastDot { haptics.reachedDot() }
+        lastDot = raised ? f.dot : nil
+    }
+}
+
+
+// MARK: Haptics
+
+/// The braille pad's sense of touch. With Core Haptics: one continuous vibration, started when the finger
+/// lands, whose strength and crispness follow the dot under the finger (BrailleTouch.Feel), a crisp click
+/// as the finger climbs onto a raised dot, and a faint tick at each new cell. Without it: one firm tap per
+/// raised dot and a selection tick per cell, as before.
+@MainActor
+final class BrailleHaptics: ObservableObject {
+    private let supported = CHHapticEngine.capabilitiesForHardware().supportsHaptics
+    private var engine: CHHapticEngine?
+    private var player: CHHapticAdvancedPatternPlayer?
+    private let rigid = UIImpactFeedbackGenerator(style: .rigid)
+    private let tick = UISelectionFeedbackGenerator()
+    /// The continuous event's own sharpness; the dynamic control moves it up or down from here.
+    private let baseSharpness: Float = 0.5
+
+    func prepare() {
+        rigid.prepare(); tick.prepare()
+        guard supported, engine == nil else { return }
+        do {
+            let e = try CHHapticEngine()
+            e.playsHapticsOnly = true
+            e.isAutoShutdownEnabled = true
+            e.resetHandler = { [weak self] in Task { @MainActor in self?.player = nil; try? self?.engine?.start() } }
+            e.stoppedHandler = { [weak self] _ in Task { @MainActor in self?.player = nil } }
+            try e.start()
+            engine = e
+        } catch {
+            engine = nil
+        }
+    }
+
+    /// The finger is at a place that feels like `f`.
+    func touch(_ f: BrailleTouch.Feel) {
+        guard let engine else { return }
+        if player == nil {
+            do {
+                try engine.start()
+                let event = CHHapticEvent(eventType: .hapticContinuous, parameters: [
+                    CHHapticEventParameter(parameterID: .hapticIntensity, value: 1),
+                    CHHapticEventParameter(parameterID: .hapticSharpness, value: baseSharpness),
+                ], relativeTime: 0, duration: 30)
+                let p = try engine.makeAdvancedPlayer(with: CHHapticPattern(events: [event], parameters: []))
+                p.loopEnabled = true
+                try p.start(atTime: CHHapticTimeImmediate)
+                player = p
+            } catch { return }
+        }
+        // Intensity control multiplies the event's intensity (0 is silent); sharpness control is added to it.
+        try? player?.sendParameters([
+            CHHapticDynamicParameter(parameterID: .hapticIntensityControl, value: Float(f.intensity), relativeTime: 0),
+            CHHapticDynamicParameter(parameterID: .hapticSharpnessControl, value: Float(f.sharpness) - baseSharpness, relativeTime: 0),
+        ], atTime: CHHapticTimeImmediate)
+    }
+
+    /// The finger has just climbed onto a raised dot: its rim, felt as a click.
+    func reachedDot() {
+        if engine != nil { transient(intensity: 0.85, sharpness: 1.0) } else { rigid.impactOccurred(intensity: 1.0); rigid.prepare() }
+    }
+
+    /// A new cell under the finger: the gap between letters.
+    func newCell() {
+        if engine != nil { transient(intensity: 0.25, sharpness: 0.2) } else { tick.selectionChanged() }
+    }
+
+    /// The finger has left the glass.
+    func lift() {
+        try? player?.stop(atTime: CHHapticTimeImmediate)
+        player = nil
+    }
+
+    private func transient(intensity: Float, sharpness: Float) {
+        guard let engine else { return }
+        let event = CHHapticEvent(eventType: .hapticTransient, parameters: [
+            CHHapticEventParameter(parameterID: .hapticIntensity, value: intensity),
+            CHHapticEventParameter(parameterID: .hapticSharpness, value: sharpness),
+        ], relativeTime: 0)
+        if let pattern = try? CHHapticPattern(events: [event], parameters: []), let p = try? engine.makePlayer(with: pattern) {
+            try? p.start(atTime: CHHapticTimeImmediate)
         }
     }
 }

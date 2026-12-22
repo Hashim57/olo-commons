@@ -8,6 +8,7 @@ struct OloApp: App {
     @StateObject private var companion = Companion()
     @StateObject private var hands = HandsFree()
     @StateObject private var places = PrivatePlaces()
+    @StateObject private var guide = CareStore()
     @UIApplicationDelegateAdaptor(OloAppDelegate.self) private var appDelegate
 
     var body: some Scene {
@@ -19,6 +20,7 @@ struct OloApp: App {
                 .environmentObject(companion)
                 .environmentObject(hands)
                 .environmentObject(places)
+                .environmentObject(guide)
         }
     }
 }
