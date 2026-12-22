@@ -76,6 +76,7 @@ final class MacCareStore: ObservableObject {
     func save(_ p: CareProfile) {
         profile = p
         guard !MacScreenshotMode.on else { return }
+        if PersonName.stored() == nil, p.isSetUp { UserDefaults.standard.set(p.callName, forKey: PersonName.key) }
         if let data = p.encoded() { try? data.write(to: Self.file, options: .atomic) }
         Task { await scheduleReminders() }
     }
@@ -115,7 +116,7 @@ final class MacCareStore: ObservableObject {
         let center = UNUserNotificationCenter.current()
         let pending = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix("olo.guide.") }
         center.removePendingNotificationRequests(withIdentifiers: pending)
-        let reminders = CareGuide.reminders(profile)
+        let reminders = CareGuide.reminders(profile, language: OloLanguage.current())
         guard !reminders.isEmpty else { return }
         guard (try? await center.requestAuthorization(options: [.alert, .sound])) == true else { return }
         for r in reminders.prefix(40) {
@@ -224,15 +225,15 @@ struct MyDayView: View {
     }
 
     private func content(now: Date) -> some View {
-        let paragraphs = CareGuide.guide(profile, now: now, events: events)
+        let paragraphs = CareGuide.guide(profile, now: now, events: events, language: OloLanguage.current())
         return ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 HStack(alignment: .center, spacing: 22) {
                     OloCharacter(size: 120)
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(CareGuide.greeting(profile, now: now)).font(.system(size: 44, weight: .bold, design: .rounded))
+                        Text(CareGuide.greeting(profile, now: now, language: OloLanguage.current())).font(.system(size: 44, weight: .bold, design: .rounded))
                         Text("I am here to guide you through your day.").font(.title2).foregroundStyle(.secondary)
-                        Text(CareGuide.longDate(now)).font(.title.weight(.semibold))
+                        Text(CareGuide.longDate(now, language: OloLanguage.current())).font(.title.weight(.semibold))
                         Text(now, format: .dateTime.hour().minute()).font(.system(size: 52, weight: .semibold, design: .rounded)).monospacedDigit()
                     }
                     Spacer()
@@ -601,7 +602,7 @@ struct MacBraillePad: View {
 
     private var text: String {
         if guide.profile.isSetUp, MacScreenshotMode.on || model.selection == nil {
-            return CareGuide.guide(guide.profile, now: MacScreenshotMode.now ?? Date(), events: []).joined(separator: " ")
+            return CareGuide.guide(guide.profile, now: MacScreenshotMode.now ?? Date(), events: [], language: OloLanguage.current()).joined(separator: " ")
         }
         return model.conversation(model.selection)?.turns.last(where: { $0.role == .assistant })?.text ?? "No answer yet. Write a question and press Return."
     }

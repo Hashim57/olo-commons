@@ -62,6 +62,8 @@ final class CareStore: ObservableObject {
     func save(_ p: CareProfile) {
         profile = p
         guard !ScreenshotMode.on else { return }
+        // The guide belongs to this iPhone's owner: Olo calls them by its name unless they chose another.
+        if PersonName.stored() == nil, p.isSetUp { UserDefaults.standard.set(p.callName, forKey: PersonName.key) }
         if let data = p.encoded() {
             try? data.write(to: Self.file, options: [.atomic, .completeFileProtection])
         }
@@ -102,7 +104,7 @@ final class CareStore: ObservableObject {
         let center = UNUserNotificationCenter.current()
         let pending = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix("olo.guide.") }
         center.removePendingNotificationRequests(withIdentifiers: pending)
-        let reminders = CareGuide.reminders(profile)
+        let reminders = CareGuide.reminders(profile, language: OloLanguage.current())
         guard !reminders.isEmpty else { return }
         let granted = (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) ?? false
         guard granted else { return }
@@ -239,7 +241,7 @@ struct DayGuideView: View {
     // MARK: The day
 
     private func content(now: Date) -> some View {
-        let paragraphs = CareGuide.guide(profile, now: now, events: calendar.today)
+        let paragraphs = CareGuide.guide(profile, now: now, events: calendar.today, language: OloLanguage.current())
         return ScrollViewReader { reader in ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 header(now: now, paragraphs: paragraphs)
@@ -269,14 +271,14 @@ struct DayGuideView: View {
             HStack(alignment: .center, spacing: 14) {
                 OloFace(mood: .happy, size: 92)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(CareGuide.greeting(profile, now: now)).font(.system(size: 34, weight: .bold, design: .rounded))
+                    Text(CareGuide.greeting(profile, now: now, language: OloLanguage.current())).font(.system(size: 34, weight: .bold, design: .rounded))
                         .minimumScaleFactor(0.6).lineLimit(2)
                     Text("I am here to guide you through your day.").font(.title3).foregroundStyle(.secondary)
                 }
             }
-            Text(CareGuide.longDate(now)).font(.title2.weight(.semibold))
+            Text(CareGuide.longDate(now, language: OloLanguage.current())).font(.title2.weight(.semibold))
             Text(now, format: .dateTime.hour().minute()).font(.system(size: 54, weight: .semibold, design: .rounded)).monospacedDigit()
-                .accessibilityLabel(CareGuide.dateAndTime(now))
+                .accessibilityLabel(CareGuide.dateAndTime(now, language: OloLanguage.current()))
             Button {
                 if voice.speaking { voice.hush() } else { voice.read(paragraphs.joined(separator: " "), api: model.api) }
             } label: {

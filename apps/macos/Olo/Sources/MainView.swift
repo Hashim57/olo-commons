@@ -32,6 +32,8 @@ struct MainView: View {
                 Button { model.panel = .build } label: { Label("Build with Olo", systemImage: "hammer") }
                     .help("Build with Olo: code in Olo's editor while Olo reviews, suggests and writes with you")
             }
+            // Olo answers, Zeus checks: the version checking answers now, beside Olo as a model sits beside an assistant.
+            ToolbarItem(placement: .principal) { MacZeusBadge() }
             ToolbarItem(placement: .status) {
                 if !model.isOnline {
                     Label("Offline", systemImage: "wifi.slash").foregroundStyle(.orange)
@@ -115,7 +117,10 @@ struct EmptyState: View {
         VStack(spacing: 18) {
             HeliusAtomView(mode: .idle, size: 180)
             HeliusAtomCaption()
-            Text("Ask Olo").font(.largeTitle.weight(.semibold))
+            // By name, in the person's language, when Olo knows it ("Good evening, Hashim.").
+            Text(PersonName.greeting(PersonName.stored() ?? (MacCareStore.shared.profile.isSetUp ? MacCareStore.shared.profile.callName : nil), language: OloLanguage.current()))
+                .font(.largeTitle.weight(.semibold))
+            Text("Ask Olo anything").font(.title2).foregroundStyle(.secondary)
             Text("Answers from sources you can open, with every sentence checked.\nPress Option+Space in any app to ask without leaving it.")
                 .multilineTextAlignment(.center).foregroundStyle(.secondary)
             TextField("Ask anything", text: $question)

@@ -127,6 +127,35 @@ verdicts. It replaces the earlier React Native app under the same bundle id, `co
   - **The pledge**: plans and Settings say that 10% of what Helius receives is pledged to the
     Helius Foundation, with a link to the published figures (helius-olo.io/impact).
 
+- **Added 22 December 2026: Olo for dementia and everyday life** (pure rules in `OloKit/DayGuide.swift`,
+  tested in `DayGuideTests.swift`; the web has the same rules in olo-web v95, `lib/dayGuide.ts`):
+  - **My Day** (`DayGuide.swift`, the first tab): a day guide for someone living with dementia or
+    memory loss. Olo greets them by name ("Good morning, Maggie. I am Olo, and I am here to guide you
+    through your day."), then says the date and time, who they are, the people who love them (photos
+    and a call button), today's calendar and tasks (one tap to tick), the routine step happening now,
+    their medicines with "I've taken it", and where home is, all read aloud in Olo's voice. Big Help
+    (calls the carer), Take me home (walking directions in Maps) and Where am I (location read once,
+    the street named by Apple Maps, never sent to Helius) buttons. "What day is it?", "Who is my
+    daughter?", "Did I take my tablets?", "What do I do now?" are answered on the phone; anything else
+    goes to Olo. Daily notifications for the routine, medicines and timed tasks.
+  - **Set up by a carer, behind Face ID**: "For carers" asks for Face ID (or the passcode) before the
+    profile can change; the guide itself opens with Face ID unless the carer turns that off. Face ID
+    confirms the iPhone's owner; it cannot tell who a face belongs to, so the guide belongs to the
+    person whose iPhone it is. The profile and photos are kept in Olo's own storage with complete file
+    protection, and nothing in them is sent to Helius Network. Olo opens on My Day when the carer
+    chooses.
+  - **The braille pad, felt**: reading drives one continuous Core Haptics vibration whose strength and
+    crispness follow the dot under the finger (`OloKit` `BrailleTouch`: a dome, crisp at its rim and
+    rounder at its top, nothing between dots), with a click at each dot's rim and a faint tick at each
+    new cell, so moving a finger over a word feels like moving it over paper. My Day can be read in
+    braille.
+  - **Speak for me in Olo's voice**: what is typed or a saved phrase (now a grid of large buttons) is
+    said in Olo's ElevenLabs voice through `/api/voice/speak` (the key stays on the server), or the
+    iPhone's voice when signed out, offline or turned off.
+  - **Screenshot mode** (Debug builds only, `-OloScreenshot guide|guide-more|braille|speak|today`) and
+    `.github/workflows/app-screenshots.yml`, which takes the App Store pictures on GitHub's Mac
+    runners and commits them to `apps/screenshots/`.
+
 ## What iOS does not allow, and what is used instead
 
 - An app cannot draw over other apps. Olo outside the app is the Live Activity, the widget,
@@ -189,7 +218,8 @@ App Review objects to it, remove the `UIBackgroundModes` line from `project.yml`
 in Settings; everything else in voice works without it.
 
 Before submitting, update the App Privacy answers in App Store Connect: the app reads calendar and
-reminders on the device, and shares calendar titles and times with Helius Network only when the
+reminders on the device (My Day's profile, photos and medicines stay on the device too, and need no new
+data type), and shares calendar titles and times with Helius Network only when the
 person presses "Send to Olo" on the Plan my day sheet.
 Files attached to a question and code sent for review or rewriting go to Helius Network to be
 answered; a connected Google account is read by the server, never by the phone.

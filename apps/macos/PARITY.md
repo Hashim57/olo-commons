@@ -88,3 +88,17 @@ States: **done** (on the Mac, same procedures as the web and iPhone), **partial*
 - Push notifications: no server token type for macOS; the same nudges appear in the app on return.
 - Add to home screen, service worker, browser storage usage meter: the Mac app is installed and keeps its data in its own container (Settings > Account shows what).
 - The iPhone widget and the iOS share sheet: Quick Ask and the Services menu are the Mac's equivalents.
+
+## Added 22 December 2026: My Day, the braille pad and Speak for me on the Mac
+
+- **My Day** (Library, first item; `MyDay.swift`): the iPhone's day guide for someone living with
+  dementia or memory loss, on the same OloKit `CareGuide` and wording, read aloud in Olo's voice.
+  Touch ID (or the Mac's password) opens it and is asked before a carer changes it. No "Where am I":
+  a Mac does not travel with the person. Help calls through the iPhone or FaceTime (`tel:`).
+- **Braille Pad**: written with F D S and J K L as on a Perkins brailler; read on a Force Touch
+  trackpad, which clicks at each raised dot. A trackpad can only click, so the iPhone's continuous
+  dome-shaped feel is not possible here.
+- **Speak for Me**: Olo's ElevenLabs voice through `/api/voice/speak`, the Mac's voice otherwise,
+  with large phrase buttons.
+- The app icon is now the blue Olo character of the iPhone app.
+

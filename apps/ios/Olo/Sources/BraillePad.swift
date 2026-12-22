@@ -50,7 +50,7 @@ struct BraillePadView: View {
             }
         }
         .onChange(of: source, initial: true) { _, now in
-            if now == .day { dayText = CareGuide.guide(guide.profile, now: ScreenshotMode.now ?? Date(), events: calendar.today).joined(separator: " ") }
+            if now == .day { dayText = CareGuide.guide(guide.profile, now: ScreenshotMode.now ?? Date(), events: calendar.today, language: OloLanguage.current()).joined(separator: " ") }
         }
         .navigationTitle("Braille pad")
         .navigationBarTitleDisplayMode(.inline)

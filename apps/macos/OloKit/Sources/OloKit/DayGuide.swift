@@ -234,6 +234,158 @@ public struct DoseToday: Equatable, Sendable {
     public var state: DoseState
 }
 
+/// The guide's own words in the person's language: the device's language (OloLanguage), or the one chosen
+/// in Settings. English, Spanish, French, German, Portuguese and Italian; any other language gets English,
+/// and Olo's voice still reads it. What the carer typed (names, facts, the routine) is said as written.
+public struct GuideWords: Sendable {
+    public let code: String
+    let morning, afternoon, evening, night: String
+    let intro: String
+    /// (long date, clock, part of the day) -> the date and time sentence.
+    let dateTime: @Sendable (String, String, String) -> String
+    let partNames: [String: String]
+    let yourName: @Sendable (String) -> String
+    let yourNameCalled: @Sendable (String, String) -> String
+    let people: @Sendable (String) -> String
+    let and: String
+    let calendar: @Sendable (String) -> String
+    let calendarItem: @Sendable (String, String) -> String
+    let todo: @Sendable (String) -> String
+    let todoItem: @Sendable (String, String) -> String
+    let allDone: String
+    let nowStep: @Sendable (String) -> String
+    let afterStep: @Sendable (String, String) -> String
+    let nextStep: @Sendable (String, String) -> String
+    let medicine: @Sendable (String) -> String
+    let home: @Sendable (String) -> String
+    let help: @Sendable (String) -> String
+    let remindStep: @Sendable (String) -> String
+    let remindMedicine: @Sendable (String) -> String
+    let remindTask: @Sendable (String) -> String
+    /// English lower-cases a step's first letter mid-sentence ("time for breakfast"); German keeps its nouns.
+    let lowerSteps: Bool
+
+    /// The words for a BCP-47 tag ("es-MX", "de", "pt-BR"); English for any language not listed.
+    public static func forLanguage(_ tag: String) -> GuideWords {
+        switch tag.lowercased().split(whereSeparator: { $0 == "-" || $0 == "_" }).first.map(String.init) ?? "en" {
+        case "es": return spanish
+        case "fr": return french
+        case "de": return german
+        case "pt": return portuguese
+        case "it": return italian
+        default: return english
+        }
+    }
+
+    public static let english = GuideWords(
+        code: "en", morning: "Good morning", afternoon: "Good afternoon", evening: "Good evening", night: "Hello",
+        intro: "I am Olo, and I am here to guide you through your day.",
+        dateTime: { date, clock, part in "Today is \(date). It is \(clock) \(part)." },
+        partNames: ["morning": "in the morning", "afternoon": "in the afternoon", "evening": "in the evening", "night": "at night"],
+        yourName: { "Your name is \($0)." }, yourNameCalled: { "Your name is \($0), and people call you \($1)." },
+        people: { "The people who love you are \($0)." }, and: "and",
+        calendar: { "On your calendar today: \($0)." }, calendarItem: { "at \($0), \($1)" },
+        todo: { "Things to do today: \($0)." }, todoItem: { "\($0), at \($1)" },
+        allDone: "You have done everything on your list for today. Well done.",
+        nowStep: { "Right now it is time for \($0)." }, afterStep: { "After that, at \($0), \($1)." }, nextStep: { "Next on your routine, at \($0): \($1)." },
+        medicine: { "It is time for your medicine: \($0). Tap \"I've taken it\" when you have." },
+        home: { "Your home is \($0)." }, help: { "If you need help, tap the big help button and I will call \($0)." },
+        remindStep: { "it is time for \($0)." }, remindMedicine: { "it is time for your medicine: \($0)." }, remindTask: { "a reminder: \($0)." },
+        lowerSteps: true)
+
+    static let spanish = GuideWords(
+        code: "es", morning: "Buenos días", afternoon: "Buenas tardes", evening: "Buenas tardes", night: "Hola",
+        intro: "Soy Olo, y estoy aquí para acompañarte durante el día.",
+        dateTime: { date, clock, _ in "Hoy es \(date). Son las \(clock)." }, partNames: [:],
+        yourName: { "Te llamas \($0)." }, yourNameCalled: { "Te llamas \($0), y te llaman \($1)." },
+        people: { "Las personas que te quieren son \($0)." }, and: "y",
+        calendar: { "En tu calendario hoy: \($0)." }, calendarItem: { "a las \($0), \($1)" },
+        todo: { "Cosas que hacer hoy: \($0)." }, todoItem: { "\($0), a las \($1)" },
+        allDone: "Has hecho todo lo de tu lista de hoy. Muy bien.",
+        nowStep: { "Ahora toca: \($0)." }, afterStep: { "Después, a las \($0): \($1)." }, nextStep: { "Lo siguiente, a las \($0): \($1)." },
+        medicine: { "Es la hora de tu medicina: \($0). Pulsa el botón cuando la hayas tomado." },
+        home: { "Tu casa está en \($0)." }, help: { "Si necesitas ayuda, pulsa el botón grande de ayuda y llamaré a \($0)." },
+        remindStep: { "es la hora de: \($0)." }, remindMedicine: { "es la hora de tu medicina: \($0)." }, remindTask: { "un recordatorio: \($0)." },
+        lowerSteps: false)
+
+    static let french = GuideWords(
+        code: "fr", morning: "Bonjour", afternoon: "Bonjour", evening: "Bonsoir", night: "Bonsoir",
+        intro: "Je suis Olo, et je suis là pour vous accompagner tout au long de la journée.",
+        dateTime: { date, clock, _ in "Nous sommes le \(date). Il est \(clock)." }, partNames: [:],
+        yourName: { "Vous vous appelez \($0)." }, yourNameCalled: { "Vous vous appelez \($0), et on vous appelle \($1)." },
+        people: { "Les personnes qui vous aiment sont \($0)." }, and: "et",
+        calendar: { "Dans votre agenda aujourd'hui : \($0)." }, calendarItem: { "à \($0), \($1)" },
+        todo: { "À faire aujourd'hui : \($0)." }, todoItem: { "\($0), à \($1)" },
+        allDone: "Vous avez fait tout ce qui était prévu aujourd'hui. Bravo.",
+        nowStep: { "C'est le moment de : \($0)." }, afterStep: { "Ensuite, à \($0) : \($1)." }, nextStep: { "Prochaine étape, à \($0) : \($1)." },
+        medicine: { "C'est l'heure de votre médicament : \($0). Appuyez sur le bouton quand vous l'avez pris." },
+        home: { "Votre domicile : \($0)." }, help: { "Si vous avez besoin d'aide, appuyez sur le grand bouton d'aide et j'appellerai \($0)." },
+        remindStep: { "c'est le moment de : \($0)." }, remindMedicine: { "c'est l'heure de votre médicament : \($0)." }, remindTask: { "un rappel : \($0)." },
+        lowerSteps: false)
+
+    static let german = GuideWords(
+        code: "de", morning: "Guten Morgen", afternoon: "Guten Tag", evening: "Guten Abend", night: "Hallo",
+        intro: "Ich bin Olo und begleite Sie durch Ihren Tag.",
+        dateTime: { date, clock, _ in "Heute ist \(date). Es ist \(clock) Uhr." }, partNames: [:],
+        yourName: { "Sie heißen \($0)." }, yourNameCalled: { "Sie heißen \($0), und man nennt Sie \($1)." },
+        people: { "Die Menschen, die Sie lieben, sind \($0)." }, and: "und",
+        calendar: { "Heute in Ihrem Kalender: \($0)." }, calendarItem: { "um \($0) Uhr, \($1)" },
+        todo: { "Heute zu erledigen: \($0)." }, todoItem: { "\($0), um \($1) Uhr" },
+        allDone: "Sie haben heute alles auf Ihrer Liste erledigt. Sehr gut.",
+        nowStep: { "Jetzt ist Zeit für: \($0)." }, afterStep: { "Danach, um \($0) Uhr: \($1)." }, nextStep: { "Als Nächstes, um \($0) Uhr: \($1)." },
+        medicine: { "Es ist Zeit für Ihr Medikament: \($0). Tippen Sie auf die Taste, wenn Sie es genommen haben." },
+        home: { "Ihr Zuhause ist \($0)." }, help: { "Wenn Sie Hilfe brauchen, tippen Sie auf die große Hilfe-Taste, und ich rufe \($0) an." },
+        remindStep: { "es ist Zeit für: \($0)." }, remindMedicine: { "es ist Zeit für Ihr Medikament: \($0)." }, remindTask: { "eine Erinnerung: \($0)." },
+        lowerSteps: false)
+
+    static let portuguese = GuideWords(
+        code: "pt", morning: "Bom dia", afternoon: "Boa tarde", evening: "Boa noite", night: "Olá",
+        intro: "Eu sou o Olo, e estou aqui para acompanhar você durante o dia.",
+        dateTime: { date, clock, _ in "Hoje é \(date). Agora são \(clock)." }, partNames: [:],
+        yourName: { "Seu nome é \($0)." }, yourNameCalled: { "Seu nome é \($0), e chamam você de \($1)." },
+        people: { "As pessoas que amam você são \($0)." }, and: "e",
+        calendar: { "Na sua agenda hoje: \($0)." }, calendarItem: { "às \($0), \($1)" },
+        todo: { "Para fazer hoje: \($0)." }, todoItem: { "\($0), às \($1)" },
+        allDone: "Você fez tudo da sua lista de hoje. Muito bem.",
+        nowStep: { "Agora é hora de: \($0)." }, afterStep: { "Depois, às \($0): \($1)." }, nextStep: { "Próximo na sua rotina, às \($0): \($1)." },
+        medicine: { "É hora do seu remédio: \($0). Toque no botão quando tiver tomado." },
+        home: { "Sua casa fica em \($0)." }, help: { "Se precisar de ajuda, toque no botão grande de ajuda e eu ligo para \($0)." },
+        remindStep: { "é hora de: \($0)." }, remindMedicine: { "é hora do seu remédio: \($0)." }, remindTask: { "um lembrete: \($0)." },
+        lowerSteps: false)
+
+    static let italian = GuideWords(
+        code: "it", morning: "Buongiorno", afternoon: "Buongiorno", evening: "Buonasera", night: "Ciao",
+        intro: "Sono Olo, e sono qui per accompagnarla durante la giornata.",
+        dateTime: { date, clock, _ in "Oggi è \(date). Sono le \(clock)." }, partNames: [:],
+        yourName: { "Lei si chiama \($0)." }, yourNameCalled: { "Lei si chiama \($0), e la chiamano \($1)." },
+        people: { "Le persone che le vogliono bene sono \($0)." }, and: "e",
+        calendar: { "Oggi nel suo calendario: \($0)." }, calendarItem: { "alle \($0), \($1)" },
+        todo: { "Da fare oggi: \($0)." }, todoItem: { "\($0), alle \($1)" },
+        allDone: "Ha fatto tutto quello che c'era in lista oggi. Ottimo lavoro.",
+        nowStep: { "Ora è il momento di: \($0)." }, afterStep: { "Poi, alle \($0): \($1)." }, nextStep: { "Il prossimo passo, alle \($0): \($1)." },
+        medicine: { "È ora della sua medicina: \($0). Tocchi il pulsante quando l'ha presa." },
+        home: { "La sua casa è in \($0)." }, help: { "Se ha bisogno di aiuto, tocchi il grande pulsante di aiuto e chiamerò \($0)." },
+        remindStep: { "è il momento di: \($0)." }, remindMedicine: { "è ora della sua medicina: \($0)." }, remindTask: { "un promemoria: \($0)." },
+        lowerSteps: false)
+
+    /// The clock as said in this language: "9:41" / "9 o'clock" in English, the 24-hour "21:30" elsewhere.
+    func clock(_ t: ClockTime) -> String {
+        code == "en" ? t.spoken : String(format: "%d:%02d", t.hour, t.minute)
+    }
+
+    /// A step's title as it sits mid-sentence.
+    func step(_ title: String) -> String { lowerSteps ? title.lowercasedFirst : title }
+
+    /// "Sarah, your daughter; David, your husband; and Ellie" with this language's "and".
+    func list(_ parts: [String]) -> String {
+        switch parts.count {
+        case 0: return ""
+        case 1: return parts[0]
+        default: return parts.dropLast().joined(separator: "; ") + "; \(and) " + parts.last!
+        }
+    }
+}
+
 /// The guide, written on the device from a CareProfile.
 public enum CareGuide {
     // MARK: Dates and times
@@ -278,11 +430,30 @@ public enum CareGuide {
     }
 
     /// "Good morning, Maggie." At night: "Hello, Maggie." (no one is wished a good night on waking).
-    public static func greeting(_ profile: CareProfile, now: Date, calendar: Calendar = .current) -> String {
+    public static func greeting(_ profile: CareProfile, now: Date, calendar: Calendar = .current, language: String = "en") -> String {
+        let w = GuideWords.forLanguage(language)
         let name = profile.callName
-        let part = partOfDay(now, calendar: calendar)
-        let opener = part == "night" ? "Hello" : "Good \(part)"
+        let opener: String
+        switch partOfDay(now, calendar: calendar) {
+        case "morning": opener = w.morning
+        case "afternoon": opener = w.afternoon
+        case "evening": opener = w.evening
+        default: opener = w.night
+        }
         return name.isEmpty ? "\(opener)." : "\(opener), \(name)."
+    }
+
+    /// "Tuesday the 22nd of December, 2026"; in another language the system's full date in that language
+    /// ("martes, 22 de diciembre de 2026").
+    public static func longDate(_ date: Date, calendar: Calendar = .current, language: String) -> String {
+        let w = GuideWords.forLanguage(language)
+        guard w.code != "en" else { return longDate(date, calendar: calendar) }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: language.replacingOccurrences(of: "_", with: "-"))
+        f.calendar = calendar; f.timeZone = calendar.timeZone
+        f.dateStyle = .full
+        f.timeStyle = .none
+        return f.string(from: date)
     }
 
     /// "Tuesday the 22nd of December, 2026"
@@ -295,12 +466,17 @@ public enum CareGuide {
     }
 
     /// "Today is Tuesday the 22nd of December, 2026. It is 10:40 in the evening."
-    public static func dateAndTime(_ now: Date, calendar: Calendar = .current) -> String {
+    public static func dateAndTime(_ now: Date, calendar: Calendar = .current, language: String = "en") -> String {
+        let w = GuideWords.forLanguage(language)
         let t = ClockTime.of(now, calendar: calendar)
         let part = partOfDay(now, calendar: calendar)
-        let when = part == "night" ? "at night" : "in the \(part)"
-        let clock = t.minute == 0 ? (t.hour % 12 == 0 ? "12 o'clock" : "\(t.hour % 12) o'clock") : String(format: "%d:%02d", t.hour % 12 == 0 ? 12 : t.hour % 12, t.minute)
-        return "Today is \(longDate(now, calendar: calendar)). It is \(clock) \(when)."
+        let clock: String
+        if w.code == "en" {
+            clock = t.minute == 0 ? (t.hour % 12 == 0 ? "12 o'clock" : "\(t.hour % 12) o'clock") : String(format: "%d:%02d", t.hour % 12 == 0 ? 12 : t.hour % 12, t.minute)
+        } else {
+            clock = w.clock(t)
+        }
+        return w.dateTime(longDate(now, calendar: calendar, language: language), clock, w.partNames[part] ?? "")
     }
 
     // MARK: Routine, tasks, medicines
@@ -408,65 +584,58 @@ public enum CareGuide {
     /// The guide as paragraphs, in the order Olo says them: the greeting and who Olo is, the date and
     /// time, who the person is, the people who love them, today's calendar and tasks, the routine, the
     /// medicines due, and where home is. Every paragraph is short, so it can be read one at a time.
-    public static func guide(_ profile: CareProfile, now: Date, events: [PlanEvent] = [], calendar: Calendar = .current) -> [String] {
+    public static func guide(_ profile: CareProfile, now: Date, events: [PlanEvent] = [], calendar: Calendar = .current, language: String = "en") -> [String] {
+        let w = GuideWords.forLanguage(language)
         var out: [String] = []
-        out.append("\(greeting(profile, now: now, calendar: calendar)) I am Olo, and I am here to guide you through your day.")
-        out.append(dateAndTime(now, calendar: calendar))
+        out.append("\(greeting(profile, now: now, calendar: calendar, language: language)) \(w.intro)")
+        out.append(dateAndTime(now, calendar: calendar, language: language))
 
         var me: [String] = []
         if !profile.fullName.trimmingCharacters(in: .whitespaces).isEmpty {
             let full = profile.fullName.trimmingCharacters(in: .whitespaces)
             let call = profile.callName
             let firstName = full.split(separator: " ").first.map(String.init) ?? ""
-            if call.isEmpty || call == firstName {
-                me.append("Your name is \(full).")
-            } else {
-                me.append("Your name is \(full), and people call you \(call).")
-            }
+            me.append(call.isEmpty || call == firstName ? w.yourName(full) : w.yourNameCalled(full, call))
         }
         me += profile.aboutMe.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.map(sentence)
         if !me.isEmpty { out.append(me.joined(separator: " ")) }
 
         if !profile.lovedOnes.isEmpty {
-            out.append("The people who love you are \(peopleList(profile.lovedOnes)).")
+            out.append(w.people(w.list(profile.lovedOnes.map { $0.relation.isEmpty ? $0.name : "\($0.name), \($0.relation)" })))
         }
 
         let today = DayPlan.agenda(events, on: now, calendar: calendar).filter { $0.allDay || $0.end > now }
         if !today.isEmpty {
-            let items = today.prefix(4).map { e in e.allDay ? e.title : "at \(ClockTime.of(e.start, calendar: calendar).spoken), \(e.title)" }
-            out.append("On your calendar today: \(items.joined(separator: "; ")).")
+            let items = today.prefix(4).map { e in e.allDay ? e.title : w.calendarItem(w.clock(ClockTime.of(e.start, calendar: calendar)), e.title) }
+            out.append(w.calendar(items.joined(separator: "; ")))
         }
 
         let open = tasks(profile, on: now, calendar: calendar).filter { !isDone($0, on: now, calendar: calendar) }
         if !open.isEmpty {
-            let items = open.prefix(5).map { t in t.time.map { "\(t.title), at \($0.spoken)" } ?? t.title }
-            out.append("Things to do today: \(items.joined(separator: "; ")).")
+            let items = open.prefix(5).map { t in t.time.map { w.todoItem(t.title, w.clock($0)) } ?? t.title }
+            out.append(w.todo(items.joined(separator: "; ")))
         } else if !profile.tasks.isEmpty {
-            out.append("You have done everything on your list for today. Well done.")
+            out.append(w.allDone)
         }
 
         let pos = routinePosition(profile, now: now, calendar: calendar)
         if let current = pos.now {
-            var s = "Right now it is time for \(current.title.lowercasedFirst)."
+            var s = w.nowStep(w.step(current.title))
             if let d = current.detail, !d.isEmpty { s += " " + sentence(d) }
-            if let next = pos.next { s += " After that, at \(next.time.spoken), \(next.title.lowercasedFirst)." }
+            if let next = pos.next { s += " " + w.afterStep(w.clock(next.time), w.step(next.title)) }
             out.append(s)
         } else if let next = pos.next {
-            out.append("Next on your routine, at \(next.time.spoken): \(next.title.lowercasedFirst).")
+            out.append(w.nextStep(w.clock(next.time), w.step(next.title)))
         }
 
         let due = doses(profile, now: now, calendar: calendar).filter { $0.state == .due }
         if !due.isEmpty {
             let items = due.map { d in [d.medicine.name, d.medicine.dose].compactMap { $0 }.joined(separator: ", ") }
-            out.append("It is time for your medicine: \(items.joined(separator: "; ")). Tap \"I've taken it\" when you have.")
+            out.append(w.medicine(items.joined(separator: "; ")))
         }
 
-        if let home = profile.homeAddress, !home.isEmpty {
-            out.append("Your home is \(home).")
-        }
-        if let name = profile.helpName, !name.isEmpty {
-            out.append("If you need help, tap the big help button and I will call \(name).")
-        }
+        if let home = profile.homeAddress, !home.isEmpty { out.append(w.home(home)) }
+        if let name = profile.helpName, !name.isEmpty { out.append(w.help(name)) }
         return out
     }
 
@@ -574,25 +743,28 @@ public enum CareGuide {
 
     /// The daily notifications the profile asks for: each routine step marked to remind, each dose time,
     /// and each timed daily task. The words are short and kind, with the name.
-    public static func reminders(_ profile: CareProfile) -> [DailyReminder] {
+    public static func reminders(_ profile: CareProfile, language: String = "en") -> [DailyReminder] {
+        let w = GuideWords.forLanguage(language)
         let name = profile.callName
         let hello = name.isEmpty ? "" : "\(name), "
+        // Without a name the sentence starts the notification: its first letter is a capital.
+        func open(_ s: String) -> String { hello.isEmpty ? s.prefix(1).uppercased() + s.dropFirst() : hello + s }
         var out: [DailyReminder] = []
         for step in profile.routine where step.remind {
-            let body = [hello + "it is time for \(step.title.lowercasedFirst).", step.detail.map(sentence)].compactMap { $0 }.joined(separator: " ")
+            let body = [open(w.remindStep(w.step(step.title))), step.detail.map(sentence)].compactMap { $0 }.joined(separator: " ")
             out.append(DailyReminder(id: "olo.guide.routine.\(step.id.uuidString)", time: step.time, title: step.title, body: body))
         }
         for med in profile.medicines {
             for t in med.times {
                 let what = [med.name, med.dose].compactMap { $0 }.joined(separator: ", ")
-                var body = hello + "it is time for your medicine: \(what)."
+                var body = open(w.remindMedicine(what))
                 if let note = med.note, !note.isEmpty { body += " " + sentence(note) }
                 out.append(DailyReminder(id: "olo.guide.medicine.\(med.id.uuidString).\(t.shown)", time: t, title: "Medicine: \(med.name)", body: body))
             }
         }
         for task in profile.tasks where task.daily {
             guard let t = task.time else { continue }
-            out.append(DailyReminder(id: "olo.guide.task.\(task.id.uuidString)", time: t, title: task.title, body: hello + "a reminder: \(task.title.lowercasedFirst)."))
+            out.append(DailyReminder(id: "olo.guide.task.\(task.id.uuidString)", time: t, title: task.title, body: open(w.remindTask(w.step(task.title)))))
         }
         return out.sorted { $0.time < $1.time }
     }

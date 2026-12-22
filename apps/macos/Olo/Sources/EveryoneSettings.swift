@@ -11,9 +11,16 @@ struct EveryoneSettings: View {
     @AppStorage(RecognitionHints.vocabularyKey) private var vocabulary = ""
     @AppStorage(MacTips.offKey) private var tipsOff = false
     @State private var sayThis = ""
+    /// What Olo calls the person (OloKit PersonName).
+    @AppStorage(PersonName.key) private var personName = ""
 
     var body: some View {
         Form {
+            Section("Your name") {
+                TextField("What should Olo call you?", text: $personName)
+                Text("Olo greets you by name and uses it in answers where it fits. It stays on this Mac and goes with a question only so the answer can use it, never with a private chat.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
             Section("Language") {
                 Picker("Olo's language", selection: $language) {
                     Text("Automatic (\(VoiceLanguage.label(OloLanguage.resolve(preference: OloLanguage.auto))))").tag(OloLanguage.auto)

@@ -203,4 +203,33 @@ final class DayGuideTests: XCTestCase {
         XCTAssertLessThan(c[1].y, c[2].y)
         XCTAssertEqual(c[1].y, h / 2, accuracy: 0.001)  // the middle row is the cell's middle
     }
+
+    // MARK: In the person's language
+
+    func testTheGuideSpeaksTheDevicesLanguage() {
+        let es = CareGuide.guide(maggie, now: at(8, 20), calendar: cal, language: "es-ES")
+        XCTAssertEqual(es[0], "Buenos días, Maggie. Soy Olo, y estoy aquí para acompañarte durante el día.")
+        XCTAssertTrue(es[1].hasPrefix("Hoy es martes, 22 de diciembre de 2026"), es[1])
+        XCTAssertTrue(es[1].hasSuffix("Son las 8:20."), es[1])
+        XCTAssertEqual(es[3], "Las personas que te quieren son Sarah, your daughter; David, your husband; y Ellie, your granddaughter.")
+        XCTAssertTrue(es.contains("Ahora toca: Breakfast. Porridge and a cup of tea. Después, a las 10:30: Walk to the park with David."))
+        let de = CareGuide.guide(maggie, now: at(19), calendar: cal, language: "de-DE")
+        XCTAssertEqual(de[0], "Guten Abend, Maggie. Ich bin Olo und begleite Sie durch Ihren Tag.")
+        XCTAssertTrue(de[1].contains("22. Dezember 2026"), de[1])
+        XCTAssertTrue(de[1].hasSuffix("Es ist 19:00 Uhr."), de[1])
+        XCTAssertEqual(CareGuide.greeting(maggie, now: at(9), calendar: cal, language: "fr-FR"), "Bonjour, Maggie.")
+        XCTAssertEqual(CareGuide.greeting(maggie, now: at(9), calendar: cal, language: "pt-BR"), "Bom dia, Maggie.")
+        XCTAssertEqual(CareGuide.greeting(maggie, now: at(20), calendar: cal, language: "it"), "Buonasera, Maggie.")
+        // A language without its own words gets English.
+        XCTAssertEqual(CareGuide.greeting(maggie, now: at(9), calendar: cal, language: "ja-JP"), "Good morning, Maggie.")
+        XCTAssertEqual(CareGuide.guide(maggie, now: at(9), calendar: cal, language: "en-GB"), CareGuide.guide(maggie, now: at(9), calendar: cal))
+    }
+
+    func testRemindersInTheDevicesLanguage() {
+        let r = CareGuide.reminders(maggie, language: "fr")
+        XCTAssertEqual(r.first?.body, "Maggie, c'est le moment de : Breakfast. Porridge and a cup of tea.")
+        let nameless = CareGuide.reminders(CareProfile(routine: [RoutineStep(time: ClockTime(hour: 8, minute: 0), title: "Breakfast")]))
+        XCTAssertEqual(nameless.first?.body, "It is time for breakfast.")
+    }
 }
+
