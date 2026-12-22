@@ -54,7 +54,7 @@ struct RootView: View {
             if let screen = ScreenshotMode.screen {
                 model.termsAccepted = Legal.termsVersion
                 switch screen {
-                case "guide": tab = .guide
+                case "guide", "guide-more": tab = .guide
                 case "today": tab = .today
                 case "settings", "braille", "speak": tab = .settings
                 default: tab = .olo

@@ -20,6 +20,8 @@ enum MacScreenshotMode {
         return nil
     }
     static var on: Bool { screen != nil }
+    /// The pictures show 09:41 today, whatever the runner's clock says.
+    static var now: Date? { on ? Calendar.current.date(bySettingHour: 9, minute: 41, second: 0, of: Date()) : nil }
 
     @MainActor static func apply(to model: AppModel) {
         guard let screen else { return }
@@ -178,7 +180,7 @@ struct MyDayView: View {
             } else if profile.lockGuide && !guide.unlocked {
                 locked
             } else {
-                TimelineView(.periodic(from: .now, by: 30)) { context in content(now: context.date) }
+                TimelineView(.periodic(from: .now, by: 30)) { context in content(now: MacScreenshotMode.now ?? context.date) }
             }
         }
         .toolbar {
@@ -599,7 +601,7 @@ struct MacBraillePad: View {
 
     private var text: String {
         if guide.profile.isSetUp, MacScreenshotMode.on || model.selection == nil {
-            return CareGuide.guide(guide.profile, now: Date(), events: []).joined(separator: " ")
+            return CareGuide.guide(guide.profile, now: MacScreenshotMode.now ?? Date(), events: []).joined(separator: " ")
         }
         return model.conversation(model.selection)?.turns.last(where: { $0.role == .assistant })?.text ?? "No answer yet. Write a question and press Return."
     }

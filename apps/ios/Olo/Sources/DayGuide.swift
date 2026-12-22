@@ -20,6 +20,8 @@ enum ScreenshotMode {
         return nil
     }
     static var on: Bool { screen != nil }
+    /// The pictures show 09:41 today, the time Apple's own screenshots show, whatever the runner's clock says.
+    static var now: Date? { on ? Calendar.current.date(bySettingHour: 9, minute: 41, second: 0, of: Date()) : nil }
 }
 
 // MARK: - The profile, kept on this iPhone
@@ -173,7 +175,7 @@ struct DayGuideView: View {
                     locked
                 } else {
                     TimelineView(.periodic(from: .now, by: 30)) { context in
-                        content(now: context.date)
+                        content(now: ScreenshotMode.now ?? context.date)
                     }
                 }
             }
@@ -238,19 +240,21 @@ struct DayGuideView: View {
 
     private func content(now: Date) -> some View {
         let paragraphs = CareGuide.guide(profile, now: now, events: calendar.today)
-        return ScrollView {
+        return ScrollViewReader { reader in ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 header(now: now, paragraphs: paragraphs)
                 helpButtons
                 if let whereNote { card { Text(whereNote).font(.title3) } }
                 askBox
                 if !profile.aboutMe.isEmpty || !profile.fullName.isEmpty { aboutCard }
-                if !profile.lovedOnes.isEmpty { peopleCard }
+                if !profile.lovedOnes.isEmpty { peopleCard.id("people") }
                 todayCard(now: now)
                 if !profile.routine.isEmpty { routineCard(now: now) }
                 if !profile.medicines.isEmpty { medicinesCard(now: now) }
             }
             .padding()
+        }
+        .onAppear { if ScreenshotMode.screen == "guide-more" { reader.scrollTo("people", anchor: .top) } }
         }
         .background(Color(.systemGroupedBackground))
         .task(id: guide.unlocked) {
