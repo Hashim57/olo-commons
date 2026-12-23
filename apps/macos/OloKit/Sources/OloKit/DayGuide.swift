@@ -101,9 +101,24 @@ public struct GuideMedicine: Codable, Equatable, Identifiable, Sendable {
     public var note: String?
     /// When "I've taken it" was tapped. Kept for 14 days.
     public var takenAt: [Date]
+    /// Words printed on the box or packet ("Donepezil", "Amlodipine 5 mg"), so the camera can recognise it.
+    public var boxWords: [String]
 
-    public init(id: UUID = UUID(), name: String, dose: String? = nil, times: [ClockTime], note: String? = nil, takenAt: [Date] = []) {
-        self.id = id; self.name = name; self.dose = dose; self.times = times.sorted(); self.note = note; self.takenAt = takenAt
+    public init(id: UUID = UUID(), name: String, dose: String? = nil, times: [ClockTime], note: String? = nil, takenAt: [Date] = [], boxWords: [String] = []) {
+        self.id = id; self.name = name; self.dose = dose; self.times = times.sorted(); self.note = note; self.takenAt = takenAt; self.boxWords = boxWords
+    }
+
+    enum CodingKeys: String, CodingKey { case id, name, dose, times, note, takenAt, boxWords }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
+        dose = try c.decodeIfPresent(String.self, forKey: .dose)
+        times = (try c.decodeIfPresent([ClockTime].self, forKey: .times) ?? []).sorted()
+        note = try c.decodeIfPresent(String.self, forKey: .note)
+        takenAt = try c.decodeIfPresent([Date].self, forKey: .takenAt) ?? []
+        boxWords = try c.decodeIfPresent([String].self, forKey: .boxWords) ?? []
     }
 }
 
@@ -128,15 +143,35 @@ public struct CareProfile: Codable, Equatable, Sendable {
     public var openOnGuide: Bool
     /// Read the guide aloud when it opens.
     public var readAloudOnOpen: Bool
+    /// The life story book: memories with a photo, read aloud one page at a time.
+    public var stories: [LifeStory]
+    /// Messages recorded by the family in their own voices, played at a time of day or any time.
+    public var voiceNotes: [VoiceNote]
+    /// Softer colours, a slower voice and fewer buttons from `calmFrom` until morning.
+    public var calmEvenings: Bool
+    public var calmFrom: ClockTime
+    /// The person (or their attorney) agreed that a daily summary may go to `summaryPhone`.
+    public var shareSummary: Bool
+    /// Who gets the daily summary; empty means the person to call for help.
+    public var summaryPhone: String?
+    /// Siri may answer "what day is it" and the other day guide questions.
+    public var siriAnswers: Bool
+    /// Counts of what happened each day (questions by topic, Help pressed), for the carer summary.
+    /// Never the words of a question. Kept for 14 days.
+    public var log: [String: DayLog]
 
     public init(fullName: String = "", preferredName: String = "", aboutMe: [String] = [], homeAddress: String? = nil,
                 helpName: String? = nil, helpPhone: String? = nil, lovedOnes: [LovedOne] = [], routine: [RoutineStep] = [],
                 tasks: [GuideTask] = [], medicines: [GuideMedicine] = [], lockGuide: Bool = true, openOnGuide: Bool = true,
-                readAloudOnOpen: Bool = true) {
+                readAloudOnOpen: Bool = true, stories: [LifeStory] = [], voiceNotes: [VoiceNote] = [], calmEvenings: Bool = true,
+                calmFrom: ClockTime = ClockTime(hour: 16, minute: 0), shareSummary: Bool = false, summaryPhone: String? = nil,
+                siriAnswers: Bool = true, log: [String: DayLog] = [:]) {
         self.fullName = fullName; self.preferredName = preferredName; self.aboutMe = aboutMe; self.homeAddress = homeAddress
         self.helpName = helpName; self.helpPhone = helpPhone; self.lovedOnes = lovedOnes; self.routine = routine
         self.tasks = tasks; self.medicines = medicines; self.lockGuide = lockGuide; self.openOnGuide = openOnGuide
-        self.readAloudOnOpen = readAloudOnOpen
+        self.readAloudOnOpen = readAloudOnOpen; self.stories = stories; self.voiceNotes = voiceNotes
+        self.calmEvenings = calmEvenings; self.calmFrom = calmFrom; self.shareSummary = shareSummary
+        self.summaryPhone = summaryPhone; self.siriAnswers = siriAnswers; self.log = log
     }
 
     /// The name to greet them by.
@@ -152,6 +187,7 @@ public struct CareProfile: Codable, Equatable, Sendable {
     /// Fields added later decode with their defaults, so a profile saved by an older build still opens.
     enum CodingKeys: String, CodingKey {
         case fullName, preferredName, aboutMe, homeAddress, helpName, helpPhone, lovedOnes, routine, tasks, medicines, lockGuide, openOnGuide, readAloudOnOpen
+        case stories, voiceNotes, calmEvenings, calmFrom, shareSummary, summaryPhone, siriAnswers, log
     }
 
     public init(from decoder: Decoder) throws {
@@ -169,6 +205,14 @@ public struct CareProfile: Codable, Equatable, Sendable {
         lockGuide = try c.decodeIfPresent(Bool.self, forKey: .lockGuide) ?? true
         openOnGuide = try c.decodeIfPresent(Bool.self, forKey: .openOnGuide) ?? true
         readAloudOnOpen = try c.decodeIfPresent(Bool.self, forKey: .readAloudOnOpen) ?? true
+        stories = try c.decodeIfPresent([LifeStory].self, forKey: .stories) ?? []
+        voiceNotes = try c.decodeIfPresent([VoiceNote].self, forKey: .voiceNotes) ?? []
+        calmEvenings = try c.decodeIfPresent(Bool.self, forKey: .calmEvenings) ?? true
+        calmFrom = try c.decodeIfPresent(ClockTime.self, forKey: .calmFrom) ?? ClockTime(hour: 16, minute: 0)
+        shareSummary = try c.decodeIfPresent(Bool.self, forKey: .shareSummary) ?? false
+        summaryPhone = try c.decodeIfPresent(String.self, forKey: .summaryPhone)
+        siriAnswers = try c.decodeIfPresent(Bool.self, forKey: .siriAnswers) ?? true
+        log = try c.decodeIfPresent([String: DayLog].self, forKey: .log) ?? [:]
     }
 
     public func encoded() -> Data? {
@@ -211,8 +255,16 @@ public struct CareProfile: Codable, Equatable, Sendable {
                 GuideTask(title: "Feed the cat, Biscuit"),
             ],
             medicines: [
-                GuideMedicine(name: "Morning tablets", dose: "two white tablets with water", times: [ClockTime(hour: 8, minute: 15)], note: "In the blue box by the kettle."),
-                GuideMedicine(name: "Evening tablet", dose: "one tablet", times: [ClockTime(hour: 20, minute: 0)]),
+                GuideMedicine(name: "Morning tablets", dose: "two white tablets with water", times: [ClockTime(hour: 8, minute: 15)], note: "In the blue box by the kettle.", boxWords: ["Donepezil"]),
+                GuideMedicine(name: "Evening tablet", dose: "one tablet", times: [ClockTime(hour: 20, minute: 0)], boxWords: ["Amlodipine"]),
+            ],
+            stories: [
+                LifeStory(title: "Our wedding", year: "1972", text: "You married David at St Michael's in Headingley on a sunny day in June. You wore your mother's lace veil, and everyone danced to Ella Fitzgerald."),
+                LifeStory(title: "Nursing at the LGI", year: "1975 to 2005", text: "You were a nurse at Leeds General Infirmary for thirty years. You looked after the children's ward, and many families still remember you."),
+                LifeStory(title: "Sarah is born", year: "1978", text: "Your daughter Sarah was born in the spring. David planted the apple tree in the garden that week."),
+            ],
+            voiceNotes: [
+                VoiceNote(fromName: "Sarah", title: "Good morning, Mum", playAt: ClockTime(hour: 9, minute: 0)),
             ])
     }
 }

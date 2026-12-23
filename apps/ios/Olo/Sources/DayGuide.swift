@@ -35,12 +35,12 @@ final class CareStore: ObservableObject {
     /// Face ID passed for this visit to the guide; cleared when Olo goes to the background.
     @Published var unlocked = false
 
-    private static var folder: URL {
+    nonisolated static var folder: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Guide", isDirectory: true)
         try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
         return base
     }
-    private static var file: URL { folder.appendingPathComponent("profile.json") }
+    nonisolated static var file: URL { folder.appendingPathComponent("profile.json") }
     static var photos: URL {
         let p = folder.appendingPathComponent("photos", isDirectory: true)
         try? FileManager.default.createDirectory(at: p, withIntermediateDirectories: true)
@@ -56,6 +56,13 @@ final class CareStore: ObservableObject {
         } else {
             profile = CareProfile()
         }
+        guard !ScreenshotMode.on else { return }
+        WatchLink.shared.onTaken = { [weak self] id in
+            guard let self, let m = self.profile.medicines.first(where: { $0.id == id }) else { return }
+            self.taken(m)
+        }
+        WatchLink.shared.activate()
+        publish()
     }
 
     /// Saves the profile and rewrites the daily reminders to match it.
@@ -67,18 +74,38 @@ final class CareStore: ObservableObject {
         if let data = p.encoded() {
             try? data.write(to: Self.file, options: [.atomic, .completeFileProtection])
         }
+        publish()
         Task { await scheduleReminders() }
+    }
+
+    /// Writes the profile without touching the reminders, for the counts and "played" marks that
+    /// change during the day.
+    func saveQuietly(_ p: CareProfile) {
+        profile = p
+        guard !ScreenshotMode.on, let data = p.encoded() else { return }
+        try? data.write(to: Self.file, options: [.atomic, .completeFileProtection])
+    }
+
+    /// Reads the saved profile without a store, for Siri. Nil while the iPhone is locked (the file has
+    /// complete protection) or when there is no guide.
+    nonisolated static func savedProfile() -> CareProfile? {
+        guard let data = try? Data(contentsOf: file) else { return nil }
+        return CareProfile.decoded(data)
     }
 
     /// Removes the guide and its photos from this iPhone.
     func erase() {
         profile = CareProfile()
         try? FileManager.default.removeItem(at: Self.folder)
+        publish()
         Task { await scheduleReminders() }
     }
 
     func tick(_ task: GuideTask, done: Bool) { save(CareGuide.setDone(profile, task: task.id, done: done, on: Date())) }
-    func taken(_ medicine: GuideMedicine) { save(CareGuide.markTaken(profile, medicine: medicine.id, at: Date())) }
+    func taken(_ medicine: GuideMedicine) {
+        saveQuietly(CareGuide.markTaken(profile, medicine: medicine.id, at: Date()))
+        publish()
+    }
 
     func image(for person: LovedOne) -> UIImage? {
         guard let name = person.photo else { return nil }
@@ -104,7 +131,7 @@ final class CareStore: ObservableObject {
         let center = UNUserNotificationCenter.current()
         let pending = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix("olo.guide.") }
         center.removePendingNotificationRequests(withIdentifiers: pending)
-        let reminders = CareGuide.reminders(profile, language: OloLanguage.current())
+        let reminders = CareGuide.reminders(profile, language: OloLanguage.current()) + CareGuide.voiceReminders(profile) + summaryReminders()
         guard !reminders.isEmpty else { return }
         let granted = (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) ?? false
         guard granted else { return }
@@ -165,6 +192,10 @@ struct DayGuideView: View {
     @State private var question = ""
     @State private var whereNote: String?
     @State private var readOnce = false
+    @State private var checkingMedicine = false
+    @State private var checkingScam = false
+    @State private var readingStory = false
+    @ObservedObject private var player = FamilyPlayer.shared
 
     private var profile: CareProfile { guide.profile }
 
@@ -192,11 +223,24 @@ struct DayGuideView: View {
                 }
             }
             .sheet(isPresented: $editing) { CareProfileEditor() }
+            .sheet(isPresented: $checkingMedicine) { MedicineCheckView() }
+            .sheet(isPresented: $checkingScam) { ScamCheckView(askOlo: askOlo) }
+            .fullScreenCover(isPresented: $readingStory) { LifeStoryView() }
+            .onAppear {
+                // The screenshot run opens these from the command line (ScreenshotMode).
+                switch ScreenshotMode.screen {
+                case "medicine": checkingMedicine = true
+                case "scam": checkingScam = true
+                case "story": readingStory = true
+                default: break
+                }
+            }
         }
         // A solid tab bar: big type scrolling behind see-through tab icons was hard to read.
         .toolbarBackground(.visible, for: .tabBar)
         .onChange(of: phase) { _, now in
-            if now == .background { guide.unlocked = false; readOnce = false; voice.hush() }
+            if now == .background { guide.unlocked = false; readOnce = false; voice.hush(); player.stop() }
+            if now == .active { guide.publish() }
         }
     }
 
@@ -244,23 +288,46 @@ struct DayGuideView: View {
 
     private func content(now: Date) -> some View {
         let paragraphs = CareGuide.guide(profile, now: now, events: calendar.today, language: OloLanguage.current())
+        // Calm evenings: softer colours and fewer things on the page, from the carer's chosen time.
+        let calm = CalmMode.isCalm(profile, now: now)
         return ScrollViewReader { reader in ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 header(now: now, paragraphs: paragraphs)
+                if calm {
+                    card { Label("It's evening now. Take your time, there's no rush.", systemImage: "moon.stars.fill").font(.title3) }
+                }
                 helpButtons
                 if let whereNote { card { Text(whereNote).font(.title3) } }
-                askBox
+                if !calm { toolButtons }
+                if profile.voiceNotes.contains(where: { $0.file != nil }) { familyCard(now: now) }
+                if profile.shareSummary, now >= (Calendar.current.date(bySettingHour: 20, minute: 0, second: 0, of: now) ?? now), !DaySummary.sentToday() {
+                    card {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("Tell \(profile.helpName ?? "your carer") how your day went").font(.title3.weight(.semibold))
+                            SendSummaryButton(title: "Send today's summary")
+                        }
+                    }
+                }
+                askBox(calm: calm)
                 if !profile.aboutMe.isEmpty || !profile.fullName.isEmpty { aboutCard }
                 if !profile.lovedOnes.isEmpty { peopleCard.id("people") }
-                todayCard(now: now)
+                if !calm { todayCard(now: now) }
                 if !profile.routine.isEmpty { routineCard(now: now) }
                 if !profile.medicines.isEmpty { medicinesCard(now: now) }
+                if calm && !profile.stories.isEmpty { storyButton }
             }
             .padding()
         }
         .onAppear { if ScreenshotMode.screen == "guide-more" { reader.scrollTo("people", anchor: .top) } }
         }
+        .background(calm ? Color(red: 0.97, green: 0.94, blue: 0.89).opacity(0.55) : Color(.systemGroupedBackground))
         .background(Color(.systemGroupedBackground))
+        .task(id: ClockTime.of(now).minutes / 10) {
+            // After the day has been read aloud, never on top of it.
+            guard (try? await Task.sleep(for: .seconds(2))) != nil else { return }
+            while voice.speaking { guard (try? await Task.sleep(for: .seconds(1))) != nil else { return } }
+            playDueMessage(now: Date())
+        }
         .task(id: guide.unlocked) {
             guard profile.readAloudOnOpen, !readOnce, !ScreenshotMode.on else { return }
             readOnce = true
@@ -294,10 +361,10 @@ struct DayGuideView: View {
     private var helpButtons: some View {
         HStack(spacing: 12) {
             if let phone = profile.helpPhone, let url = Self.call(phone) {
-                bigButton("Help", detail: profile.helpName.map { "Call \($0)" } ?? "Call", icon: "phone.fill", tint: .red) { UIApplication.shared.open(url) }
+                bigButton("Help", detail: profile.helpName.map { "Call \($0)" } ?? "Call", icon: "phone.fill", tint: .red) { guide.log(.help); UIApplication.shared.open(url) }
             }
             if let home = profile.homeAddress, !home.isEmpty, let url = Self.directions(to: home) {
-                bigButton("Take me home", detail: "Walking directions", icon: "house.fill", tint: .green) { UIApplication.shared.open(url) }
+                bigButton("Take me home", detail: "Walking directions", icon: "house.fill", tint: .green) { guide.log(.home); UIApplication.shared.open(url) }
             }
             bigButton("Where am I?", detail: "Olo looks", icon: "location.fill", tint: .blue) { Task { await whereAmI() } }
         }
@@ -318,13 +385,13 @@ struct DayGuideView: View {
         .accessibilityLabel("\(title). \(detail)")
     }
 
-    private var askBox: some View {
+    private func askBox(calm: Bool) -> some View {
         card {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Ask me").font(.title3.weight(.semibold))
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack {
-                        ForEach(["What day is it?", "Who are my family?", "What do I do now?", "Did I take my tablets?", "Where do I live?"], id: \.self) { q in
+                        ForEach(calm ? ["What do I do now?", "Did I take my tablets?", "Who are my family?"] : ["What day is it?", "Who are my family?", "What do I do now?", "Did I take my tablets?", "Where do I live?"], id: \.self) { q in
                             Button(q) { answer(q) }.buttonStyle(.bordered).controlSize(.large)
                         }
                     }
@@ -346,6 +413,7 @@ struct DayGuideView: View {
         let text = q.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         question = ""
+        guide.log(.question(text))
         if let local = CareGuide.answer(text, profile: profile, now: Date(), events: calendar.today) {
             reply = local
             voice.read(local, api: model.api)
@@ -353,6 +421,59 @@ struct DayGuideView: View {
             reply = nil
             askOlo(text)
         }
+    }
+
+    /// Check a medicine box, check for a scam, and the life story book.
+    private var toolButtons: some View {
+        HStack(spacing: 12) {
+            if !profile.medicines.isEmpty {
+                bigButton("My medicine", detail: "Check a box", icon: "pills.fill", tint: .orange) { checkingMedicine = true }
+            }
+            bigButton("Is it a scam?", detail: "Check a letter", icon: "exclamationmark.shield.fill", tint: .purple) { checkingScam = true }
+            if !profile.stories.isEmpty {
+                bigButton("My life story", detail: "\(profile.stories.count) memories", icon: "book.fill", tint: .teal) { readingStory = true }
+            }
+        }
+    }
+
+    private var storyButton: some View {
+        Button { readingStory = true } label: {
+            Label("Look at my life story", systemImage: "book.fill").font(.title3.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 56)
+        }
+        .buttonStyle(.bordered)
+    }
+
+    private func familyCard(now: Date) -> some View {
+        card {
+            VStack(alignment: .leading, spacing: 12) {
+                section("Messages from your family", icon: "waveform.circle.fill")
+                ForEach(profile.voiceNotes.filter { $0.file != nil }) { note in
+                    let on = player.playing == note.id
+                    Button {
+                        if on { player.stop() } else if let url = guide.voiceURL(note) { voice.hush(); player.play(note, from: url); guide.played(note) }
+                    } label: {
+                        HStack(spacing: 14) {
+                            Image(systemName: on ? "stop.circle.fill" : "play.circle.fill").font(.system(size: 44)).foregroundStyle(.blue)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(note.fromName).font(.title2.weight(.semibold))
+                                Text(note.title).font(.title3).foregroundStyle(.secondary)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(on ? "Stop \(note.fromName)'s message" : "Play \(note.fromName)'s message: \(note.title)")
+                }
+            }
+        }
+    }
+
+    /// A family message whose time has come plays once, by itself, when My Day is open.
+    private func playDueMessage(now: Date) {
+        guard !ScreenshotMode.on, guide.unlocked || !profile.lockGuide, player.playing == nil, !voice.speaking,
+              let note = CareGuide.voiceNoteDue(profile, now: now), let url = guide.voiceURL(note) else { return }
+        guide.played(note)
+        player.play(note, from: url)
     }
 
     private var aboutCard: some View {
@@ -618,6 +739,48 @@ struct CareProfileEditor: View {
                     Button("Add a medicine") { draft.medicines.append(GuideMedicine(name: "", times: [ClockTime(hour: 8, minute: 0)])) }
                 } header: { Text("Medicines") } footer: { Text("Olo reminds at each time and keeps a record of \"I've taken it\". Doses are as you write them; Olo gives no medical advice.") }
 
+                Section {
+                    ForEach($draft.stories) { $story in
+                        NavigationLink { StoryEditor(story: $story) } label: {
+                            LabeledContent(story.title.isEmpty ? "New memory" : story.title, value: story.year ?? "")
+                        }
+                    }
+                    .onDelete { draft.stories.remove(atOffsets: $0) }
+                    Button("Add a memory") { draft.stories.append(LifeStory(title: "", text: "")) }
+                } header: { Text("Life story") } footer: { Text("Memories with a photo, read aloud one page at a time. Looking back at good times often calms and comforts.") }
+
+                Section {
+                    ForEach($draft.voiceNotes) { $note in
+                        NavigationLink { VoiceNoteEditor(note: $note) } label: {
+                            LabeledContent(note.fromName.isEmpty ? "New message" : "\(note.fromName): \(note.title)",
+                                           value: note.file == nil ? "Not recorded" : (note.playAt?.shown ?? "Any time"))
+                        }
+                    }
+                    .onDelete { draft.voiceNotes.remove(atOffsets: $0) }
+                    Button("Add a message") { draft.voiceNotes.append(VoiceNote(fromName: draft.helpName ?? "", title: "")) }
+                } header: { Text("Messages in your own voice") } footer: { Text("Record a message on this iPhone: \"Morning Mum, it's Sarah, I'm coming at three.\" It can play at a time each day.") }
+
+                Section {
+                    Toggle("Calm evenings", isOn: $draft.calmEvenings)
+                    if draft.calmEvenings {
+                        DatePicker("From", selection: clockBinding($draft.calmFrom), displayedComponents: .hourAndMinute)
+                    }
+                } header: { Text("Evenings") } footer: { Text("Softer colours, fewer buttons and fewer questions on My Day until the morning. Late afternoon and evening are often the hardest time of day.") }
+
+                Section {
+                    Toggle("Send a daily summary", isOn: $draft.shareSummary)
+                    if draft.shareSummary {
+                        TextField("To this number (empty: \(draft.helpName ?? "the help number"))", text: optional($draft.summaryPhone)).keyboardType(.phonePad)
+                        NavigationLink("See today's summary") { SummaryPreview() }
+                    }
+                } header: { Text("Daily summary for a carer") } footer: {
+                    Text("Only with the person's agreement. At 8:30 in the evening Olo reminds them to send it, and Messages opens with it written in. It holds counts and ticks: medicines taken, things done, how many questions and about what, Help pressed. Never the words of a question. Nothing goes through Helius Network.")
+                }
+
+                Section {
+                    Toggle("Siri may answer from My Day", isOn: $draft.siriAnswers)
+                } header: { Text("Siri") } footer: { Text("\"Hey Siri, ask My Day what do I do now.\" Siri answers only while the iPhone is unlocked.") }
+
                 Section("How the guide opens") {
                     Toggle("Ask for \(GuideLock.biometryName) to open it", isOn: $draft.lockGuide)
                     Toggle("Open Olo on My Day", isOn: $draft.openOnGuide)
@@ -654,7 +817,9 @@ struct CareProfileEditor: View {
         c.routine = c.routine.filter { !$0.title.trimmingCharacters(in: .whitespaces).isEmpty }
         c.tasks = c.tasks.filter { !$0.title.trimmingCharacters(in: .whitespaces).isEmpty }
         c.medicines = c.medicines.filter { !$0.name.trimmingCharacters(in: .whitespaces).isEmpty && !$0.times.isEmpty }
-        for key in [\CareProfile.homeAddress, \.helpName, \.helpPhone] where c[keyPath: key]?.trimmingCharacters(in: .whitespaces).isEmpty == true {
+        c.stories = c.stories.filter { !$0.title.trimmingCharacters(in: .whitespaces).isEmpty || !$0.text.trimmingCharacters(in: .whitespaces).isEmpty }
+        c.voiceNotes = c.voiceNotes.filter { $0.file != nil || !$0.title.trimmingCharacters(in: .whitespaces).isEmpty }
+        for key in [\CareProfile.homeAddress, \.helpName, \.helpPhone, \.summaryPhone] where c[keyPath: key]?.trimmingCharacters(in: .whitespaces).isEmpty == true {
             c[keyPath: key] = nil
         }
         return c
@@ -749,6 +914,12 @@ struct MedicineEditor: View {
                 TextField("Dose, as written on the box", text: optional($medicine.dose))
                 TextField("Where it is kept, or a note", text: optional($medicine.note), axis: .vertical)
             }
+            Section {
+                TextField("Name on the box: Donepezil", text: Binding(
+                    get: { medicine.boxWords.joined(separator: ", ") },
+                    set: { medicine.boxWords = $0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } }))
+                    .autocorrectionDisabled()
+            } header: { Text("On the box") } footer: { Text("The medicine's name as printed on the box or packet, so \"Check my medicine\" recognises it. Separate more than one with commas.") }
             Section("Times") {
                 ForEach(medicine.times.indices, id: \.self) { i in
                     DatePicker("Time \(i + 1)", selection: clockBinding($medicine.times[i]), displayedComponents: .hourAndMinute)

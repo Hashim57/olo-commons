@@ -40,6 +40,8 @@ struct RootView: View {
         .sheet(item: $hands.look) { request in LookAndCheckView(request: request, sent: { tab = .olo }).id(request.id) }
         .fullScreenCover(isPresented: $hands.liveCheck) { LiveCheckView() }
         .onOpenURL { url in
+            // olo://guide, from the My Day widget on the Lock Screen.
+            if url.scheme == "olo", url.host == "guide" { tab = .guide; return }
             // olo://ask?listen=1 and olo://talk are voice; every other olo:// link is as before.
             if let entry = VoiceEntry.parse(url) { hands.handle(entry); return }
             // An invite to a circle or a shared conversation (olo://join?circle=CODE or ?together=CODE).
@@ -54,7 +56,7 @@ struct RootView: View {
             if let screen = ScreenshotMode.screen {
                 model.termsAccepted = Legal.termsVersion
                 switch screen {
-                case "guide", "guide-more": tab = .guide
+                case "guide", "guide-more", "medicine", "scam", "story": tab = .guide
                 case "today": tab = .today
                 case "settings", "braille", "speak": tab = .settings
                 default: tab = .olo

@@ -7,6 +7,7 @@ import WidgetKit
 struct OloWidgetBundle: WidgetBundle {
     var body: some Widget {
         NextUpWidget()
+        MyDayWidget()
         OloLiveActivity()
         if #available(iOS 18.0, *) {
             AskOloControl()
@@ -140,5 +141,96 @@ struct OloLiveActivity: Widget {
                 OloFace(mood: context.state.mood, size: 20, animated: false)
             }
         }
+    }
+}
+
+// MARK: My Day on the Lock Screen and the Home Screen (23 December 2026)
+// What is happening now and what is next in the routine a carer set up, from MyDayShare in the app
+// group. Titles and times only.
+
+struct MyDayEntry: TimelineEntry {
+    let date: Date
+    let share: MyDayShare?
+}
+
+struct MyDayProvider: TimelineProvider {
+    static let example = MyDayShare(name: "Maggie", steps: [.init(hour: 8, minute: 0, title: "Breakfast"), .init(hour: 10, minute: 30, title: "Walk to the park")],
+                                    meds: [], helpName: "Sarah", helpPhone: nil, updated: Date())
+
+    func placeholder(in context: Context) -> MyDayEntry { MyDayEntry(date: Date(), share: Self.example) }
+    func getSnapshot(in context: Context, completion: @escaping (MyDayEntry) -> Void) {
+        completion(MyDayEntry(date: Date(), share: read() ?? (context.isPreview ? Self.example : nil)))
+    }
+    func getTimeline(in context: Context, completion: @escaping (Timeline<MyDayEntry>) -> Void) {
+        let share = read()
+        let now = Date()
+        let cal = Calendar.current
+        var dates = [now]
+        if let s = share {
+            let tomorrow = cal.date(byAdding: .day, value: 1, to: now) ?? now
+            dates += (s.changes(on: now) + s.changes(on: tomorrow)).filter { $0 > now }.prefix(24)
+        }
+        let entries = dates.map { MyDayEntry(date: $0, share: share) }
+        completion(Timeline(entries: entries, policy: .after(cal.date(byAdding: .hour, value: 6, to: now) ?? now)))
+    }
+    private func read() -> MyDayShare? { MyDayShare.from(SharedStore.defaults.data(forKey: MyDayShare.key)) }
+}
+
+struct MyDayWidgetView: View {
+    @Environment(\.widgetFamily) private var family
+    let entry: MyDayEntry
+
+    var body: some View {
+        let pos = entry.share?.position(at: entry.date)
+        switch family {
+        case .accessoryInline:
+            if let n = pos?.now { Text("Now: \(n.title)") } else if let n = pos?.next { Text("Next: \(n.title) \(n.shown)") } else { Text("My Day") }
+        case .accessoryCircular:
+            ZStack {
+                AccessoryWidgetBackground()
+                VStack(spacing: 0) {
+                    Image(systemName: "sun.horizon.fill").font(.caption)
+                    Text(pos?.next?.shown ?? "Olo").font(.caption2.weight(.semibold)).minimumScaleFactor(0.6)
+                }
+            }
+        case .accessoryRectangular:
+            VStack(alignment: .leading, spacing: 1) {
+                if let n = pos?.now { Text("Now: \(n.title)").font(.headline).lineLimit(1) }
+                if let n = pos?.next { Text("Next: \(n.title)").lineLimit(1); Text(n.shown).foregroundStyle(.secondary) }
+                if pos?.now == nil && pos?.next == nil { Text(entry.share == nil ? "Open Olo for My Day" : "Nothing more today").font(.headline) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        default:
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    OloFace(mood: .happy, size: 40, animated: false)
+                    if let name = entry.share?.name, !name.isEmpty { Text(name).font(.headline) }
+                }
+                Spacer(minLength: 0)
+                if let n = pos?.now {
+                    Text("Now").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    Text(n.title).font(.title3.weight(.bold)).lineLimit(2).minimumScaleFactor(0.7)
+                }
+                if let n = pos?.next {
+                    Text("Next at \(n.shown)").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    Text(n.title).font(.headline).lineLimit(2)
+                }
+                if pos?.now == nil && pos?.next == nil { Text(entry.share == nil ? "Open Olo for My Day." : "Nothing more today. Rest well.").font(.headline) }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        }
+    }
+}
+
+struct MyDayWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "OloMyDay", provider: MyDayProvider()) { entry in
+            MyDayWidgetView(entry: entry)
+                .containerBackground(.fill.tertiary, for: .widget)
+                .widgetURL(URL(string: "olo://guide"))
+        }
+        .configurationDisplayName("My Day")
+        .description("What is happening now and what is next, from the day guide.")
+        .supportedFamilies([.accessoryRectangular, .accessoryInline, .accessoryCircular, .systemSmall])
     }
 }
