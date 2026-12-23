@@ -426,32 +426,67 @@ struct MyDayView: View {
 }
 
 /// Olo, the light blue character from the iPhone app and the app icon, drawn in SwiftUI.
+/// The same friendly face as the iPhone: bright open eyes with a sparkle, rosy cheeks and an open smile.
 struct OloCharacter: View {
     var size: CGFloat = 120
     static let blue = Color(red: 0.56, green: 0.82, blue: 1.0)
+    static let cheek = Color(red: 1.0, green: 0.56, blue: 0.66).opacity(0.55)
+    static let tongue = Color(red: 1.0, green: 0.45, blue: 0.52)
 
     var body: some View {
         let s = size
+        let b = s * 0.58
+        let w = b * 0.2, h = b * 0.25
         ZStack {
-            Ellipse().stroke(Color.primary.opacity(0.35), lineWidth: s * 0.03).frame(width: s * 0.98, height: s * 0.42).rotationEffect(.degrees(-28))
-            Ellipse().stroke(Color.primary.opacity(0.6), lineWidth: s * 0.03).frame(width: s * 0.98, height: s * 0.42).rotationEffect(.degrees(28))
-            Circle().fill(Self.blue).frame(width: s * 0.58).overlay(Circle().stroke(Color.white, lineWidth: s * 0.025))
-            HStack(spacing: s * 0.08) {
+            Ellipse().stroke(Color.primary.opacity(0.35), lineWidth: max(1, s * 0.016))
+                .frame(width: s * 0.98, height: s * 0.36).rotationEffect(.degrees(38))
+            Ellipse().stroke(Color.primary, lineWidth: max(1, s * 0.02))
+                .frame(width: s * 0.98, height: s * 0.36).rotationEffect(.degrees(-24))
+            Circle().fill(Self.blue)
+                .overlay(Circle().stroke(Color.primary, lineWidth: max(1.2, s * 0.028)))
+                .frame(width: b, height: b)
+            HStack(spacing: b * 0.44) {
+                ForEach(0..<2, id: \.self) { _ in Ellipse().fill(Self.cheek).frame(width: b * 0.15, height: b * 0.09) }
+            }
+            .offset(y: b * 0.1)
+            HStack(spacing: b * 0.17) {
                 ForEach(0..<2, id: \.self) { _ in
-                    ZStack { Ellipse().fill(.white).frame(width: s * 0.12, height: s * 0.15); Circle().fill(.black).frame(width: s * 0.06) }
+                    ZStack {
+                        Ellipse().fill(.white).overlay(Ellipse().stroke(.black, lineWidth: max(1, b * 0.025)))
+                        ZStack {
+                            Ellipse().fill(.black)
+                            Circle().fill(.white).frame(width: w * 0.62 * 0.36).offset(x: -w * 0.62 * 0.16, y: -h * 0.62 * 0.18)
+                        }
+                        .frame(width: w * 0.62, height: h * 0.62)
+                    }
+                    .frame(width: w, height: h)
                 }
             }
-            .offset(y: -s * 0.04)
-            Path { p in
-                p.move(to: CGPoint(x: -s * 0.06, y: 0))
-                p.addQuadCurve(to: CGPoint(x: s * 0.06, y: 0), control: CGPoint(x: 0, y: s * 0.05))
+            .offset(y: -b * 0.09)
+            ZStack {
+                OloOpenSmile().fill(.black)
+                Ellipse().fill(Self.tongue).frame(width: b * 0.16, height: b * 0.09).offset(y: b * 0.055)
             }
-            .stroke(.black, style: StrokeStyle(lineWidth: s * 0.018, lineCap: .round))
-            .frame(width: 0, height: 0)
-            .offset(y: s * 0.1)
+            .frame(width: b * 0.32, height: b * 0.15)
+            .clipShape(OloOpenSmile())
+            .offset(y: b * 0.22)
         }
         .frame(width: s, height: s)
         .accessibilityLabel("Olo")
+    }
+}
+
+/// A wide open smile: gently curved across the top, round underneath.
+struct OloOpenSmile: Shape {
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: r.minX, y: r.minY))
+        p.addQuadCurve(to: CGPoint(x: r.maxX, y: r.minY), control: CGPoint(x: r.midX, y: r.minY + r.height * 0.2))
+        p.addCurve(to: CGPoint(x: r.minX, y: r.minY),
+                   control1: CGPoint(x: r.maxX - r.width * 0.05, y: r.maxY + r.height * 0.3),
+                   control2: CGPoint(x: r.minX + r.width * 0.05, y: r.maxY + r.height * 0.3))
+        p.closeSubpath()
+        return p
     }
 }
 
