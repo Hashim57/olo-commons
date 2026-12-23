@@ -24,7 +24,8 @@ final class EverydayTests: XCTestCase {
     }
 
     func testSaysAlreadyTakenAfterTheTap() {
-        let p = CareGuide.markTaken(maggie, medicine: maggie.medicines[0].id, at: at(8, 20), calendar: cal)
+        let m = maggie
+        let p = CareGuide.markTaken(m, medicine: m.medicines[0].id, at: at(8, 20), calendar: cal)
         let r = MedicineCheck.check(text: "Donepezil 5mg", profile: p, now: at(11), calendar: cal)
         XCTAssertEqual(r.verdict, .alreadyTaken)
         XCTAssertEqual(r.spoken, "These are your morning tablets. You already took them today, at 8:20. Please don't take them again.")
@@ -129,7 +130,8 @@ final class EverydayTests: XCTestCase {
     }
 
     func testTheCarerSummary() {
-        var p = CareGuide.markTaken(maggie, medicine: maggie.medicines[0].id, at: at(8, 20), calendar: cal)
+        let m = maggie
+        var p = CareGuide.markTaken(m, medicine: m.medicines[0].id, at: at(8, 20), calendar: cal)
         for _ in 0..<5 { p = CareGuide.log(p, .question("What day is it?"), at: at(10), calendar: cal) }
         p = CareGuide.log(p, .question("Who is Sarah?"), at: at(11), calendar: cal)
         p = CareGuide.log(p, .help, at: at(12), calendar: cal)
