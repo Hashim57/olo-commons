@@ -28,7 +28,7 @@ enum LibraryPanel: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .myDay: return "sun.horizon.fill"
-        case .braille: return "circle.grid.2x3.fill"
+        case .braille: return "hand.point.up.braille.fill"
         case .speakForMe: return "person.wave.2"
         case .build: return "hammer"
         case .browser: return "safari"

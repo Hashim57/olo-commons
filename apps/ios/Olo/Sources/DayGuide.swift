@@ -193,6 +193,8 @@ struct DayGuideView: View {
             }
             .sheet(isPresented: $editing) { CareProfileEditor() }
         }
+        // A solid tab bar: big type scrolling behind see-through tab icons was hard to read.
+        .toolbarBackground(.visible, for: .tabBar)
         .onChange(of: phase) { _, now in
             if now == .background { guide.unlocked = false; readOnce = false; voice.hush() }
         }

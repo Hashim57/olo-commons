@@ -100,7 +100,8 @@ jobs:
             pkill -x Olo || true
             sleep 2
             # On a 2880 x 1800 canvas, one of the sizes App Store Connect takes for the Mac.
-            sips -Z 1700 "shots/mac/raw-${screen}.png" --out "shots/mac/0${n}-${screen}.png" >/dev/null
+            # -Z never enlarges, and the runner's screen is not Retina: scale the window up to 2560 wide.
+            sips --resampleWidth 2560 "shots/mac/raw-${screen}.png" --out "shots/mac/0${n}-${screen}.png" >/dev/null
             sips --padToHeightWidth 1800 2880 --padColor F2F2F7 "shots/mac/0${n}-${screen}.png" >/dev/null
             rm "shots/mac/raw-${screen}.png"
             n=$((n + 1))

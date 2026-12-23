@@ -160,7 +160,10 @@ struct SpeakForMeView: View {
         .navigationTitle("Speak for me")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }
-        .onAppear { focused = true }
+        .onAppear {
+            // The screenshot run shows a phrase typed and the keyboard away (ScreenshotMode, Debug builds only).
+            if ScreenshotMode.on { text = "Could I have a cup of tea, please?" } else { focused = true }
+        }
     }
 }
 
