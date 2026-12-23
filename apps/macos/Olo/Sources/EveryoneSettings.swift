@@ -11,9 +11,16 @@ struct EveryoneSettings: View {
     @AppStorage(RecognitionHints.vocabularyKey) private var vocabulary = ""
     @AppStorage(MacTips.offKey) private var tipsOff = false
     @State private var sayThis = ""
+    /// What Olo calls the person (OloKit PersonName).
+    @AppStorage(PersonName.key) private var personName = ""
 
     var body: some View {
         Form {
+            Section("Your name") {
+                TextField("What should Olo call you?", text: $personName)
+                Text("Olo greets you by name and uses it in answers where it fits. It stays on this Mac and goes with a question only so the answer can use it, never with a private chat.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
             Section("Language") {
                 Picker("Olo's language", selection: $language) {
                     Text("Automatic (\(VoiceLanguage.label(OloLanguage.resolve(preference: OloLanguage.auto))))").tag(OloLanguage.auto)
@@ -48,20 +55,42 @@ struct EveryoneSettings: View {
     }
 }
 
-/// Says text aloud on this Mac, in the text's language or Olo's, for Speak for me. Nothing leaves the Mac.
+/// Says text aloud for Speak for me. In Olo's own voice when it is turned on and the person is signed in:
+/// the words go to helius-olo.io, which has ElevenLabs speak them (the key stays on the server) and sends
+/// back the sound. Otherwise, or when that fails, this Mac's voice says them, in the text's language.
 @MainActor
 final class MacSpeakForMe {
     static let shared = MacSpeakForMe()
+    static let oloVoiceKey = "olo.speakForMeOloVoice"
     private let synth = AVSpeechSynthesizer()
+    private var player: AVAudioPlayer?
+    private var fetching: Task<Void, Never>?
 
-    func say(_ text: String) {
+    var oloVoice: Bool { UserDefaults.standard.object(forKey: Self.oloVoiceKey) as? Bool ?? true }
+
+    func say(_ text: String, api: OloAPI? = nil) {
         let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !words.isEmpty else { return }
-        if synth.isSpeaking { synth.stopSpeaking(at: .immediate) }
+        stop()
+        guard oloVoice, let api, api.token != nil, words.count > 1 else { mac(words); return }
+        fetching = Task { [weak self] in
+            let data = await api.speak(words)
+            guard let self, !Task.isCancelled else { return }
+            if let data, let p = try? AVAudioPlayer(data: data) { self.player = p; p.play() } else { self.mac(words) }
+        }
+    }
+
+    private func mac(_ words: String) {
         let utterance = AVSpeechUtterance(string: words)
         let language = VoiceLanguage.languageOf(words) ?? OloLanguage.current()
         utterance.voice = AVSpeechSynthesisVoice(language: language) ?? AVSpeechSynthesisVoice(language: OloLanguage.base(language))
         synth.speak(utterance)
+    }
+
+    func stop() {
+        fetching?.cancel(); fetching = nil
+        player?.stop(); player = nil
+        if synth.isSpeaking { synth.stopSpeaking(at: .immediate) }
     }
 }
 

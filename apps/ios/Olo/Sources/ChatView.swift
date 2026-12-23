@@ -11,6 +11,7 @@ struct ChatView: View {
     var showLibrary: () -> Void = {}
     @EnvironmentObject var voice: Voice
     @EnvironmentObject var hands: HandsFree
+    @EnvironmentObject var guide: CareStore
     @State private var draft = ""
     @State private var heyOloNote: String?
     @State private var showHistory = false
@@ -54,6 +55,8 @@ struct ChatView: View {
             .navigationTitle(model.isPrivate ? "Private chat" : "Olo")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                // Olo, and beside it the Zeus version checking its answers.
+                ToolbarItem(placement: .principal) { ZeusBadge() }
                 ToolbarItem(placement: .topBarLeading) {
                     Button { showHistory = true } label: { Image(systemName: "sidebar.left") }.accessibilityLabel("Conversations")
                 }
@@ -158,7 +161,10 @@ struct ChatView: View {
         ScrollView {
             VStack(spacing: 14) {
                 OloFace(mood: model.mood, size: 150).padding(.top, 30)
-                Text("Ask Olo").font(.largeTitle.bold())
+                // By name, in the person's language, when Olo knows it ("Good evening, Hashim.").
+                Text(PersonName.greeting(PersonNaming.current(guide), language: OloLanguage.current())).font(.largeTitle.bold())
+                    .multilineTextAlignment(.center)
+                Text("Ask Olo anything").font(.title3.weight(.semibold)).foregroundStyle(.secondary)
                 Text("Answers from sources you can open, with every sentence checked. Olo says so when something cannot be verified.")
                     .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.horizontal, 28)
                 // The fastest ways in, said where people first look (Settings, Ask Olo in a second, has the steps).
@@ -330,6 +336,8 @@ struct MessageView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
+            // Words that read as the person being in danger now: Olo asks if they are all right (OloKit Safety).
+            if let kind = Safety.detect(item.text) { SafetyCard(kind: kind) }
         } else {
             VStack(alignment: .leading, spacing: 10) {
                 if !item.text.isEmpty { Text(rich(item.text)).textSelection(.enabled) }

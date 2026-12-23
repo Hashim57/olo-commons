@@ -178,6 +178,12 @@ public final class OloAPI: @unchecked Sendable {
         /// written in and uses this only when the message does not show one (a name, a number, "ok");
         /// older servers ignore it.
         public var language: String? = OloLanguage.current()
+        /// What the person asked Olo to call them (PersonName), so the answer can use their name where it fits
+        /// (helius-olo.io v95 and later; older servers ignore it). Not sent in a private chat.
+        public var name: String? = PersonName.stored()
+        /// The country in the device's settings, two letters ("GB"), so advice, units, prices and who to call
+        /// fit where the person lives (v95 and later; older servers ignore it).
+        public var region: String? = Locale.current.region?.identifier
 
         public struct HistoryTurn: Codable, Equatable, Sendable {
             public var role: String
@@ -186,7 +192,7 @@ public final class OloAPI: @unchecked Sendable {
         }
 
         enum CodingKeys: String, CodingKey {
-            case conversationId, content, tier, grounded, ghost, autoTier, computeMode, projectId, challenge, regenerate, brain, client, voice, history, language
+            case conversationId, content, tier, grounded, ghost, autoTier, computeMode, projectId, challenge, regenerate, brain, client, voice, history, language, name, region
             case isPrivate = "private"
         }
 
@@ -196,6 +202,8 @@ public final class OloAPI: @unchecked Sendable {
             self.projectId = projectId; self.challenge = challenge; self.regenerate = regenerate
             // A private chat never goes to the brain, whatever the toggle says.
             self.isPrivate = isPrivate
+            // Nothing about the person goes with a private chat beyond the question itself.
+            if isPrivate || ghost { self.name = nil }
             self.brain = brain && !isPrivate && !ghost
         }
     }

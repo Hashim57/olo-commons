@@ -1,7 +1,7 @@
 import OloKit
 import SwiftUI
 
-enum AppTab: Hashable { case olo, today, library, settings }
+enum AppTab: Hashable { case guide, olo, today, library, settings }
 
 struct RootView: View {
     @EnvironmentObject var model: AppModel
@@ -10,6 +10,7 @@ struct RootView: View {
     @EnvironmentObject var companion: Companion
     @EnvironmentObject var hands: HandsFree
     @EnvironmentObject var places: PrivatePlaces
+    @EnvironmentObject var guide: CareStore
     @ObservedObject private var pending = PendingAsk.shared
     @ObservedObject private var screens = PendingScreen.shared
     @ObservedObject private var entries = PendingEntry.shared
@@ -19,14 +20,20 @@ struct RootView: View {
     var body: some View {
         ZStack {
             TabView(selection: $tab) {
+                DayGuideView(askOlo: { question in tab = .olo; model.ask(question) })
+                    .tabItem { Label("My Day", systemImage: "sun.horizon.fill") }.tag(AppTab.guide)
                 ChatView(showSettings: { tab = .settings }, showLibrary: { tab = .library }).tabItem { Label("Olo", systemImage: "bubble.left.and.text.bubble.right") }.tag(AppTab.olo)
                 TodayView(tab: $tab).tabItem { Label("Today", systemImage: "calendar") }.tag(AppTab.today)
                 LibraryView().tabItem { Label("Library", systemImage: "books.vertical") }.tag(AppTab.library)
                 SettingsView().tabItem { Label("Settings", systemImage: "gearshape") }.tag(AppTab.settings)
             }
-            FloatingOlo(tab: $tab)
+            // On My Day the page already has Olo at the top; a second, floating one would only distract.
+            if tab != .guide { FloatingOlo(tab: $tab) }
         }
         .sheet(isPresented: $model.showSignIn) { SignInView() }
+        // The screenshot run opens these two directly (ScreenshotMode, Debug builds only).
+        .sheet(isPresented: .constant(ScreenshotMode.screen == "braille")) { NavigationStack { BraillePadView() } }
+        .sheet(isPresented: .constant(ScreenshotMode.screen == "speak")) { NavigationStack { SpeakForMeView() } }
         .sheet(isPresented: $model.showPlans) { PlansView(store: model.purchases) }
         .sheet(item: $hands.quickAsk) { request in QuickAskView(request: request).id(request.id) }
         .fullScreenCover(item: $hands.talk) { request in TalkToOloView(request: request).id(request.id) }
@@ -42,6 +49,20 @@ struct RootView: View {
         }
         .fullScreenCover(isPresented: .constant(model.needsTerms)) { TermsGate() }
         .task {
+            // Speak for me speaks in Olo's voice through the same account.
+            SpeakForMe.shared.api = model.api
+            if let screen = ScreenshotMode.screen {
+                model.termsAccepted = Legal.termsVersion
+                switch screen {
+                case "guide", "guide-more": tab = .guide
+                case "today": tab = .today
+                case "settings", "braille", "speak": tab = .settings
+                default: tab = .olo
+                }
+            } else if guide.profile.isSetUp && guide.profile.openOnGuide {
+                // Set up by a carer for someone who needs it: Olo opens on their day.
+                tab = .guide
+            }
             model.onAnswer = { text in if model.speakAnswers { voice.read(text, api: model.api) } }
             // A question about your own day carries the calendar on this iPhone and Google's (AppModel.dayAttachment).
             let bridge = calendar
@@ -151,6 +172,7 @@ struct FloatingOlo: View {
                                ("Connect Google under Mail and calendar and I can read your mail when you ask.", "Summarise my unread email from the last two days."),
                                ("Open Build with Olo and tell me what to make.", "What can you build for me on this phone?")]
         case .settings: return [("Your private chats are never stored. Ask me how that works.", "How do private chats work in Olo?")]
+        case .guide: return [("I can help with everyday things too.", "What is a gentle way to remember where I put my keys?")]
         }
     }
 

@@ -1,0 +1,150 @@
+# App Store screenshots of Olo for iPhone and Mac, taken on GitHub's Mac runners.
+#
+# Builds both apps in Debug (where screenshot mode exists: -OloScreenshot opens one screen with the
+# example day guide, the terms accepted, no Face ID or Touch ID, and the clock at 09:41), opens each
+# screen, and captures it: the iPhone on an iPhone 16 Pro Max simulator (1320 x 2868, the 6.9 inch size
+# App Store Connect asks for), the Mac window placed on a 2880 x 1800 canvas (an App Store Mac size).
+#
+# Run by hand from the Actions tab, on any branch, or by a pull request that changes this file. The
+# pictures are kept as an artifact for 30 days and, on a branch other than main, committed to
+# apps/screenshots/ on that branch (a push by the workflow's token starts no other workflow). Nothing is
+# signed or uploaded.
+
+name: App screenshots
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: [".github/workflows/app-screenshots.yml"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: app-screenshots-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  screenshots:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The branch itself, not the pull request's merge commit, so the pictures can be committed to it.
+          ref: ${{ github.head_ref || github.ref_name }}
+      - name: Tools
+        run: brew install xcodegen && xcodebuild -version
+
+      - name: Build the iPhone app for the simulator
+        working-directory: apps/ios
+        run: |
+          set -o pipefail
+          xcodegen generate
+          xcodebuild -project Olo.xcodeproj -scheme Olo -configuration Debug -derivedDataPath build \
+            -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build > build.log 2>&1 \
+            || { grep -E "error:" build.log | sort -u | head -n 80; exit 1; }
+
+      - name: iPhone screenshots
+        run: |
+          set -e
+          mkdir -p shots/iphone
+          # The largest iPhone this runner's Xcode has (runners differ): 6.9 inch first, then 6.7 inch.
+          UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          d = json.load(sys.stdin)['devices']
+          phones = [x for r in d.values() for x in r]
+          for want in ['iPhone 16 Pro Max', 'iPhone 17 Pro Max', 'iPhone 15 Pro Max', 'iPhone 16 Plus', 'iPhone 15 Plus']:
+              hit = [x for x in phones if x['name'] == want]
+              if hit:
+                  print(hit[0]['udid']); break
+          ")
+          echo "Simulator: $UDID"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl status_bar "$UDID" override --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
+          xcrun simctl ui "$UDID" appearance light
+          APP=$(find apps/ios/build/Build/Products/Debug-iphonesimulator -maxdepth 1 -name "*.app" | head -1)
+          xcrun simctl install "$UDID" "$APP"
+          for service in calendar reminders location photos microphone; do xcrun simctl privacy "$UDID" grant "$service" com.helius.olo || true; done
+          n=1
+          for screen in guide guide-more braille speak today; do
+            xcrun simctl launch --terminate-running-process "$UDID" com.helius.olo -OloScreenshot "$screen"
+            sleep 14
+            xcrun simctl io "$UDID" screenshot "shots/iphone/0${n}-${screen}.png"
+            n=$((n + 1))
+          done
+          sips -g pixelWidth -g pixelHeight shots/iphone/*.png
+
+      - name: Build the Mac app
+        working-directory: apps/macos
+        run: |
+          set -o pipefail
+          xcodegen generate
+          # Signed ad hoc and without the App Store entitlements, so it opens on the runner.
+          xcodebuild -project Olo.xcodeproj -scheme Olo -configuration Debug -derivedDataPath build \
+            CODE_SIGN_IDENTITY=- CODE_SIGN_ENTITLEMENTS= CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM= build > build.log 2>&1 \
+            || { grep -E "error:" build.log | sort -u | head -n 80; exit 1; }
+
+      - name: Mac screenshots
+        run: |
+          set -e
+          mkdir -p shots/mac
+          APP="$PWD/apps/macos/build/Build/Products/Debug/Olo.app"
+          cat > /tmp/window.swift <<'SWIFT'
+          import CoreGraphics
+          let list = (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]) ?? []
+          let mine = list.filter { ($0[kCGWindowOwnerName as String] as? String) == "Olo" && ($0[kCGWindowLayer as String] as? Int) == 0 }
+          let biggest = mine.max { a, b in
+            let ra = a[kCGWindowBounds as String] as? [String: Double] ?? [:], rb = b[kCGWindowBounds as String] as? [String: Double] ?? [:]
+            return (ra["Width"] ?? 0) * (ra["Height"] ?? 0) < (rb["Width"] ?? 0) * (rb["Height"] ?? 0)
+          }
+          if let n = biggest?[kCGWindowNumber as String] { print(n) }
+          SWIFT
+          n=1
+          for screen in myday braille speak; do
+            open -n "$APP" --args -OloScreenshot "$screen"
+            sleep 16
+            WID=$(swift /tmp/window.swift || true)
+            if [ -n "$WID" ]; then screencapture -x -o -l "$WID" "shots/mac/raw-${screen}.png"; else screencapture -x "shots/mac/raw-${screen}.png"; fi
+            pkill -x Olo || true
+            sleep 2
+            # On a 2880 x 1800 canvas, one of the sizes App Store Connect takes for the Mac.
+            # -Z never enlarges, and the runner's screen is not Retina: scale the window up to 2560 wide.
+            sips --resampleWidth 2560 "shots/mac/raw-${screen}.png" --out "shots/mac/0${n}-${screen}.png" >/dev/null
+            sips --padToHeightWidth 1800 2880 --padColor F2F2F7 "shots/mac/0${n}-${screen}.png" >/dev/null
+            rm "shots/mac/raw-${screen}.png"
+            n=$((n + 1))
+          done
+          sips -g pixelWidth -g pixelHeight shots/mac/*.png
+
+      # The Mac app as a ready-to-open Xcode project (generated above), for archiving from Xcode.
+      - name: Package the Mac Xcode project
+        run: |
+          out="$RUNNER_TEMP/Olo-macOS-Xcode"
+          mkdir -p "$out"
+          rsync -a --exclude build --exclude .build --exclude '*.zip' --exclude '*.log' apps/macos/ "$out/"
+          printf 'Open Olo.xcodeproj in Xcode. Set your team under Signing and Capabilities, then Product > Archive.\n' > "$out/README.txt"
+          cd "$RUNNER_TEMP" && ditto -c -k --keepParent Olo-macOS-Xcode "$GITHUB_WORKSPACE/Olo-macOS-Xcode.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Olo-macOS-Xcode
+          path: Olo-macOS-Xcode.zip
+          retention-days: 30
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Olo-screenshots
+          path: shots
+          retention-days: 30
+
+      - name: Commit the pictures to this branch
+        if: (github.head_ref || github.ref_name) != 'main'
+        run: |
+          rm -rf apps/screenshots && mkdir -p apps/screenshots && cp -R shots/iphone shots/mac apps/screenshots/
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add apps/screenshots
+          git diff --cached --quiet && exit 0
+          git commit -m "screenshots: iPhone and Mac, taken by the App screenshots workflow"
+          git push

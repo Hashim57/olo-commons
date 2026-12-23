@@ -327,7 +327,7 @@ struct TurnView: View {
                 if !turn.attachments.isEmpty {
                     Text(turn.attachments.joined(separator: ", ")).font(.caption).foregroundStyle(.secondary)
                 }
-                if Crisis.detect(turn.text) { CrisisBanner() }
+                if let kind = Safety.detect(turn.text) { SafetyBanner(kind: kind) }
             }
             .padding(.trailing, 60)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -352,7 +352,7 @@ struct TurnView: View {
                             .accessibilityLabel("Copy your message")
                     }
                 }
-                if Crisis.detect(turn.text) { CrisisBanner() }
+                if let kind = Safety.detect(turn.text) { SafetyBanner(kind: kind) }
             }
         } else {
             VStack(alignment: .leading, spacing: 10) {
@@ -586,19 +586,69 @@ struct TurnView: View {
 }
 
 
-/// A calm note with helplines, shown above the answer when a message reads as self-harm. Never blocks the answer.
-struct CrisisBanner: View {
+/// Under a message that reads as the person being in danger now (OloKit Safety: a crisis, a medical
+/// emergency, being hurt or threatened, being lost, a scam): Olo asks if they are all right, by name, with
+/// the numbers for the country in this Mac's settings. Never blocks the answer.
+struct SafetyBanner: View {
+    let kind: Safety.Kind
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(Crisis.title).font(.callout.weight(.semibold))
-            ForEach(Crisis.helplines, id: \.name) { h in
-                Text("\(h.name): \(h.detail)").font(.caption)
+        let country = Safety.country()
+        VStack(alignment: .leading, spacing: 6) {
+            Label(Safety.question(for: kind, name: PersonName.stored() ?? (MacCareStore.shared.profile.isSetUp ? MacCareStore.shared.profile.callName : nil)), systemImage: "heart.circle.fill")
+                .font(.callout.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+            ForEach(Safety.lines(for: kind, country: country), id: \.number) { line in
+                HStack(spacing: 6) {
+                    Text("\(line.name): \(line.number)").font(.callout.weight(.medium))
+                    Text(line.detail).font(.caption).foregroundStyle(.secondary)
+                    if let url = URL(string: "tel:\(line.dial)") {
+                        Button("Call") { NSWorkspace.shared.open(url) }.controlSize(.small).help("Calls through your iPhone or FaceTime")
+                    }
+                }
             }
-            Text(Crisis.emergency).font(.caption.weight(.medium))
+            if kind == .scam && Safety.lines(for: .scam, country: country).isEmpty {
+                Text("Call your bank on the number on the back of your card.").font(.caption)
+            }
+            Text(country.map { "Numbers for \(Locale.current.localizedString(forRegionCode: $0) ?? $0), from this Mac's settings." } ?? "112 reaches the emergency services from a mobile in most countries.")
+                .font(.caption2).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(10)
-        .background(Color.accentColor.opacity(0.10), in: RoundedRectangle(cornerRadius: 10))
+        .background(Color.pink.opacity(0.10), in: RoundedRectangle(cornerRadius: 10))
+    }
+}
+
+/// Zeus beside Olo in the toolbar: the version checking answers now; click for what Zeus is and how it is
+/// measured. Olo answers, Zeus checks.
+struct MacZeusBadge: View {
+    @Environment(AppModel.self) private var model
+    @State private var status: ZeusStatus?
+    @State private var open = false
+
+    var body: some View {
+        Button { open.toggle() } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "bolt.fill")
+                Text(status?.badge ?? "Zeus").fontWeight(.semibold)
+            }
+            .font(.callout)
+            .padding(.horizontal, 8).padding(.vertical, 3)
+            .foregroundStyle(status?.zeusServing == false ? Color.secondary : Color.black)
+            .background(Capsule().fill(status?.zeusServing == false ? Color.secondary.opacity(0.15) : Color(red: 0.98, green: 0.82, blue: 0.3)))
+        }
+        .buttonStyle(.plain)
+        .help("Every answer is checked by Zeus, Helius Network's open verifier")
+        .task { status = await model.api.zeusStatus() }
+        .popover(isPresented: $open, arrowEdge: .bottom) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(status?.badge ?? "Zeus").font(.title2.weight(.bold))
+                Text(status?.zeusServing == true ? "Checking every answer now." : "Resting: another checker reads answers until Zeus is back.").foregroundStyle(.secondary)
+                Text(ZeusStatus.about).fixedSize(horizontal: false, vertical: true)
+                if let line = status?.scoreLine, status?.zeusServing == true { Text(line).font(.callout.weight(.medium)) }
+                Link("Every version's scores", destination: URL(string: "https://github.com/Hashim57/olo-commons/blob/main/zeus/STATUS.md")!)
+            }
+            .padding(18).frame(width: 380)
+        }
     }
 }
 

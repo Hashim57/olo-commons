@@ -14,6 +14,8 @@ struct SettingsView: View {
     /// Pocket mode: answer Olo's yes or no questions in Talk to Olo with a nod or a head shake (AirPods).
     @AppStorage(HeadNod.preferenceKey) private var answerWithNod: Bool = false
     @EnvironmentObject var places: PrivatePlaces
+    /// What Olo calls the person (OloKit PersonName): greetings, safety checks, and answers where it fits.
+    @AppStorage(PersonName.key) private var personName: String = ""
 
     private var version: String {
         let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
@@ -32,6 +34,11 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    TextField("What should Olo call you?", text: $personName).textContentType(.givenName)
+                } header: { Text("Your name") } footer: {
+                    Text("Olo greets you by name and uses it in answers where it fits. It stays on this iPhone and goes with a question only so the answer can use it, never with a private chat.")
+                }
                 Section("Account") {
                     if let email = model.email {
                         LabeledContent("Signed in", value: email)
