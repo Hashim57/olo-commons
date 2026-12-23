@@ -81,6 +81,7 @@ struct LibrarySidebar: View {
 
     private var projectsSection: some View {
         Section {
+            MacOrganiseRow()
             projectRow(nil, name: "All conversations", symbol: "tray.full")
             ForEach(model.projects) { p in
                 projectRow(p.id, name: p.name, symbol: "folder.badge.gearshape")
@@ -296,6 +297,7 @@ struct PanelHost: View {
             switch panel {
             case .myDay: MyDayView()
             case .carers: MacCarerPanel()
+            case .macTasks: MacTasksPanel()
             case .braille: MacBraillePad()
             case .speakForMe: SpeakForMePanel()
             case .build: BuildWithOloView()

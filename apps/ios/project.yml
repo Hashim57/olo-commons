@@ -11,7 +11,7 @@ options:
 settings:
   base:
     MARKETING_VERSION: "2.3"
-    CURRENT_PROJECT_VERSION: "15"
+    CURRENT_PROJECT_VERSION: "16"
     SWIFT_VERSION: "5.0"
     DEVELOPMENT_TEAM: ""
     TARGETED_DEVICE_FAMILY: "1"
@@ -52,6 +52,9 @@ targets:
         NSPhotoLibraryUsageDescription: Olo reads the text in the screenshot or photo you choose to fact-check, on this iPhone. Only the text is sent, never the picture.
         NSCameraUsageDescription: Olo takes a photo so it can read the text in it on this iPhone, for Point and ask, Check my medicine and Is it a scam. The photo is not sent or kept.
         NSLocationWhenInUseUsageDescription: Olo checks on this iPhone whether you are in one of your private places, to turn Private on, and tells you where you are when you tap Where am I on My Day. Your location is never sent to Helius Network; the street name is looked up by Apple Maps.
+        # Olo pair mode: two iPhones nearby swap a one-time pairing code (PairAndMac.swift).
+        NSLocalNetworkUsageDescription: Olo looks for the other iPhone nearby when you tap phones together to pair, and sends it a one-time pairing code over an encrypted link.
+        NSBonjourServices: [_olo-pair._tcp, _olo-pair._udp]
         NSFaceIDUsageDescription: Olo uses Face ID to open the day guide for the person it belongs to, and before a carer changes it.
         NSMotionUsageDescription: With AirPods in, Olo reads your head movement on this iPhone so you can answer yes or no with a nod or a shake. It is never sent.
         # "Keep listening on the Home Screen" (Settings, Hands free, off until turned on): Hey Olo keeps the
