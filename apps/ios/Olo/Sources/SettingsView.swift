@@ -63,6 +63,7 @@ struct SettingsView: View {
                 }
                 Section {
                     NavigationLink { EveryoneView() } label: { Label("Olo for everyone", systemImage: "figure.and.child.holdinghands") }
+                    NavigationLink { CarerHomeView() } label: { Label("People I look after", systemImage: "heart.text.square") }
                     NavigationLink { LanguageSettingsView() } label: {
                         LabeledContent { Text(VoiceLanguage.label(OloLanguage.resolve(preference: oloLanguage))) } label: { Label("Language", systemImage: "globe") }
                     }

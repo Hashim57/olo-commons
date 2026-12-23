@@ -74,6 +74,9 @@ targets:
       path: Olo/Olo.entitlements
       properties:
         com.apple.security.application-groups: [group.com.helius.olo]
+        # The carer link wakes a carer's iPhone on an alert (server/apns.ts in olo-web). Xcode sets
+        # production when the archive is exported for the App Store.
+        aps-environment: development
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.helius.olo

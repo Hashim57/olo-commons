@@ -105,6 +105,8 @@ final class CareStore: ObservableObject {
     func taken(_ medicine: GuideMedicine) {
         saveQuietly(CareGuide.markTaken(profile, medicine: medicine.id, at: Date()))
         publish()
+        CarerShare.shared.event(.taken(profile, medicine: medicine.name, at: Date()))
+        CarerShare.shared.state(profile, force: true)
     }
 
     func image(for person: LovedOne) -> UIImage? {
@@ -240,7 +242,7 @@ struct DayGuideView: View {
         .toolbarBackground(.visible, for: .tabBar)
         .onChange(of: phase) { _, now in
             if now == .background { guide.unlocked = false; readOnce = false; voice.hush(); player.stop() }
-            if now == .active { guide.publish() }
+            if now == .active { guide.publish(); CarerShare.shared.check(profile) }
         }
     }
 
@@ -327,6 +329,7 @@ struct DayGuideView: View {
             guard (try? await Task.sleep(for: .seconds(2))) != nil else { return }
             while voice.speaking { guard (try? await Task.sleep(for: .seconds(1))) != nil else { return } }
             playDueMessage(now: Date())
+            CarerShare.shared.check(profile)
         }
         .task(id: guide.unlocked) {
             guard profile.readAloudOnOpen, !readOnce, !ScreenshotMode.on else { return }
@@ -776,6 +779,12 @@ struct CareProfileEditor: View {
                 } header: { Text("Daily summary for a carer") } footer: {
                     Text("Only with the person's agreement. At 8:30 in the evening Olo reminds them to send it, and Messages opens with it written in. It holds counts and ticks: medicines taken, things done, how many questions and about what, Help pressed. Never the words of a question. Nothing goes through Helius Network.")
                 }
+
+                Section {
+                    NavigationLink { ShareWithCarerView() } label: {
+                        LabeledContent("Share with a carer", value: CarerShare.shared.secret == nil ? "Off" : "On")
+                    }
+                } header: { Text("A carer's phone") } footer: { Text("Medicines taken, Help pressed and the day's summary on the carer's own phone, locked so only they can read it.") }
 
                 Section {
                     Toggle("Siri may answer from My Day", isOn: $draft.siriAnswers)

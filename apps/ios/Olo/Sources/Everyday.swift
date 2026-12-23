@@ -33,6 +33,15 @@ extension CareStore {
     func log(_ event: CareGuide.LogEvent) {
         guard !ScreenshotMode.on, profile.isSetUp else { return }
         saveQuietly(CareGuide.log(profile, event, at: Date()))
+        // The carer's phone hears of Help, the way home and a scam warning (CarerLinkViews.swift).
+        let share = CarerShare.shared
+        switch event {
+        case .help: share.event(.help(profile, at: Date()))
+        case .home: share.event(.home(profile, at: Date()))
+        case .scamCheck(let warned): if warned { share.event(.scam(profile, at: Date())) }
+        case .question: break
+        }
+        share.state(profile)
     }
 
     func played(_ note: VoiceNote) {
@@ -63,6 +72,7 @@ extension CareStore {
         if let data = s?.data() { SharedStore.defaults.set(data, forKey: MyDayShare.key) } else { SharedStore.defaults.removeObject(forKey: MyDayShare.key) }
         WatchLink.shared.send(s)
         WidgetCenter.shared.reloadAllTimelines()
+        CarerShare.shared.state(profile)
     }
 
     /// The evening reminder to send the carer the day's summary, when the person agreed to it.
