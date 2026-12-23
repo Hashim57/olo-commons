@@ -791,6 +791,10 @@ public enum CareGuide {
         public var time: ClockTime
         public var title: String
         public var body: String
+
+        public init(id: String, time: ClockTime, title: String, body: String) {
+            self.id = id; self.time = time; self.title = title; self.body = body
+        }
     }
 
     /// The daily notifications the profile asks for: each routine step marked to remind, each dose time,

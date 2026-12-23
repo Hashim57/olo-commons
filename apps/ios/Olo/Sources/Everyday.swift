@@ -624,11 +624,11 @@ struct SummaryPreview: View {
 
 // MARK: - Siri: My Day questions
 
-enum DayQuestion: String, AppEnum {
+enum MyDayAsk: String, AppEnum {
     case whatDay, whatNow, tablets, family, home, name
 
     static var typeDisplayRepresentation: TypeDisplayRepresentation = "My Day question"
-    static var caseDisplayRepresentations: [DayQuestion: DisplayRepresentation] = [
+    static var caseDisplayRepresentations: [MyDayAsk: DisplayRepresentation] = [
         .whatDay: "what day is it",
         .whatNow: "what do I do now",
         .tablets: "did I take my tablets",
@@ -656,7 +656,7 @@ struct AskMyDayIntent: AppIntent {
     static var description = IntentDescription("Olo answers from the day guide: the day, what to do now, medicines, family and home.")
 
     @Parameter(title: "Question", default: .whatDay)
-    var question: DayQuestion
+    var question: MyDayAsk
 
     static var parameterSummary: some ParameterSummary { Summary("Ask My Day \(\.$question)") }
 
