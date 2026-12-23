@@ -1,3 +1,4 @@
+import UserNotifications
 import AppIntents
 import OloKit
 import SwiftUI
@@ -38,7 +39,31 @@ struct TalkToOloIntent: AppIntent {
 
 /// The home-screen quick actions arrive through the scene, which SwiftUI's App does not expose,
 /// so a small scene delegate hands them to PendingEntry.
-final class OloAppDelegate: NSObject, UIApplicationDelegate {
+final class OloAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        UNUserNotificationCenter.current().delegate = self
+        return true
+    }
+
+    /// The carer link: this iPhone's push address, sent with each person it follows (CarerFollow).
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        Task { @MainActor in CarerFollow.shared.registered(deviceToken) }
+    }
+
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {}
+
+    // Notifications show while Olo is open too (My Day reminders, a carer alert).
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        if (notification.request.content.userInfo["kind"] as? String) == "carer" { Task { @MainActor in await CarerFollow.shared.refresh() } }
+        return [.banner, .sound, .list]
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        if (response.notification.request.content.userInfo["kind"] as? String) == "carer" {
+            await MainActor.run { CarerFollow.shared.showing = true }
+        }
+    }
+
     func application(_ application: UIApplication, configurationForConnecting connectingSceneSession: UISceneSession,
                      options: UIScene.ConnectionOptions) -> UISceneConfiguration {
         if let item = options.shortcutItem { PendingEntry.shared.take(action: item.type) }

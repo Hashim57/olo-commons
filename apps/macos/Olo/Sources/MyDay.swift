@@ -46,7 +46,7 @@ final class MacCareStore: ObservableObject {
     /// Touch ID passed for this visit; cleared when Olo is hidden or another app comes to the front.
     @Published var unlocked = false
 
-    private static var folder: URL {
+    static var folder: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Olo", isDirectory: true).appendingPathComponent("Guide", isDirectory: true)
         try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
@@ -79,6 +79,13 @@ final class MacCareStore: ObservableObject {
         if PersonName.stored() == nil, p.isSetUp { UserDefaults.standard.set(p.callName, forKey: PersonName.key) }
         if let data = p.encoded() { try? data.write(to: Self.file, options: .atomic) }
         Task { await scheduleReminders() }
+    }
+
+    /// Writes without rescheduling the reminders, for the day's counts and "played" marks.
+    func saveQuietly(_ p: CareProfile) {
+        profile = p
+        guard !MacScreenshotMode.on, let data = p.encoded() else { return }
+        try? data.write(to: Self.file, options: .atomic)
     }
 
     func erase() {
@@ -116,7 +123,7 @@ final class MacCareStore: ObservableObject {
         let center = UNUserNotificationCenter.current()
         let pending = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix("olo.guide.") }
         center.removePendingNotificationRequests(withIdentifiers: pending)
-        let reminders = CareGuide.reminders(profile, language: OloLanguage.current())
+        let reminders = CareGuide.reminders(profile, language: OloLanguage.current()) + CareGuide.voiceReminders(profile)
         guard !reminders.isEmpty else { return }
         guard (try? await center.requestAuthorization(options: [.alert, .sound])) == true else { return }
         for r in reminders.prefix(40) {
@@ -169,6 +176,10 @@ struct MyDayView: View {
     @State private var question = ""
     @State private var events: [PlanEvent] = []
     @State private var readOnce = false
+    @State private var checkingMedicine = MacScreenshotMode.screen == "medicine"
+    @State private var checkingScam = MacScreenshotMode.screen == "scam"
+    @State private var readingStory = MacScreenshotMode.screen == "story"
+    @ObservedObject private var family = MacFamilyAudio.shared
     /// The guide is read aloud as one "turn" of Olo's voice, so the button can stop it.
     private static let turn = UUID()
 
@@ -193,6 +204,9 @@ struct MyDayView: View {
             }
         }
         .sheet(isPresented: $editing) { MacCareEditor() }
+        .sheet(isPresented: $checkingMedicine) { MacMedicineCheck() }
+        .sheet(isPresented: $checkingScam) { MacScamCheck() }
+        .sheet(isPresented: $readingStory) { MacLifeStory() }
         .task { events = MacCareStore.todayEvents() }
     }
 
@@ -226,6 +240,7 @@ struct MyDayView: View {
 
     private func content(now: Date) -> some View {
         let paragraphs = CareGuide.guide(profile, now: now, events: events, language: OloLanguage.current())
+        let calm = CalmMode.isCalm(profile, now: now)
         return ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 HStack(alignment: .center, spacing: 22) {
@@ -247,7 +262,7 @@ struct MyDayView: View {
                         }
                         .buttonStyle(.borderedProminent)
                         if let phone = profile.helpPhone, let url = URL(string: "tel:" + phone.filter { $0.isNumber || $0 == "+" }) {
-                            Button { NSWorkspace.shared.open(url) } label: {
+                            Button { guide.log(.help); NSWorkspace.shared.open(url) } label: {
                                 Label(profile.helpName.map { "Help: Call \($0)" } ?? "Help", systemImage: "phone.fill").font(.title3).frame(width: 230, height: 40)
                             }
                             .buttonStyle(.borderedProminent).tint(.red)
@@ -255,7 +270,7 @@ struct MyDayView: View {
                         if let home = profile.homeAddress, !home.isEmpty,
                            let q = home.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
                            let url = URL(string: "http://maps.apple.com/?daddr=\(q)&dirflg=w") {
-                            Button { NSWorkspace.shared.open(url) } label: {
+                            Button { guide.log(.home); NSWorkspace.shared.open(url) } label: {
                                 Label("Take Me Home", systemImage: "house.fill").font(.title3).frame(width: 230, height: 40)
                             }
                             .buttonStyle(.borderedProminent).tint(.green)
@@ -263,11 +278,24 @@ struct MyDayView: View {
                     }
                 }
 
+                if calm {
+                    card { Label("It's evening now. Take your time, there's no rush.", systemImage: "moon.stars.fill").font(.title2) }
+                }
+                HStack(spacing: 12) {
+                    if !profile.medicines.isEmpty && !calm { toolButton("Check My Medicine", icon: "pills.fill", tint: .orange) { checkingMedicine = true } }
+                    if !calm { toolButton("Is It a Scam?", icon: "exclamationmark.shield.fill", tint: .purple) { checkingScam = true } }
+                    if !profile.stories.isEmpty { toolButton("My Life Story", icon: "book.fill", tint: .teal) { readingStory = true } }
+                    if profile.shareSummary && ClockTime.of(now).minutes >= 20 * 60 {
+                        toolButton("Send Today's Summary", icon: "paperplane.fill", tint: .blue) { MacSummary.send(profile) }
+                    }
+                }
+                if profile.voiceNotes.contains(where: { $0.file != nil }) { familyCard }
+
                 askBox
 
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 16, alignment: .top), GridItem(.flexible(), spacing: 16, alignment: .top)], spacing: 16) {
                     if !profile.lovedOnes.isEmpty { peopleCard }
-                    todayCard(now: now)
+                    if !calm { todayCard(now: now) }
                     if !profile.routine.isEmpty { routineCard(now: now) }
                     if !profile.medicines.isEmpty { medicinesCard(now: now) }
                     if !profile.aboutMe.isEmpty { aboutCard }
@@ -275,10 +303,47 @@ struct MyDayView: View {
             }
             .padding(28)
         }
+        .background(calm ? Color(red: 0.97, green: 0.94, blue: 0.89).opacity(0.5) : Color.clear)
         .task(id: guide.unlocked) {
             guard profile.readAloudOnOpen, !readOnce, !MacScreenshotMode.on else { return }
             readOnce = true
             model.voice.toggle(turn: Self.turn, text: paragraphs.joined(separator: " "), api: model.api)
+        }
+        .task(id: ClockTime.of(now).minutes / 10) {
+            // A family message whose time has come plays once, after the day has been read aloud.
+            guard (try? await Task.sleep(for: .seconds(2))) != nil else { return }
+            while model.voice.speakingTurn != nil { guard (try? await Task.sleep(for: .seconds(1))) != nil else { return } }
+            guard !MacScreenshotMode.on, family.playing == nil, let note = CareGuide.voiceNoteDue(profile, now: Date()), let url = guide.voiceURL(note) else { return }
+            guide.played(note)
+            family.play(note, from: url)
+        }
+    }
+
+    private func toolButton(_ title: String, icon: String, tint: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: icon).font(.title3.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 48)
+        }
+        .buttonStyle(.borderedProminent).tint(tint).controlSize(.large)
+    }
+
+    private var familyCard: some View {
+        card {
+            VStack(alignment: .leading, spacing: 10) {
+                Label("Messages from Your Family", systemImage: "waveform.circle.fill").font(.title2.weight(.bold))
+                ForEach(profile.voiceNotes.filter { $0.file != nil }) { note in
+                    let on = family.playing == note.id
+                    Button {
+                        if on { family.stop() } else if let url = guide.voiceURL(note) { model.voice.stop(); family.play(note, from: url); guide.played(note) }
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: on ? "stop.circle.fill" : "play.circle.fill").font(.system(size: 36)).foregroundStyle(.blue)
+                            Text(note.fromName).font(.title2.weight(.semibold))
+                            Text(note.title).font(.title3).foregroundStyle(.secondary)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
         }
     }
 
@@ -304,6 +369,7 @@ struct MyDayView: View {
         let text = q.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         question = ""
+        guide.log(.question(text))
         if let local = CareGuide.answer(text, profile: profile, now: Date(), events: events) {
             reply = local
             model.voice.toggle(turn: UUID(), text: local, api: model.api)
@@ -497,6 +563,7 @@ struct MacCareEditor: View {
     @Environment(\.dismiss) private var dismiss
     @State private var draft = CareProfile()
     @State private var confirmErase = false
+    @ObservedObject private var family = MacFamilyAudio.shared
 
     var body: some View {
         VStack(spacing: 0) {
@@ -554,12 +621,61 @@ struct MacCareEditor: View {
                         HStack {
                             TextField("Morning tablets", text: $med.name)
                             TextField("Dose, as on the box", text: macOptional($med.dose))
+                            TextField("Name on the box", text: Binding(
+                                get: { med.boxWords.joined(separator: ", ") },
+                                set: { med.boxWords = $0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } }))
+                                .frame(width: 140)
                             DatePicker("", selection: macClock(Binding(get: { med.times.first ?? ClockTime(hour: 8, minute: 0) }, set: { med.times = [$0] + med.times.dropFirst() })), displayedComponents: .hourAndMinute).labelsHidden().frame(width: 90)
                             Button(role: .destructive) { draft.medicines.removeAll { $0.id == med.id } } label: { Image(systemName: "minus.circle") }.buttonStyle(.borderless)
                         }
                     }
                     Button("Add a Medicine") { draft.medicines.append(GuideMedicine(name: "", times: [ClockTime(hour: 8, minute: 0)])) }
                 } header: { Text("Medicines") } footer: { Text("Olo reminds at the time and keeps a record of \"I've taken it\". It gives no medical advice. A medicine taken more than once a day is set up on the iPhone, or added again here with its other time.") }
+                Section {
+                    ForEach($draft.stories) { $story in
+                        VStack(alignment: .leading) {
+                            HStack {
+                                TextField("Title: Our wedding", text: $story.title)
+                                TextField("When: 1972", text: macOptional($story.year)).frame(width: 120)
+                                Button(story.photo == nil ? "Photo..." : "Change Photo...") {
+                                    if let url = MacTextReader.chooseImage(), let name = guide.storePhoto(from: url) { story.photo = name }
+                                }
+                                Button(role: .destructive) { draft.stories.removeAll { $0.id == story.id } } label: { Image(systemName: "minus.circle") }.buttonStyle(.borderless)
+                            }
+                            TextField("The memory, said to them", text: $story.text, axis: .vertical).lineLimit(2...6)
+                        }
+                    }
+                    Button("Add a Memory") { draft.stories.append(LifeStory(title: "", text: "")) }
+                } header: { Text("Life story") } footer: { Text("Memories with a photo, read aloud one page at a time.") }
+                Section {
+                    ForEach($draft.voiceNotes) { $note in
+                        HStack {
+                            TextField("From: Sarah", text: $note.fromName).frame(width: 110)
+                            TextField("Good morning, Mum", text: $note.title)
+                            if family.recording == note.id {
+                                Button("Stop (\(family.seconds) s)") { if let f = family.finish() { note.file = f } }.tint(.red)
+                            } else {
+                                Button(note.file == nil ? "Record" : "Record Again") { Task { _ = await family.record(for: note.id) } }
+                                    .disabled(family.recording != nil)
+                                if let url = guide.voiceURL(note) { Button("Listen") { family.play(note, from: url) } }
+                            }
+                            Toggle("At", isOn: Binding(get: { note.playAt != nil }, set: { note.playAt = $0 ? ClockTime(hour: 9, minute: 0) : nil }))
+                            if note.playAt != nil {
+                                DatePicker("", selection: macClock(Binding(get: { note.playAt ?? ClockTime(hour: 9, minute: 0) }, set: { note.playAt = $0 })), displayedComponents: .hourAndMinute).labelsHidden().frame(width: 90)
+                            }
+                            Button(role: .destructive) { draft.voiceNotes.removeAll { $0.id == note.id } } label: { Image(systemName: "minus.circle") }.buttonStyle(.borderless)
+                        }
+                    }
+                    Button("Add a Message") { draft.voiceNotes.append(VoiceNote(fromName: draft.helpName ?? "", title: "")) }
+                } header: { Text("Messages in your own voice") } footer: { Text("Recorded on this Mac, up to two minutes, and played at its time once a day.") }
+                Section {
+                    Toggle("Calm evenings", isOn: $draft.calmEvenings)
+                    if draft.calmEvenings { DatePicker("From", selection: macClock($draft.calmFrom), displayedComponents: .hourAndMinute) }
+                } header: { Text("Evenings") } footer: { Text("Softer colours and fewer buttons until the morning.") }
+                Section {
+                    Toggle("Send a daily summary (with the person's agreement)", isOn: $draft.shareSummary)
+                    if draft.shareSummary { TextField("To this number (empty: the help number)", text: macOptional($draft.summaryPhone)) }
+                } header: { Text("Daily summary for a carer") } footer: { Text("From 8 in the evening My Day shows Send Today's Summary, which opens Messages with it written in. Counts and ticks only, never the words of a question.") }
                 Section("How the guide opens") {
                     Toggle("Ask for \(MacGuideLock.name) to open it", isOn: $draft.lockGuide)
                     Toggle("Read the day aloud when it opens", isOn: $draft.readAloudOnOpen)
@@ -602,6 +718,9 @@ struct MacCareEditor: View {
         c.routine = c.routine.filter { !$0.title.trimmingCharacters(in: .whitespaces).isEmpty }
         c.tasks = c.tasks.filter { !$0.title.trimmingCharacters(in: .whitespaces).isEmpty }
         c.medicines = c.medicines.filter { !$0.name.trimmingCharacters(in: .whitespaces).isEmpty }
+        c.stories = c.stories.filter { !$0.title.trimmingCharacters(in: .whitespaces).isEmpty || !$0.text.trimmingCharacters(in: .whitespaces).isEmpty }
+        c.voiceNotes = c.voiceNotes.filter { $0.file != nil || !$0.title.trimmingCharacters(in: .whitespaces).isEmpty }
+        if c.summaryPhone?.trimmingCharacters(in: .whitespaces).isEmpty == true { c.summaryPhone = nil }
         return c
     }
 }

@@ -91,5 +91,8 @@ struct OloShortcuts: AppShortcutsProvider {
         AppShortcut(intent: PointAndAskIntent(), phrases: ["Point and ask \(.applicationName)", "\(.applicationName) what is this"], shortTitle: "Point and ask", systemImageName: "camera")
         AppShortcut(intent: SilentAskIntent(), phrases: ["Silent ask \(.applicationName)", "\(.applicationName) silent ask"], shortTitle: "Silent Ask", systemImageName: "keyboard")
         AppShortcut(intent: LiveCheckIntent(), phrases: ["Live check with \(.applicationName)", "\(.applicationName) live check"], shortTitle: "Live check", systemImageName: "checkmark.bubble")
+        // My Day, for someone who cannot find their way around an app: "Hey Siri, Olo what day is it".
+        AppShortcut(intent: WhatDayIsItIntent(), phrases: ["\(.applicationName) what day is it", "What day is it in \(.applicationName)", "Ask \(.applicationName) what day it is"], shortTitle: "What day is it", systemImageName: "calendar.circle")
+        AppShortcut(intent: AskMyDayIntent(), phrases: ["Ask My Day in \(.applicationName) \(\.$question)", "\(.applicationName) my day \(\.$question)", "\(.applicationName) \(\.$question)"], shortTitle: "Ask My Day", systemImageName: "sun.horizon")
     }
 }

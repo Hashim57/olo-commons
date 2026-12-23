@@ -14,6 +14,7 @@ struct RootView: View {
     @ObservedObject private var pending = PendingAsk.shared
     @ObservedObject private var screens = PendingScreen.shared
     @ObservedObject private var entries = PendingEntry.shared
+    @ObservedObject private var carers = CarerFollow.shared
     @Environment(\.scenePhase) private var phase
     @State private var tab: AppTab = .olo
 
@@ -31,6 +32,7 @@ struct RootView: View {
             if tab != .guide { FloatingOlo(tab: $tab) }
         }
         .sheet(isPresented: $model.showSignIn) { SignInView() }
+        .sheet(isPresented: $carers.showing) { NavigationStack { CarerHomeView().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { carers.showing = false } } } } }
         // The screenshot run opens these two directly (ScreenshotMode, Debug builds only).
         .sheet(isPresented: .constant(ScreenshotMode.screen == "braille")) { NavigationStack { BraillePadView() } }
         .sheet(isPresented: .constant(ScreenshotMode.screen == "speak")) { NavigationStack { SpeakForMeView() } }
@@ -40,6 +42,14 @@ struct RootView: View {
         .sheet(item: $hands.look) { request in LookAndCheckView(request: request, sent: { tab = .olo }).id(request.id) }
         .fullScreenCover(isPresented: $hands.liveCheck) { LiveCheckView() }
         .onOpenURL { url in
+            // A carer invite: https://helius-olo.io/carer#v1... opened in Olo, or olo://carer#v1...
+            if url.host == "carer" || url.path.hasPrefix("/carer"), let s = CarerSecret.parse(url.absoluteString) {
+                CarerFollow.shared.follow(s)
+                carers.showing = true
+                return
+            }
+            // olo://guide, from the My Day widget on the Lock Screen.
+            if url.scheme == "olo", url.host == "guide" { tab = .guide; return }
             // olo://ask?listen=1 and olo://talk are voice; every other olo:// link is as before.
             if let entry = VoiceEntry.parse(url) { hands.handle(entry); return }
             // An invite to a circle or a shared conversation (olo://join?circle=CODE or ?together=CODE).
@@ -54,7 +64,7 @@ struct RootView: View {
             if let screen = ScreenshotMode.screen {
                 model.termsAccepted = Legal.termsVersion
                 switch screen {
-                case "guide", "guide-more": tab = .guide
+                case "guide", "guide-more", "medicine", "scam", "story": tab = .guide
                 case "today": tab = .today
                 case "settings", "braille", "speak": tab = .settings
                 default: tab = .olo

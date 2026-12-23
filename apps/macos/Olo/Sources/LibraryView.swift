@@ -295,6 +295,7 @@ struct PanelHost: View {
         Group {
             switch panel {
             case .myDay: MyDayView()
+            case .carers: MacCarerPanel()
             case .braille: MacBraillePad()
             case .speakForMe: SpeakForMePanel()
             case .build: BuildWithOloView()
