@@ -64,6 +64,8 @@ struct SettingsView: View {
                 Section {
                     NavigationLink { EveryoneView() } label: { Label("Olo for everyone", systemImage: "figure.and.child.holdinghands") }
                     NavigationLink { CarerHomeView() } label: { Label("People I look after", systemImage: "heart.text.square") }
+                    NavigationLink { PairView() } label: { Label("Olo pair mode", systemImage: "person.2.circle") }
+                    NavigationLink { MacTasksView() } label: { Label("Your Mac", systemImage: "laptopcomputer") }
                     NavigationLink { LanguageSettingsView() } label: {
                         LabeledContent { Text(VoiceLanguage.label(OloLanguage.resolve(preference: oloLanguage))) } label: { Label("Language", systemImage: "globe") }
                     }

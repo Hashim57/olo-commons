@@ -92,6 +92,8 @@ final class AppModel: ObservableObject {
     @Published var people: TogetherPeople?
     /// Conversations other people shared with you.
     @Published var sharedWithMe: [SharedConversation] = []
+    /// Set to move to the Olo tab (opening a pair chat from Settings); RootView resets it.
+    @Published var showOloTab = false
     var pollTask: Task<Void, Never>?
     /// An invite opened before signing in, accepted once signed in.
     var pendingInvite: JoinInvite?

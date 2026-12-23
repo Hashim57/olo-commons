@@ -22,6 +22,8 @@ struct OloApp: App {
                     MacScreenshotMode.apply(to: model)
                     await model.bootstrap()
                     MacScreenshotMode.apply(to: model)
+                    // Tasks sent from the iPhone wait here for Allow (MacTasks.swift).
+                    MacTaskRunner.shared.start(api: { [model] in model.api })
                 }
         }
         .defaultSize(width: 1240, height: 800)

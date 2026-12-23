@@ -32,6 +32,7 @@ struct RootView: View {
             if tab != .guide { FloatingOlo(tab: $tab) }
         }
         .sheet(isPresented: $model.showSignIn) { SignInView() }
+        .onChange(of: model.showOloTab) { _, go in if go { tab = .olo; model.showOloTab = false } }
         .sheet(isPresented: $carers.showing) { NavigationStack { CarerHomeView().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { carers.showing = false } } } } }
         // The screenshot run opens these two directly (ScreenshotMode, Debug builds only).
         .sheet(isPresented: .constant(ScreenshotMode.screen == "braille")) { NavigationStack { BraillePadView() } }

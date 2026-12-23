@@ -459,6 +459,7 @@ struct HistoryView: View {
                 } else if matching.isEmpty {
                     Text("No conversation matches \"\(query)\".").foregroundStyle(.secondary)
                 }
+                if query.isEmpty && !model.conversations.isEmpty { OrganiseBanner() }
                 if !model.sharedWithMe.isEmpty && query.isEmpty {
                     Section("Shared with you") {
                         ForEach(model.sharedWithMe) { s in
