@@ -16,6 +16,8 @@ struct OloFace: View {
     var look: CGSize = .zero
 
     static let blue = Color(red: 0.56, green: 0.82, blue: 1.0)
+    static let cheek = Color(red: 1.0, green: 0.56, blue: 0.66).opacity(0.55)
+    static let tongue = Color(red: 1.0, green: 0.45, blue: 0.52)
 
     var body: some View {
         Group {
@@ -47,6 +49,7 @@ struct OloFace: View {
             Circle().fill(OloFace.blue)
                 .overlay(Circle().stroke(Color.primary, lineWidth: max(1.2, s * 0.028)))
                 .frame(width: body, height: body)
+            cheeks(body: body)
             eyes(body: body, blink: blink)
             mouth(body: body)
             // electrons
@@ -57,40 +60,61 @@ struct OloFace: View {
     }
 
     private func eyes(body: CGFloat, blink: Bool) -> some View {
-        let w = body * 0.22, h = body * (mood == .happy ? 0.12 : 0.28)
-        let dx = max(-1, min(1, look.width)) * w * 0.2
-        let dy = max(-1, min(1, look.height)) * h * 0.2 + (mood == .thinking ? -h * 0.18 : 0)
-        return HStack(spacing: body * 0.16) {
-            ForEach(0..<2, id: \.self) { i in
+        // Always open, round and bright, with a little sparkle, so Olo looks warm in every mood.
+        let w = body * 0.2, h = body * 0.25
+        let dx = max(-1, min(1, look.width)) * w * 0.18
+        let dy = max(-1, min(1, look.height)) * h * 0.18 + (mood == .thinking ? -h * 0.16 : 0)
+        let pupil = mood == .happy ? 0.62 : 0.54
+        return HStack(spacing: body * 0.17) {
+            ForEach(0..<2, id: \.self) { _ in
                 ZStack {
-                    Ellipse().fill(Color.white).overlay(Ellipse().stroke(Color.black, lineWidth: max(1, body * 0.03)))
-                    if mood != .happy {
-                        Ellipse().fill(Color.black).frame(width: w * 0.46, height: h * 0.46).offset(x: dx, y: dy)
+                    Ellipse().fill(Color.white).overlay(Ellipse().stroke(Color.black, lineWidth: max(1, body * 0.025)))
+                    ZStack {
+                        Ellipse().fill(Color.black)
+                        Circle().fill(Color.white).frame(width: w * pupil * 0.36).offset(x: -w * pupil * 0.16, y: -h * pupil * 0.18)
                     }
+                    .frame(width: w * pupil, height: h * pupil)
+                    .offset(x: dx, y: dy)
                 }
-                .frame(width: w, height: (mood == .unsure && i == 1) ? h * 0.7 : h)
+                .frame(width: w, height: h)
                 .scaleEffect(x: 1, y: blink ? 0.1 : 1)
             }
         }
-        .offset(y: -body * 0.08)
+        .offset(y: -body * 0.09)
     }
 
+    private func cheeks(body: CGFloat) -> some View {
+        HStack(spacing: body * 0.44) {
+            ForEach(0..<2, id: \.self) { _ in
+                Ellipse().fill(OloFace.cheek).frame(width: body * 0.15, height: body * 0.09)
+            }
+        }
+        .offset(y: body * 0.1)
+    }
+
+    /// Olo always smiles: a wide open smile when happy, a soft smile otherwise. Never a flat line or a frown.
     private func mouth(body: CGFloat) -> some View {
         let line = max(1, body * 0.035)
         return Group {
             switch mood {
             case .happy:
-                Capsule().fill(Color.black).frame(width: body * 0.3, height: body * 0.13)
-            case .thinking:
-                Circle().stroke(Color.black, lineWidth: line).frame(width: body * 0.09, height: body * 0.09)
-            case .unsure:
-                Capsule().fill(Color.black).frame(width: body * 0.2, height: line).rotationEffect(.degrees(-8))
+                ZStack {
+                    OpenSmile().fill(Color.black)
+                    Ellipse().fill(OloFace.tongue).frame(width: body * 0.16, height: body * 0.09)
+                        .offset(y: body * 0.055)
+                }
+                .frame(width: body * 0.32, height: body * 0.15)
+                .clipShape(OpenSmile())
+                    .offset(y: body * 0.03)
             case .idle:
-                Circle().trim(from: 0.08, to: 0.42).stroke(Color.black, style: StrokeStyle(lineWidth: line, lineCap: .round))
-                    .frame(width: body * 0.22, height: body * 0.22).offset(y: -body * 0.06)
+                SoftSmile().stroke(Color.black, style: StrokeStyle(lineWidth: line, lineCap: .round))
+                    .frame(width: body * 0.26, height: body * 0.09)
+            case .thinking, .unsure:
+                SoftSmile().stroke(Color.black, style: StrokeStyle(lineWidth: line, lineCap: .round))
+                    .frame(width: body * 0.17, height: body * 0.06)
             }
         }
-        .offset(y: body * 0.2)
+        .offset(y: body * 0.19)
     }
 
     private func electron(t: Double, tilt: Double, radiusX: CGFloat, radiusY: CGFloat, dot: CGFloat, filled: Bool) -> some View {
@@ -106,5 +130,29 @@ struct OloFace: View {
             .overlay(Circle().stroke(Color.primary, lineWidth: max(1, dot * 0.2)))
             .frame(width: dot, height: dot)
             .offset(x: px, y: py)
+    }
+}
+
+/// A wide open smile: flat across the top, round underneath.
+struct OpenSmile: Shape {
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: r.minX, y: r.minY))
+        p.addQuadCurve(to: CGPoint(x: r.maxX, y: r.minY), control: CGPoint(x: r.midX, y: r.minY + r.height * 0.2))
+        p.addCurve(to: CGPoint(x: r.minX, y: r.minY),
+                   control1: CGPoint(x: r.maxX - r.width * 0.05, y: r.maxY + r.height * 0.3),
+                   control2: CGPoint(x: r.minX + r.width * 0.05, y: r.maxY + r.height * 0.3))
+        p.closeSubpath()
+        return p
+    }
+}
+
+/// A soft upward curve.
+struct SoftSmile: Shape {
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: r.minX, y: r.minY))
+        p.addQuadCurve(to: CGPoint(x: r.maxX, y: r.minY), control: CGPoint(x: r.midX, y: r.maxY * 2 - r.minY))
+        return p
     }
 }
