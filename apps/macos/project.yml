@@ -36,7 +36,7 @@ targets:
         LSMinimumSystemVersion: "14.0"
         NSHumanReadableCopyright: "2026 Helius Network"
         ITSAppUsesNonExemptEncryption: false
-        NSMicrophoneUsageDescription: Olo listens only while you dictate a question or talk to Olo by voice.
+        NSMicrophoneUsageDescription: Olo listens only while you dictate a question or talk to Olo by voice, and while a family member records a message for My Day, kept on this Mac.
         NSCalendarsFullAccessUsageDescription: When you ask Olo about your day or week, Olo reads that day's times and titles from your calendar on this Mac and sends them with the question, and nothing else.
         NSSpeechRecognitionUsageDescription: Olo turns what you say into the text of your question.
         CFBundleURLTypes:
