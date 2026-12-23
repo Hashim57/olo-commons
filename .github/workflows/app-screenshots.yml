@@ -68,7 +68,7 @@ jobs:
           xcrun simctl install "$UDID" "$APP"
           for service in calendar reminders location photos microphone; do xcrun simctl privacy "$UDID" grant "$service" com.helius.olo || true; done
           n=1
-          for screen in guide guide-more braille speak today; do
+          for screen in guide guide-more medicine scam story braille speak today; do
             xcrun simctl launch --terminate-running-process "$UDID" com.helius.olo -OloScreenshot "$screen"
             sleep 14
             xcrun simctl io "$UDID" screenshot "shots/iphone/0${n}-${screen}.png"
