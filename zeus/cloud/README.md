@@ -1,6 +1,6 @@
 # Zeus trains in the cloud
 
-Nothing of Zeus runs on anyone's computer. Training and measuring run on a GPU rented by the second from Modal (modal.com), started by GitHub Actions; serving runs on Cloudflare Workers AI (`zeus/cloudflare/`).
+No released version of Zeus is trained or served on anyone's computer (experiments can run on a Mac: `zeus/lab/`). Training and measuring run on a GPU rented by the second from Modal (modal.com), started by GitHub Actions; serving runs on Cloudflare Workers AI (`zeus/cloudflare/`).
 
 ## Three times a week, by itself
 

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.helius.zeus-lab</string>
+  <key>ProgramArguments</key>
+  <array><string>/bin/bash</string><string>__LAB__/olo-commons/zeus/lab/zeus-lab.sh</string></array>
+  <key>StartInterval</key><integer>1800</integer>
+  <key>RunAtLoad</key><false/>
+  <key>ProcessType</key><string>Background</string>
+  <key>StandardOutPath</key><string>__LAB__/launchd.log</string>
+  <key>StandardErrorPath</key><string>__LAB__/launchd.log</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>HOME</key><string>__HOME__</string>
+    <key>ZEUS_LAB_HOME</key><string>__LAB__</string>
+  </dict>
+</dict>
+</plist>
