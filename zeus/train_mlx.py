@@ -103,6 +103,7 @@ def main():
     ap.add_argument("--lora-rank", type=int, default=0, help="0 keeps mlx_lm's default LoRA config")
     ap.add_argument("--lora-keys", default="")
     ap.add_argument("--lora-scale", type=float, default=20.0)
+    ap.add_argument("--seed", type=int, default=None, help="passed to mlx_lm.lora; left out when not given, so mlx_lm keeps its own default")
     args = ap.parse_args()
 
     mlx_dir = os.path.join(args.data, "mlx")
@@ -129,6 +130,8 @@ def main():
                 c.append("--grad-checkpoint")
             if lora_config:
                 c += ["-c", lora_config]
+            if args.seed is not None:
+                c += ["--seed", str(args.seed)]
             if resume:
                 c += ["--resume-adapter-file", resume]
             return c
@@ -158,7 +161,7 @@ def main():
     with open(os.path.join(args.out, "train_summary.json"), "w") as f:
         json.dump({"base": args.base, "framework": "mlx", "train_examples": counts.get("train"), "eval_examples": counts.get("valid"),
                    "iters": args.iters, "num_layers": args.num_layers, "lr": args.lr, "minutes": minutes,
-                   "grad_checkpoint": not args.no_grad_checkpoint, "retry": retry, "system_folded": folds(args.base),
+                   "grad_checkpoint": not args.no_grad_checkpoint, "seed": args.seed, "retry": retry, "system_folded": folds(args.base),
                    "lora": {"rank": args.lora_rank or None, "keys": args.lora_keys or None, "scale": args.lora_scale if args.lora_rank else None}}, f, indent=2)
     print(json.dumps(report))
 

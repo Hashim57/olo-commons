@@ -1,4 +1,6 @@
-# Retired: Zeus no longer runs on a Mac
+# Retired: Zeus releases no longer run on a Mac
+
+Since 25 December 2026 a Mac can run experiments again, at night and with clean-up after every run: see `zeus/lab/`. What follows is the older set-up, where the Mac trained and served the released versions.
 
 Training moved to a cloud GPU (`zeus/cloud/`) and serving to Cloudflare (`zeus/cloudflare/`) because training on a laptop slowed it down. The files here are kept for reference; `zeus/cloud/README.md` says how to remove the agents from a Mac.
 

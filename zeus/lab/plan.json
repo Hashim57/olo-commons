@@ -1,0 +1,12 @@
+[
+  {"name": "qwen15-baseline", "base": "mlx-community/Qwen2.5-1.5B-Instruct-4bit", "num_layers": 12, "lr": 1e-5, "iters": 600, "batch_size": 2, "max_seq_length": 3072, "min_mem_gb": 12,
+   "note": "The v5 recipe (October 2026), so every later experiment on this Mac has a like-for-like baseline."},
+  {"name": "qwen15-lr3e5", "base": "mlx-community/Qwen2.5-1.5B-Instruct-4bit", "num_layers": 12, "lr": 3e-5, "iters": 600, "batch_size": 2, "max_seq_length": 3072, "min_mem_gb": 12,
+   "note": "Same as the baseline with three times the learning rate."},
+  {"name": "qwen15-layers24", "base": "mlx-community/Qwen2.5-1.5B-Instruct-4bit", "num_layers": 24, "lr": 1e-5, "iters": 600, "batch_size": 2, "max_seq_length": 3072, "min_mem_gb": 16,
+   "note": "Same as the baseline with LoRA on 24 of the 28 layers instead of 12."},
+  {"name": "qwen05-baseline", "base": "mlx-community/Qwen2.5-0.5B-Instruct-4bit", "num_layers": 12, "lr": 2e-5, "iters": 800, "batch_size": 2, "max_seq_length": 3072, "min_mem_gb": 8,
+   "note": "A third of the size: how much accuracy does a model small enough for a browser tab keep?"},
+  {"name": "qwen05-layers24", "base": "mlx-community/Qwen2.5-0.5B-Instruct-4bit", "num_layers": 24, "lr": 2e-5, "iters": 800, "batch_size": 2, "max_seq_length": 3072, "min_mem_gb": 8,
+   "note": "The 0.5B model with LoRA on all 24 layers."}
+]
