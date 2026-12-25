@@ -946,3 +946,27 @@ export function delatex(s: unknown): string {
   t = t.replace(/[{}]/g, '');
   return t.replace(/\s+/g, ' ').trim();
 }
+
+/** A cut sentence end must leave at least this share of the cap, or the cut falls back to the last word boundary. */
+export const CAP_SENTENCE_SHARE = 0.5;
+
+/**
+ * A text cut to at most `max` characters at a boundary a reader can trust. Until 25 December 2026 the ingester cut
+ * title, summary and content with a bare slice, and 41 stored atoms had their content stopped at exactly 8,000
+ * characters, 33 of them inside a word ("... by RT-PCR. Journa", "Sanlu Group which filed "): a passage that ends in
+ * the middle of a claim can be quoted as if it were the whole claim. A text that fits comes back unchanged. A longer
+ * one ends after its last sentence end (". ", "! ", "? ", a closing quote or bracket allowed before the space) within
+ * the cap when that keeps at least CAP_SENTENCE_SHARE of it, otherwise at the last space, otherwise at the cap. Only
+ * the first `max` characters are read, and a sentence end needs the space after it inside them, so a text already
+ * stored cut at exactly `max` characters, given any one character more, gets the same answer as its original did.
+ */
+export function capText(s: string, max: number): string {
+  if (max <= 0) return '';
+  if (s.length <= max) return s;
+  const head = s.slice(0, max);
+  let end = -1;
+  for (const m of head.matchAll(/[.!?…]["'”’»)\]]*(?=\s)/g)) end = m.index! + m[0].length;
+  if (end >= max * CAP_SENTENCE_SHARE) return head.slice(0, end);
+  const sp = head.lastIndexOf(' ');
+  return (sp > 0 ? head.slice(0, sp) : head).trimEnd();
+}

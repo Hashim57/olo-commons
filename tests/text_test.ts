@@ -1,6 +1,6 @@
 // deno test tests/
 import { assert, assertEquals } from './_assert.ts';
-import { clean, delatex, distinctWords, hasEmailAddress, isCatalogueRecord, isCourtRecord, isFileRecord, isHearingRecord, isItemRecord, isVolumeList, isLibraryRecord, isLinkNotice, isRightsNotice, isShelfMark, isStub, joinParts, oncely, SCAN_NOTICE_RE, UPLOAD_CREDIT_RE, withoutCopyNotes, withoutFootnoteMarks, withoutInvisibles, withoutMaintenanceTags, withoutBrokenWikiLinks, withoutDoubledFormulas, withoutEscapedNewlines, withoutFileNames, withoutPhysicalDescription, withoutScanNotice, withoutUploadCredit, words } from '../functions/olo-ingest/text.ts';
+import { capText, CAP_SENTENCE_SHARE, clean, delatex, distinctWords, hasEmailAddress, isCatalogueRecord, isCourtRecord, isFileRecord, isHearingRecord, isItemRecord, isVolumeList, isLibraryRecord, isLinkNotice, isRightsNotice, isShelfMark, isStub, joinParts, oncely, SCAN_NOTICE_RE, UPLOAD_CREDIT_RE, withoutCopyNotes, withoutFootnoteMarks, withoutInvisibles, withoutMaintenanceTags, withoutBrokenWikiLinks, withoutDoubledFormulas, withoutEscapedNewlines, withoutFileNames, withoutPhysicalDescription, withoutScanNotice, withoutUploadCredit, words } from '../functions/olo-ingest/text.ts';
 
 Deno.test('clean strips tags, decodes entities and collapses whitespace', () => {
   assertEquals(clean('<p>Tom &amp; Jerry</p>\n\n  <b>run</b>'), 'Tom & Jerry run');
@@ -826,3 +826,35 @@ Deno.test('withoutDoubledFormulas keeps the rendering of a Springer formula and 
   assertEquals(withoutDoubledFormulas(null), '');
 });
 
+
+Deno.test('capText cuts a long text after its last sentence end, never inside a word', () => {
+  // a text that fits comes back unchanged, however it ends
+  assertEquals(capText('short and open ended', 100), 'short and open ended');
+  assertEquals(capText('', 10), '');
+  assertEquals(capText('anything', 0), '');
+  // the shape of the Data.gov atom stored on 23 December 2026 cut at 8,000 characters: "... by RT-PCR. Journa"
+  const body = 'Titers were determined using the Reed-Muench method. '.repeat(150) + 'Results improved diagnosis of avian influenza virus by RT-PCR. Journal of Virological Methods 2023.';
+  const old = body.slice(0, 8000);
+  assert(/\w$/.test(old), 'the old cut stops inside a word');
+  const cut = capText(body, 8000);
+  assert(cut.length <= 8000);
+  assert(/[.!?]$/.test(cut), cut.slice(-40));
+  assertEquals(body.startsWith(cut), true);
+  // a stored text already cut at the cap, given one more character, gets the same answer as its original, so stored
+  // atoms can be mended (a period in the last place never counts, because the space after it is past the cap)
+  assertEquals(capText(old, 8000), old);
+  assertEquals(capText(old + 'x', 8000), capText(body, 8000));
+  // closing quotes and brackets stay with their sentence
+  assertEquals(capText('He said "it is done." Then the meeting went on for hours', 40), 'He said "it is done."');
+  assertEquals(capText('The study ended (in 2021.) Later work followed it closely', 40), 'The study ended (in 2021.)');
+  // a decimal point or an abbreviation without a space after it is not a sentence end
+  assertEquals(capText('The value was 3.14 and the other value was 2.71 in every one of the trials', 52), 'The value was 3.14 and the other value was 2.71 in');
+  // a sentence end too early to keep most of the text: the cut falls back to the last word boundary
+  const early = 'One. ' + 'word '.repeat(40);
+  assert(5 < 60 * CAP_SENTENCE_SHARE);
+  assertEquals(capText(early, 60), early.slice(0, 60).slice(0, early.slice(0, 60).lastIndexOf(' ')));
+  // a Wikinews interview cut in the middle of a speaker's line keeps the last finished one
+  assertEquals(capText('DS: Do you use it? JB: Really? I will use it in traffic. DS: D', 60), 'DS: Do you use it? JB: Really? I will use it in traffic.');
+  // one unbroken word longer than the cap is cut at the cap, as before
+  assertEquals(capText('x'.repeat(20), 8), 'x'.repeat(8));
+});
