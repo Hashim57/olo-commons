@@ -1,0 +1,309 @@
+{
+  "week_start": "2026-12-19",
+  "week_end": "2026-12-25",
+  "latest": "v61",
+  "reference": "v55",
+  "versions_this_week": [
+    "v56",
+    "v57",
+    "v58",
+    "v59",
+    "v60",
+    "v61"
+  ],
+  "latest_scores": {
+    "version": "v61",
+    "commons_eval": 0.895,
+    "vitaminc_dev": 0.647,
+    "vitaminc_n": 300,
+    "eval3": 0.965,
+    "eval3_n": 200,
+    "eval3_patterns": {
+      "before_after": 1.0,
+      "modal_shift": 0.933,
+      "near_miss_names": 1.0,
+      "paraphrase_decade": 0.812,
+      "relation_flip": 0.979,
+      "two_passage": 0.949
+    },
+    "eval3_wrong": {
+      "before_after": {},
+      "modal_shift": {
+        "supported": 1
+      },
+      "near_miss_names": {},
+      "paraphrase_decade": {
+        "contradicted": 3
+      },
+      "relation_flip": {
+        "supported": 1
+      },
+      "two_passage": {
+        "not_covered": 2
+      }
+    },
+    "aggrefact": 0.657,
+    "aggrefact_n": 600,
+    "aggrefact_error": null,
+    "minutes": 60.0,
+    "steps": 854,
+    "planned_steps": 979,
+    "train_examples": 15666,
+    "priority_rows": 8186,
+    "learning": {
+      "probe_n": 800,
+      "probe_accuracy": 0.92,
+      "mistakes": 64,
+      "mistakes_by_kind_of_error": {
+        "contradicted->not_covered": 30,
+        "contradicted->supported": 6,
+        "not_covered->contradicted": 4,
+        "not_covered->supported": 3,
+        "supported->contradicted": 1,
+        "supported->invalid": 1,
+        "supported->not_covered": 19
+      },
+      "pool_rows_trained": 1538,
+      "pool_rows_in_probe": 24,
+      "note": "a sample of this version's own training rows, never a held-out row; the wrong ones are trained again by the next version"
+    }
+  },
+  "reference_scores": {
+    "version": "v55",
+    "commons_eval": 0.885,
+    "vitaminc_dev": 0.63,
+    "vitaminc_n": 300,
+    "eval3": 0.915,
+    "eval3_n": 200,
+    "eval3_patterns": {
+      "before_after": 1.0,
+      "modal_shift": 0.933,
+      "near_miss_names": 1.0,
+      "paraphrase_decade": 0.312,
+      "relation_flip": 0.958,
+      "two_passage": 0.923
+    },
+    "eval3_wrong": {
+      "before_after": {},
+      "modal_shift": {
+        "contradicted": 1
+      },
+      "near_miss_names": {},
+      "paraphrase_decade": {
+        "contradicted": 11
+      },
+      "relation_flip": {
+        "supported": 2
+      },
+      "two_passage": {
+        "contradicted": 1,
+        "not_covered": 2
+      }
+    },
+    "aggrefact": 0.601,
+    "aggrefact_n": 600,
+    "aggrefact_error": null,
+    "minutes": 60.1,
+    "steps": 846,
+    "planned_steps": 962,
+    "train_examples": 15393,
+    "priority_rows": 7915,
+    "learning": {
+      "probe_n": 800,
+      "probe_accuracy": 0.912,
+      "mistakes": 70,
+      "mistakes_by_kind_of_error": {
+        "contradicted->invalid": 1,
+        "contradicted->not_covered": 36,
+        "contradicted->supported": 8,
+        "not_covered->contradicted": 2,
+        "supported->contradicted": 2,
+        "supported->invalid": 1,
+        "supported->not_covered": 20
+      },
+      "pool_rows_trained": 1277,
+      "pool_rows_in_probe": 30,
+      "note": "a sample of this version's own training rows, never a held-out row; the wrong ones are trained again by the next version"
+    }
+  },
+  "headline": {
+    "vitaminc_dev": {
+      "now": 0.647,
+      "week_ago": 0.63,
+      "change": "+1.7 pts"
+    },
+    "eval3": {
+      "now": 0.965,
+      "week_ago": 0.915,
+      "change": "+5.0 pts"
+    },
+    "aggrefact": {
+      "now": 0.657,
+      "week_ago": 0.601,
+      "change": "+5.6 pts"
+    }
+  },
+  "commits": [
+    [
+      "2026-12-24",
+      "zeus: STATUS log for the 2026-12-25 run"
+    ],
+    [
+      "2026-12-24",
+      "zeus: 8 gold examples for 2026-12-25"
+    ],
+    [
+      "2026-12-24",
+      "Paper abstracts lose their own heading; a library notice stored as an abstract is refused"
+    ],
+    [
+      "2026-12-24",
+      "zeus: a lab for experiments on a Mac, with clean-up after every run"
+    ],
+    [
+      "2026-12-24",
+      "zeus: train three times a week (Monday, Wednesday, Friday) instead of every day"
+    ],
+    [
+      "2026-12-20",
+      "zeus: STATUS counts the sql/038 atoms the default build reads (114 of 392)"
+    ],
+    [
+      "2026-12-20",
+      "zeus: STATUS log for the 2026-12-18 run, finished on 2026-12-20 (delatex, sql/038, 10 gold, OpenAlex mirror)"
+    ],
+    [
+      "2026-12-20",
+      "sql/038: 392 stored paper abstracts read again with today's delatex (382 arxiv, 8 doaj, 2 openalex)"
+    ],
+    [
+      "2026-12-20",
+      "olo-ingest: delatex keeps a space before a command that prints nothing, reads the norm bar, and unwraps without gluing"
+    ],
+    [
+      "2026-12-20",
+      "zeus: the build reads OpenAlex text as the ingester now stores it (mirror of withoutEscapedNewlines)"
+    ],
+    [
+      "2026-12-20",
+      "zeus: 10 gold examples for 2026-12-18"
+    ],
+    [
+      "2026-12-20",
+      "olo-ingest: delatex reads delimiters, sizes, bare font commands and citation keys; OpenAlex and DOAJ abstracts go through it"
+    ]
+  ],
+  "base": "mistralai/Mistral-7B-Instruct-v0.2",
+  "olo_answers": {
+    "runs_this_week": [],
+    "latest": {
+      "date": "2026-11-18",
+      "label": "2026-11-18 14:17 and 14:33",
+      "questions": "70 of 70 (two halves of 35)",
+      "asked": 70,
+      "of": 70,
+      "answered_by": "written, checked by Zeus v22; after PR #89; 24 of the second half's 35 answers written by the Cloudflare fallback",
+      "retrieval": 1.0,
+      "citation": 0.979,
+      "verification": 0.867,
+      "verification_note": "0.867",
+      "facts": 0.871,
+      "abstained": 1
+    },
+    "reference": {
+      "date": "2026-11-18",
+      "label": "2026-11-18 14:17 and 14:33",
+      "questions": "70 of 70 (two halves of 35)",
+      "asked": 70,
+      "of": 70,
+      "answered_by": "written, checked by Zeus v22; after PR #89; 24 of the second half's 35 answers written by the Cloudflare fallback",
+      "retrieval": 1.0,
+      "citation": 0.979,
+      "verification": 0.867,
+      "verification_note": "0.867",
+      "facts": 0.871,
+      "abstained": 1
+    },
+    "set": "tests/answers/questions-v1.jsonl",
+    "change": {
+      "retrieval": "+0.0 pts",
+      "citation": "+0.0 pts",
+      "verification": "+0.0 pts",
+      "facts": "+0.0 pts"
+    }
+  },
+  "answer_tally": {
+    "measured": false,
+    "reason": "no anon key in OLO_ANON_KEY or SUPABASE_ANON_KEY"
+  },
+  "review_queue": {
+    "measured": false,
+    "reason": "no anon key in OLO_ANON_KEY or SUPABASE_ANON_KEY"
+  },
+  "history_tail": [
+    {
+      "version": "v54",
+      "date": "2026-12-17",
+      "vitaminc_dev": 0.63,
+      "eval3": 0.96,
+      "aggrefact": 0.5770000000000001,
+      "minutes": 60.0
+    },
+    {
+      "version": "v55",
+      "date": "2026-12-18",
+      "vitaminc_dev": 0.63,
+      "eval3": 0.915,
+      "aggrefact": 0.601,
+      "minutes": 60.1
+    },
+    {
+      "version": "v56",
+      "date": "2026-12-19",
+      "vitaminc_dev": 0.68,
+      "eval3": 0.97,
+      "aggrefact": 0.604,
+      "minutes": 60.1
+    },
+    {
+      "version": "v57",
+      "date": "2026-12-20",
+      "vitaminc_dev": 0.67,
+      "eval3": 0.955,
+      "aggrefact": 0.625,
+      "minutes": 60.1
+    },
+    {
+      "version": "v58",
+      "date": "2026-12-21",
+      "vitaminc_dev": 0.667,
+      "eval3": 0.93,
+      "aggrefact": 0.616,
+      "minutes": 60.0
+    },
+    {
+      "version": "v59",
+      "date": "2026-12-22",
+      "vitaminc_dev": 0.657,
+      "eval3": 0.955,
+      "aggrefact": 0.6579999999999999,
+      "minutes": 60.1
+    },
+    {
+      "version": "v60",
+      "date": "2026-12-23",
+      "vitaminc_dev": 0.64,
+      "eval3": 0.945,
+      "aggrefact": 0.631,
+      "minutes": 60.0
+    },
+    {
+      "version": "v61",
+      "date": "2026-12-25",
+      "vitaminc_dev": 0.647,
+      "eval3": 0.965,
+      "aggrefact": 0.657,
+      "minutes": 60.0
+    }
+  ]
+}
