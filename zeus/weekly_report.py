@@ -302,13 +302,22 @@ def chart_history(summary, path):
     hist = [h for h in summary["history"] if any(h.get(k) is not None for k in ("vitaminc_dev", "eval3", "aggrefact"))]
     fig, ax = plt.subplots(figsize=(7.2, 3.2), dpi=200)
     fig.patch.set_facecolor(SURFACE); ax.set_facecolor(SURFACE)
+    ends = []
     for name, key in (("VitaminC dev", "vitaminc_dev"), ("Commons eval v3", "eval3"), ("LLM-AggreFact", "aggrefact")):
         pts = [(vnum(h["version"]), h[key]) for h in hist if h.get(key) is not None]
         if not pts:
             continue
         xs, ys = zip(*pts)
         ax.plot(xs, [100 * y for y in ys], color=SERIES[name], linewidth=2, marker="o", markersize=4, markeredgecolor=SURFACE, markeredgewidth=1.5, label=name, solid_capstyle="round")
-        ax.annotate(f"{name} {100 * ys[-1]:.1f}%", (xs[-1], 100 * ys[-1]), xytext=(6, 0), textcoords="offset points", va="center", fontsize=7.5, color=INK)
+        ends.append([100 * ys[-1], xs[-1], f"{name} {100 * ys[-1]:.1f}%"])
+    # End labels that sit close together are spread apart so they never overlap.
+    ends.sort()
+    gap = 4.0
+    for i in range(1, len(ends)):
+        if ends[i][0] - ends[i - 1][0] < gap:
+            ends[i][0] = ends[i - 1][0] + gap
+    for y_label, x_end, text in ends:
+        ax.annotate(text, (x_end, y_label), xytext=(6, 0), textcoords="offset points", va="center", fontsize=7.5, color=INK)
     ax.set_ylabel("Label accuracy (%)", fontsize=8, color=INK2)
     ax.set_xlabel("Zeus version", fontsize=8, color=INK2)
     ax.grid(axis="y", color=GRID, linewidth=0.6)
