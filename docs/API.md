@@ -140,7 +140,7 @@ curl -s -X POST "$SUPABASE_URL/rest/v1/rpc/olo_search_text" \
   "licence_note": "Each atom carries its own licence; the compilation is CC BY-SA 4.0. Attribute Olo Commons by Helius Network." }
 ```
 
-Page with `p_after` = the `next_after` you received (`p_limit` up to 500; start at `1970-01-01`). `next_after` is null when there is nothing after `p_after`. `olo_links_export(p_after, p_limit)` does the same for links (`from`, `to`, `relation`, `weight`, `created_at`; up to 2,000 per page). `examples/graph-export.mjs` walks both to the end.
+Page with `p_after` = the `next_after` you received (`p_limit` up to 500; start at `1970-01-01`). `next_after` is null when there is nothing after `p_after`. `olo_links_export(p_after, p_limit)` does the same for links (`from`, `to`, `relation`, `weight`, `created_at`; up to 2,000 per page). Rows written in one statement share a `created_at`; since sql/040 a page never ends inside such a group (it can run a few rows past `p_limit`), and `examples/graph-export.mjs` walks both to the end safely either way (before sql/040, asking for "newer than `next_after`" skipped the rest of a group cut by a page edge: 402 of 283,882 links on 25 December 2026).
 
 ### Gaps
 
