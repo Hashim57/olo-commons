@@ -7,8 +7,8 @@
     "num_layers": 12,
     "lr": 2e-05,
     "iters": 800,
-    "batch_size": 2,
-    "max_seq_length": 3072,
+    "batch_size": 1,
+    "max_seq_length": 1536,
     "seed": 0
   },
   "note": "A third of the size: how much accuracy does a model small enough for a browser tab keep?",
@@ -16,16 +16,16 @@
     "chip": "Apple M2",
     "memory_gb": 8
   },
-  "trained_from_commit": "c6e019c",
+  "trained_from_commit": "ba2cfb2",
   "paused_minutes": 0,
   "eval": null,
   "train_summary": null,
   "dataset": {
-    "train": 35620,
-    "train_total": 37777,
-    "eval": 2165,
+    "train": 35715,
+    "train_total": 37889,
+    "eval": 2183,
     "from": "live"
   },
   "comparable_with": "other lab results on the same eval split and eval limit; not the cloud scorecard",
-  "log_tail": "ackages/urllib3/__init__.py:35: NotOpenSSLWarning: urllib3 v2 only supports OpenSSL 1.1.1+, currently the 'ssl' module is compiled with 'LibreSSL 2.8.3'. See: https://github.com/urllib3/urllib3/issues/3020\n  warnings.warn(\nCalling `python -m mlx_lm.lora...` directly is deprecated. Use `mlx_lm.lora...` or `python -m mlx_lm lora ...` instead.\nLoading pretrained model\n\rFetching 9 files:   0%|          | 0/9 [00:00<?, ?it/s]\rFetching 9 files:  89%|████████▉ | 8/9 [00:07<00:00,  1.02it/s]\rFetching 9 files:  89%|████████▉ | 8/9 [00:20<00:02,  2.52s/it]\rFetching 9 files: 100%|██████████| 9/9 [00:52<00:00,  5.89s/it]\rFetching 9 files: 100%|██████████| 9/9 [00:52<00:00,  5.89s/it]\nLoading datasets\nTraining\nTrainable parameters: 0.445% (2.200M/494.033M)\nStarting training..., iters: 800\n\rCalculating loss...:   0%|          | 0/25 [00:00<?, ?it/s]\rCalculating loss...:   4%|▍         | 1/25 [00:04<01:41,  4.24s/it]\rCalculating loss...:   8%|▊         | 2/25 [00:05<00:51,  2.23s/it]\rCalculating loss...:  12%|█▏        | 3/25 [00:05<00:32,  1.49s/it]\rCalculating loss...:  16%|█▌        | 4/25 [00:07<00:31,  1.52s/it]mlx data {'train': 37777, 'valid': 2165}\n/Users/hashimjordonruan/zeus-lab/venv/bin/python3 -m mlx_lm.lora --model mlx-community/Qwen2.5-0.5B-Instruct-4bit --train --data /Users/hashimjordonruan/zeus-lab/olo-commons/zeus/data/mlx --iters 800 --batch-size 2 --num-layers 12 --learning-rate 2e-05 --adapter-path zeus/out/lab-qwen05-baseline --save-every 100 --steps-per-eval 100 --max-seq-length 3072 --grad-checkpoint --seed 0\ntraining failed (exit -9) with no checkpoint to resume from\n/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/multiprocessing/resource_tracker.py:216: UserWarning: resource_tracker: There appear to be 1 leaked semaphore objects to clean up at shutdown\n  warnings.warn('resource_tracker: There appear to be %d '\n"
+  "log_tail": "ss...:  28%|██▊       | 7/25 [00:02<00:05,  3.53it/s]\rCalculating loss...:  32%|███▏      | 8/25 [00:02<00:07,  2.25it/s]/Users/hashimjordonruan/zeus-lab/venv/bin/python3 -m mlx_lm.lora --model mlx-community/Qwen2.5-0.5B-Instruct-4bit --train --data /Users/hashimjordonruan/zeus-lab/olo-commons/zeus/data/mlx --iters 300 --batch-size 1 --num-layers 12 --learning-rate 2e-05 --adapter-path zeus/out/lab-qwen05-baseline --save-every 100 --steps-per-eval 100 --max-seq-length 1536 --grad-checkpoint --seed 0 --resume-adapter-file zeus/out/lab-qwen05-baseline/0000500_adapters.safetensors\nTraceback (most recent call last):\n  File \"/Users/hashimjordonruan/zeus-lab/olo-commons/zeus/train_mlx.py\", line 187, in <module>\n    main()\n  File \"/Users/hashimjordonruan/zeus-lab/olo-commons/zeus/train_mlx.py\", line 168, in main\n    subprocess.run(cmd, check=True)\n  File \"/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/subprocess.py\", line 528, in run\n    raise CalledProcessError(retcode, process.args,\nsubprocess.CalledProcessError: Command '['/Users/hashimjordonruan/zeus-lab/venv/bin/python3', '-m', 'mlx_lm.lora', '--model', 'mlx-community/Qwen2.5-0.5B-Instruct-4bit', '--train', '--data', '/Users/hashimjordonruan/zeus-lab/olo-commons/zeus/data/mlx', '--iters', '300', '--batch-size', '1', '--num-layers', '12', '--learning-rate', '2e-05', '--adapter-path', 'zeus/out/lab-qwen05-baseline', '--save-every', '100', '--steps-per-eval', '100', '--max-seq-length', '1536', '--grad-checkpoint', '--seed', '0', '--resume-adapter-file', 'zeus/out/lab-qwen05-baseline/0000500_adapters.safetensors']' died with <Signals.SIGKILL: 9>.\n/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/multiprocessing/resource_tracker.py:216: UserWarning: resource_tracker: There appear to be 1 leaked semaphore objects to clean up at shutdown\n  warnings.warn('resource_tracker: There appear to be %d '\n"
 }
