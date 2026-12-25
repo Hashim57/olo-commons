@@ -860,6 +860,32 @@ export function withoutAbstractLabel(s: unknown): string {
   return String(s ?? '').replace(ABSTRACT_LABEL_RE, '');
 }
 
+/**
+ * Section names and sentences run together in a paper's abstract. Publishers send abstracts whose sections were separate
+ * paragraphs, and the break between them is gone when the markup goes: "...an adjustment.ResultsFour independent cohorts",
+ * "BackgroundDementia is", "...are discussed.The analysis". 223 of the 8,705 pubmed, openalex, doaj and arxiv atoms on the
+ * Commons of 25 December 2026 carried one or more. Without the space neither Zeus nor olo-answer finds the end of the
+ * sentence, so two sentences are read, checked and quoted as one. Two rules, each only ever adding a space:
+ * GLUED_HEADING_RE, a section name at the start of the text or of a sentence with the next word fused to it; and
+ * GLUED_SENTENCE_RE, a stop between a word and a capitalised word. The second wants a real word before the stop (three small
+ * letters at its end and none of the dots, slashes or colons of an address before it, seven letters when it starts with a
+ * capital), a number of two digits or more, or a closing bracket, and an ordinary capitalised word after it that is not
+ * itself followed by a fused stop, so "Clinical.Trials.gov", "Character.AI", "p.F99S", "10.1002/14651858.CD003316",
+ * "St.Petersburg" and "mg.L-1" stay as they are. The letters are written out, so TypeScript, Python and Postgres read
+ * the same (zeus/quality.py, sql/041).
+ */
+const UP = 'A-ZÀ-ÖØ-ÞĆČĐĞİŁŚŠŞŹŻŽ';
+const LOW = 'a-zß-öø-ÿāćčďđęěğıłńňōőřśšşťūűůźżž';
+export const GLUED_HEADING_RE = new RegExp(`(^|[.!?)\\]] ?)(Background(?:/Objectives?)?|Introduction|Objectives?|Aims?(?:/Objectives?)?|Purpose|Methods?|Methodology|Design|Results(?:/Findings)?|Findings|Discussion|Conclusions?|Interpretation|Significance|Data [Ss]ources|Data analysis|Review methods|Study sample|BACKGROUND|INTRODUCTION|OBJECTIVES?|AIMS?|PURPOSE|METHODS?|RESULTS|FINDINGS|DISCUSSION|CONCLUSIONS?|IMPORTANCE|SIGNIFICANCE|ABSTRACT)(?=[${UP}][${LOW}]|[AI] )`, 'g');
+export const GLUED_HEADING_CAPS_RE = new RegExp(`(^|[.!?)\\]] ?)(Background|Introduction|Objectives?|Aims?|Purpose|Methods?|Results|Findings|Discussion|Conclusions?)(?=[${UP}]{2,}[ -])`, 'g');
+export const GLUED_SENTENCE_RE = new RegExp(`((?:^|[ (\\["“])(?:[${LOW}][${LOW}${UP}'’-]*[${LOW}]{2}|[${UP}][${LOW}${UP}'’-]{4,}[${LOW}]{2}|[0-9]{2,})|[)\\]%])([.?!])(?=[${UP}][${LOW}]+(?:[ ,:;'’/)-]|[.] |[.]?$)|[AIÀÉÓ] |[LDC]['’][${UP}${LOW}]|[${UP}]{4,}[ :])`, 'g');
+
+/** The abstract with a space where a section name or a sentence ran into the next one; a text without one comes back unchanged. */
+export function withSentenceSpaces(s: unknown): string {
+  const spaced = (_: string, before: string, name: string) => (before && !before.endsWith(' ') ? before + ' ' : before) + name + ' ';
+  return String(s ?? '').replace(GLUED_HEADING_RE, spaced).replace(GLUED_HEADING_CAPS_RE, spaced).replace(GLUED_SENTENCE_RE, '$1$2 ');
+}
+
 // LaTeX commands that are safe to replace by a plain-text spelling. Anything
 // not listed is kept as its name without the backslash (\alpha -> alpha), which
 // reads better in a summary than a stray backslash and still carries meaning;

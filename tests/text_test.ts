@@ -1,6 +1,6 @@
 // deno test tests/
 import { assert, assertEquals } from './_assert.ts';
-import { clean, delatex, distinctWords, hasEmailAddress, isAccessNotice, isCatalogueRecord, isCourtRecord, isFileRecord, isHearingRecord, isItemRecord, isVolumeList, isLibraryRecord, isLinkNotice, isRightsNotice, isShelfMark, isStub, joinParts, oncely, SCAN_NOTICE_RE, UPLOAD_CREDIT_RE, withoutCopyNotes, withoutFootnoteMarks, withoutInvisibles, withoutMaintenanceTags, withoutBrokenWikiLinks, withoutAbstractLabel, withoutDoubledFormulas, withoutEscapedNewlines, withoutFileNames, withoutPhysicalDescription, withoutScanNotice, withoutUploadCredit, words } from '../functions/olo-ingest/text.ts';
+import { clean, delatex, distinctWords, hasEmailAddress, isAccessNotice, isCatalogueRecord, isCourtRecord, isFileRecord, isHearingRecord, isItemRecord, isVolumeList, isLibraryRecord, isLinkNotice, isRightsNotice, isShelfMark, isStub, joinParts, oncely, SCAN_NOTICE_RE, UPLOAD_CREDIT_RE, withoutCopyNotes, withoutFootnoteMarks, withoutInvisibles, withoutMaintenanceTags, withoutBrokenWikiLinks, withoutAbstractLabel, withoutDoubledFormulas, withoutEscapedNewlines, withoutFileNames, withoutPhysicalDescription, withoutScanNotice, withoutUploadCredit, words, withSentenceSpaces } from '../functions/olo-ingest/text.ts';
 
 Deno.test('clean strips tags, decodes entities and collapses whitespace', () => {
   assertEquals(clean('<p>Tom &amp; Jerry</p>\n\n  <b>run</b>'), 'Tom & Jerry run');
@@ -858,4 +858,26 @@ Deno.test('isAccessNotice needs the terms-of-use pointer, so a short abstract ab
   assert(isRightsNotice(metadata));
   assert(!isAccessNotice(metadata));
   assert(isAccessNotice("L'acc\u00e8s aux archives de la revue implique l'accord avec les conditions g\u00e9n\u00e9rales d'utilisation (http://www.numdam.org/conditions). Toute copie de ce fichier doit contenir la pr\u00e9sente mention de copyright."));
+});
+
+Deno.test('withSentenceSpaces parts the sections and sentences of an abstract that ran together', () => {
+  // Shapes the live Commons held on 25 December 2026 (223 pubmed, openalex, doaj and arxiv atoms).
+  assertEquals(withSentenceSpaces('the Hartung-Knapp-Sidik-Jonkman adjustment.ResultsFour independent cohorts'), 'the Hartung-Knapp-Sidik-Jonkman adjustment. Results Four independent cohorts');
+  assertEquals(withSentenceSpaces('BackgroundDementia is common.'), 'Background Dementia is common.');
+  assertEquals(withSentenceSpaces('mechanisms of action.MethodsESCC cell lines'), 'mechanisms of action. Methods ESCC cell lines');
+  assertEquals(withSentenceSpaces('from 1 to 5 September 2025.ResultsEleven studies'), 'from 1 to 5 September 2025. Results Eleven studies');
+  assertEquals(withSentenceSpaces('for carbon cycling.IMPORTANCEThe Arctic Ocean'), 'for carbon cycling. IMPORTANCE The Arctic Ocean');
+  assertEquals(withSentenceSpaces('Overall survival rose. AimTo compare'), 'Overall survival rose. Aim To compare');
+  assertEquals(withSentenceSpaces('exponential geodesics.A central result (p = 0.033).These results'), 'exponential geodesics. A central result (p = 0.033). These results');
+  assertEquals(withSentenceSpaces("des règles européennes.L'Europe de la Convention"), "des règles européennes. L'Europe de la Convention");
+  assertEquals(withSentenceSpaces('Sport- und Bewegungsangeboten.Vor dem Hintergrund'), 'Sport- und Bewegungsangeboten. Vor dem Hintergrund');
+  assertEquals(withSentenceSpaces('Çalışmada kullanılmıştır.Veriler görüşme'), 'Çalışmada kullanılmıştır. Veriler görüşme');
+  // Not a sentence end: addresses, names, mutations, DOIs, units, and a word that only starts like a section name.
+  for (const t of ['Registered at Clinical.Trials.gov NCT03173144', 'tools such as Character.AI and Presentations.AI, Canva', 'the variants p.F99S and p.R425X', 'doi 10.1002/14651858.CD003316 in full',
+    'a 2500 mg.L-1 solution', 'held in St.Petersburg in 2011', 'see https://example.org/results.Final for data', 'METHODOLOGY A community study', 'Methodological limits. Resultsets differ', 'Designers agree. Aims are clear.',
+    'Results: Four cohorts. Methods We searched', '']) assertEquals(withSentenceSpaces(t), t);
+  // Only spaces are added, and a second pass adds none.
+  const once = withSentenceSpaces('BackgroundCare is late.MethodsWe asked 40 people.ResultsMost agreed.');
+  assertEquals(once, 'Background Care is late. Methods We asked 40 people. Results Most agreed.');
+  assertEquals(withSentenceSpaces(once), once);
 });

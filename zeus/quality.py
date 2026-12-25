@@ -564,11 +564,31 @@ def without_abstract_label(s):
     return ABSTRACT_LABEL_RE.sub("", str(s or ""), count=1)
 
 
+# functions/olo-ingest/text.ts, withSentenceSpaces (25 December 2026): a paper abstract's section names and sentences run
+# together ("an adjustment.ResultsFour independent cohorts"), 223 of the 8,705 pubmed, openalex, doaj and arxiv atoms.
+# Two sentences without the space are one to sentences() and one to the model. The rules are explained in text.ts.
+_UP = "A-ZÀ-ÖØ-ÞĆČĐĞİŁŚŠŞŹŻŽ"
+_LOW = "a-zß-öø-ÿāćčďđęěğıłńňōőřśšşťūűůźżž"
+GLUED_HEADING_RE = re.compile(rf"(^|[.!?)\]] ?)(Background(?:/Objectives?)?|Introduction|Objectives?|Aims?(?:/Objectives?)?|Purpose|Methods?|Methodology|Design|Results(?:/Findings)?|Findings|Discussion|Conclusions?|Interpretation|Significance|Data [Ss]ources|Data analysis|Review methods|Study sample|BACKGROUND|INTRODUCTION|OBJECTIVES?|AIMS?|PURPOSE|METHODS?|RESULTS|FINDINGS|DISCUSSION|CONCLUSIONS?|IMPORTANCE|SIGNIFICANCE|ABSTRACT)(?=[{_UP}][{_LOW}]|[AI] )")
+GLUED_HEADING_CAPS_RE = re.compile(rf"(^|[.!?)\]] ?)(Background|Introduction|Objectives?|Aims?|Purpose|Methods?|Results|Findings|Discussion|Conclusions?)(?=[{_UP}]{{2,}}[ -])")
+GLUED_SENTENCE_RE = re.compile(rf"""((?:^|[ (\["“])(?:[{_LOW}][{_LOW}{_UP}'’-]*[{_LOW}]{{2}}|[{_UP}][{_LOW}{_UP}'’-]{{4,}}[{_LOW}]{{2}}|[0-9]{{2,}})|[)\]%])([.?!])(?=[{_UP}][{_LOW}]+(?:[ ,:;'’/)-]|[.] |[.]?$)|[AIÀÉÓ] |[LDC]['’][{_UP}{_LOW}]|[{_UP}]{{4,}}[ :])""")
+PAPER_SOURCES = ("pubmed", "openalex", "doaj", "arxiv")
+
+
+def with_sentence_spaces(s):
+    """The abstract with a space where a section name or a sentence ran into the next one; a text without one comes back unchanged."""
+    def spaced(m):
+        return (m[1] + " " if m[1] and not m[1].endswith(" ") else m[1]) + m[2] + " "
+    s = GLUED_HEADING_CAPS_RE.sub(spaced, GLUED_HEADING_RE.sub(spaced, str(s or "")))
+    return GLUED_SENTENCE_RE.sub(r"\1\2 ", s)
+
+
 def with_text_cleaned(a):
     """The atom with the ingester's clean() applied to its title, summary and content (without_invisibles, then
     whitespace collapsed), and the extract rule of its source (without_file_names for wikinews, with the dateline
     then stripped from a body the rule changed; without_doubled_formulas for doaj; without_escaped_newlines for
-    openalex; then without_abstract_label on the summary and content of both); the same dict when nothing changes."""
+    openalex; then with_sentence_spaces on the summary and content of every paper source and without_abstract_label
+    on those of doaj and openalex); the same dict when nothing changes."""
     source = a.get("source") or a.get("source_slug")
     out = None
     for f in ("title", "summary", "content"):
@@ -585,6 +605,8 @@ def with_text_cleaned(a):
             c = without_doubled_formulas(c)
         elif source == "openalex":
             c = without_escaped_newlines(c)
+        if source in PAPER_SOURCES and f != "title":
+            c = with_sentence_spaces(c)
         if source in ("doaj", "openalex") and f != "title":
             c = without_abstract_label(c)
         if c != v:
