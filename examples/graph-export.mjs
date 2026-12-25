@@ -9,7 +9,21 @@ const URL = 'https://bfldflbkebyapfagsxnr.supabase.co/rest/v1/rpc/';
 const ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJmbGRmbGJrZWJ5YXBmYWdzeG5yIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQ3Mjc2MzksImV4cCI6MjA5MDMwMzYzOX0.fi5Kvn9CoikPFJ4RkUnJ2hmAGUVGXFkeT00DfjxLuQQ'; // public read key
 const call = async (fn, body) => (await fetch(URL + fn, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: ANON, Authorization: 'Bearer ' + ANON }, body: JSON.stringify(body) })).json();
 
-async function page(fn, key, limit) { const out = []; let after = '1970-01-01'; for (;;) { const r = await call(fn, { p_after: after, p_limit: limit }); out.push(...r[key]); if (!r.next_after || r[key].length < limit) break; after = r.next_after; } return out; }
+/** Every row of a paged export. Rows written together share one created_at, and a full page can end in the middle of such
+ *  a group, so the last group of a full page is left for the next page, which starts just before it. Until sql/040 runs
+ *  on the server, asking for "newer than next_after" instead skips the rest of the group (402 of 283,882 links on 25 December 2026). */
+export async function page(fn, key, limit, ask = call) {
+  const out = []; let after = '1970-01-01';
+  for (;;) {
+    const r = await ask(fn, { p_after: after, p_limit: limit });
+    const rows = r[key];
+    if (!r.next_after || rows.length < limit) { out.push(...rows); return out; }
+    const whole = rows.filter(x => x.created_at !== r.next_after);
+    out.push(...(whole.length ? whole : rows));
+    after = whole.length ? whole[whole.length - 1].created_at : r.next_after;
+  }
+}
+if (process.argv[1]?.endsWith('graph-export.mjs')) {
 const atoms = await page('olo_export', 'atoms', 500), links = await page('olo_links_export', 'links', 2000);
 const fmt = process.argv[2] || 'json';
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -20,3 +34,4 @@ if (fmt === 'graphml') {
   g.push('</graph></graphml>'); process.stdout.write(g.join('\n'));
 } else process.stdout.write(JSON.stringify({ atoms, links, licence: 'Compilation CC BY-SA 4.0; each atom under its own licence' }));
 console.error(`${atoms.length} atoms, ${links.length} links`);
+}

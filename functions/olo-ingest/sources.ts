@@ -2,7 +2,7 @@
 // search URLs the gap filler uses. No I/O here, so `deno test tests/` covers
 // them without the network. index.ts does the fetching.
 
-import { clean, delatex, joinParts, isAccessNotice, withoutAbstractLabel, withoutBrokenWikiLinks, withoutEscapedNewlines, withoutFileNames, withoutFootnoteMarks, withoutMaintenanceTags } from './text.ts';
+import { clean, delatex, joinParts, isAccessNotice, withoutAbstractLabel, withoutBrokenWikiLinks, withoutEscapedNewlines, withoutFileNames, withoutFootnoteMarks, withoutMaintenanceTags, withSentenceSpaces } from './text.ts';
 import { openLicence } from './licence.ts';
 
 export type Candidate = {
@@ -400,7 +400,7 @@ export function archiveCandidates(docs: any[]): Candidate[] {
 export function arxivCandidates(xml: string): Candidate[] {
   const out: Candidate[] = [];
   for (const m of String(xml || '').matchAll(/<entry>([\s\S]*?)<\/entry>/g)) {
-    const e = m[1]; const id = (e.match(/<id>(.*?)<\/id>/) || [])[1]; const title = clean(delatex((e.match(/<title>([\s\S]*?)<\/title>/) || [])[1])); const abs = clean(delatex((e.match(/<summary>([\s\S]*?)<\/summary>/) || [])[1]));
+    const e = m[1]; const id = (e.match(/<id>(.*?)<\/id>/) || [])[1]; const title = clean(delatex((e.match(/<title>([\s\S]*?)<\/title>/) || [])[1])); const abs = withSentenceSpaces(clean(delatex((e.match(/<summary>([\s\S]*?)<\/summary>/) || [])[1])));
     const authors = Array.from(e.matchAll(/<name>(.*?)<\/name>/g)).map(x => clean(x[1])); const pub = (e.match(/<published>(.*?)<\/published>/) || [])[1];
     const doi = bareDoi((e.match(/<arxiv:doi[^>]*>(.*?)<\/arxiv:doi>/) || [])[1]);
     if (!id || !title || abs.length < 100) continue;
@@ -437,7 +437,7 @@ export function arxivFeedCandidates(xml: string): (Candidate & { announce?: stri
     const rawId = (e.match(/<id>(.*?)<\/id>/) || [])[1] || '';
     const id = rawId.replace(/^oai:arXiv\.org:/i, '').replace(/^https?:\/\/arxiv\.org\/abs\//, '').trim();
     const title = clean(delatex((e.match(/<title>([\s\S]*?)<\/title>/) || [])[1]));
-    const abs = clean(delatex(((e.match(/<summary>([\s\S]*?)<\/summary>/) || [])[1] || '').replace(ARXIV_FEED_PREFIX_RE, '')));
+    const abs = withSentenceSpaces(clean(delatex(((e.match(/<summary>([\s\S]*?)<\/summary>/) || [])[1] || '').replace(ARXIV_FEED_PREFIX_RE, ''))));
     const creators = (e.match(/<dc:creator>([\s\S]*?)<\/dc:creator>/) || [])[1] || '';
     const authors = clean(creators).replace(/\s*\([^()]*(?:\([^()]*\)[^()]*)*\)/g, '').split(/\s*,\s*/).map(a => a.trim()).filter(Boolean);
     const pub = (e.match(/<published>(.*?)<\/published>/) || [])[1];
@@ -496,7 +496,7 @@ export function arxivOaiCandidates(xml: string): Candidate[] {
     const ver = versions.length ? versions[versions.length - 1][1] : '';
     const firstDate = versions.length ? (versions[0][2].match(/<date>(.*?)<\/date>/) || [])[1] : undefined;
     const title = clean(delatex((e.match(/<title>([\s\S]*?)<\/title>/) || [])[1]));
-    const abs = clean(delatex((e.match(/<abstract>([\s\S]*?)<\/abstract>/) || [])[1]));
+    const abs = withSentenceSpaces(clean(delatex((e.match(/<abstract>([\s\S]*?)<\/abstract>/) || [])[1])));
     const line = clean(delatex((e.match(/<authors>([\s\S]*?)<\/authors>/) || [])[1]));
     const authors = line.replace(/\s*\([^()]*(?:\([^()]*\)[^()]*)*\)/g, '').split(/\s*,\s*|\s+and\s+/).map(a => a.trim()).filter(Boolean);
     const doi = bareDoi((e.match(/<doi>(.*?)<\/doi>/) || [])[1]);
@@ -637,7 +637,7 @@ export function pubmedCandidates(xml: string): Candidate[] {
   const out: Candidate[] = [];
   for (const m of String(xml || '').matchAll(/<PubmedArticle>([\s\S]*?)<\/PubmedArticle>/g)) {
     const a = m[1]; const pmid = (a.match(/<PMID[^>]*>(\d+)<\/PMID>/) || [])[1]; const title = clean((a.match(/<ArticleTitle>([\s\S]*?)<\/ArticleTitle>/) || [])[1]);
-    const abs = clean(Array.from(a.matchAll(/<AbstractText[^>]*>([\s\S]*?)<\/AbstractText>/g)).map(x => x[1]).join(' ')); const year = (a.match(/<PubDate>[\s\S]*?<Year>(\d{4})<\/Year>/) || [])[1];
+    const abs = withSentenceSpaces(clean(Array.from(a.matchAll(/<AbstractText[^>]*>([\s\S]*?)<\/AbstractText>/g)).map(x => x[1]).join(' '))); const year = (a.match(/<PubDate>[\s\S]*?<Year>(\d{4})<\/Year>/) || [])[1];
     // One <Author> element at a time, so an author without a ForeName (or a CollectiveName) is not paired with the next author's ForeName.
     const authors = Array.from(a.matchAll(/<Author\b[^>]*>([\s\S]*?)<\/Author>/g)).map(x => {
       const last = (x[1].match(/<LastName>(.*?)<\/LastName>/) || [])[1]; const fore = (x[1].match(/<ForeName>(.*?)<\/ForeName>/) || [])[1];
@@ -706,7 +706,7 @@ export function openalexAbstract(inv: any): string {
   // Physics abstracts come with their LaTeX ("$\\ensuremath{\\pi}\\ensuremath{\\pi}$ scattering", "$\\mathrm{HgTe}$"), 10 of the
   // 1,258 openalex atoms on the Commons of 18 December 2026, so they go through delatex as arXiv abstracts do.
   // The abstract's own heading ("Abstract The ...") goes too, 47 of the 1,441 openalex atoms on the Commons of 25 December 2026.
-  return withoutAbstractLabel(clean(delatex(withoutEscapedNewlines(words.filter(Boolean).join(' ')))));
+  return withoutAbstractLabel(withSentenceSpaces(clean(delatex(withoutEscapedNewlines(words.filter(Boolean).join(' '))))));
 }
 
 /** OpenAlex works -> candidates: open-access, not retracted, with an abstract; DOI kept for the retraction check. */

@@ -740,3 +740,23 @@ def test_without_abstract_label_mirrors_the_ingester():
     assert got["summary"] == "The study" and got["content"] == "The study. Published in X." and got["title"] == "Abstract Algebra Today"
     b = {"source": "wikipedia", "title": "Motion lines", "content": "Abstract line added to convey movement."}
     assert quality.with_text_cleaned(b) is b
+
+
+def test_with_sentence_spaces_mirrors_the_ingester():
+    # The same shapes as tests/text_test.ts (223 paper atoms on the live Commons of 25 December 2026).
+    w = quality.with_sentence_spaces
+    assert w("Sidik-Jonkman adjustment.ResultsFour independent cohorts") == "Sidik-Jonkman adjustment. Results Four independent cohorts"
+    assert w("mechanisms of action.MethodsESCC cell lines") == "mechanisms of action. Methods ESCC cell lines"
+    assert w("BackgroundDementia is common.") == "Background Dementia is common."
+    assert w("des règles européennes.L'Europe de la Convention") == "des règles européennes. L'Europe de la Convention"
+    assert w("a central result (p = 0.033).These results") == "a central result (p = 0.033). These results"
+    for t in ("Clinical.Trials.gov NCT03173144", "Character.AI and Presentations.AI, Canva", "p.F99S", "10.1002/14651858.CD003316 in", "2500 mg.L-1", "St.Petersburg in", "https://example.org/results.Final for", "METHODOLOGY A community study"):
+        assert w(t) == t
+    a = {"source": "pubmed", "title": "T.Results", "summary": "It ended.ResultsFour", "content": None}
+    got = quality.with_text_cleaned(a)
+    assert got["summary"] == "It ended. Results Four" and got["title"] == "T.Results"
+    # spaces first, then the heading: a fused heading only shows once it is apart
+    assert quality.with_text_cleaned({"source": "doaj", "title": "T", "content": "ABSTRACTNormalization is"})["content"] == "Normalization is"
+    # other sources are left alone
+    b = {"source": "wikinews", "title": "T", "content": "It ended.Results came"}
+    assert quality.with_text_cleaned(b) is b

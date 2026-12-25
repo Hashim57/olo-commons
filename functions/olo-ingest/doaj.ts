@@ -13,7 +13,7 @@
 // DOAJ's own metadata is CC BY-SA 4.0; the abstract stays under the open-access
 // licence of the article, which DOAJ requires every listed journal to state.
 
-import { clean, delatex, isAccessNotice, withoutAbstractLabel, withoutDoubledFormulas } from './text.ts';
+import { clean, delatex, isAccessNotice, withoutAbstractLabel, withoutDoubledFormulas, withSentenceSpaces } from './text.ts';
 import { bareDoi } from './sources.ts';
 
 export type DoajCandidate = { external_id?: string; url: string; title: string; summary?: string; content?: string; authors?: string[]; published_at?: string; licence?: string; lang?: string; doi?: string };
@@ -39,7 +39,7 @@ export function doajCandidate(rec: any): DoajCandidate | null {
   // is read as arXiv abstracts are.
   // The abstract's own heading ("Abstract The ...", "RESUMEN : En ...") goes last, 86 of the 612 doaj atoms on the Commons
   // of 25 December 2026. A library's access notice in place of an abstract (isAccessNotice) is refused before the journal and keywords are added.
-  const abs = withoutAbstractLabel(clean(delatex(withoutDoubledFormulas(clean(b.abstract)))));
+  const abs = withoutAbstractLabel(withSentenceSpaces(clean(delatex(withoutDoubledFormulas(clean(b.abstract))))));
   if (!title || abs.length < 150 || isAccessNotice(abs)) return null;
   const ids: any[] = Array.isArray(b.identifier) ? b.identifier : [];
   const doi = bareDoi(ids.find((x) => String(x?.type || '').toLowerCase() === 'doi')?.id);
