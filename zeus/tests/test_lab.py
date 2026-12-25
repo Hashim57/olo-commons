@@ -62,7 +62,7 @@ def test_next_takes_the_first_unfinished_entry_that_fits_then_repeats_with_a_new
 def test_train_args_are_what_train_mlx_reads():
     args = lab.train_args(lab.next_experiment(plan(), [], 16))
     assert args[:2] == ["--base", "mlx-community/Qwen2.5-1.5B-Instruct-4bit"]
-    assert args[args.index("--lr") + 1] == "1e-05" and args[-2:] == ["--seed", "0"]
+    assert args[args.index("--lr") + 1] == "1e-05" and args[-3:] == ["--seed", "0", "--skip-over-length"]
 
 
 def test_bad_plan_values_are_refused_before_they_reach_a_command_line():
@@ -168,3 +168,22 @@ def test_cli_next_and_gate(tmp_path, capsys):
     assert lines[0] == "qwen15-baseline" and lines[1].startswith("mlx-community/") and lines[2] == "--base"
     assert json.loads(save.read_text())["seed"] == 0
     assert lab.main(["gate", "--pmset", BATTERY, "--idle-ns", HOUR_NS, "--free-kb", PLENTY, "--hour", "2"]) == 3
+
+
+def test_now_skips_hours_idle_and_once_a_day_but_not_power_or_disk():
+    busy = str(10 * 10**9)
+    assert lab.gate(AC, busy, PLENTY, 14, "2026-12-26", "2026-12-26", now=True) == (True, "ok")
+    assert lab.gate(BATTERY, busy, PLENTY, 14, "", "2026-12-26", now=True) == (False, "on battery")
+    assert lab.gate(AC, busy, str(5 * 1048576), 14, "", "2026-12-26", now=True)[1].startswith("only 5 GB free")
+    assert lab.main(["gate", "--pmset", AC, "--idle-ns", busy, "--free-kb", PLENTY, "--hour", "14", "--now"]) == 0
+
+
+def test_a_small_mac_gets_batch_1_and_shorter_examples():
+    # 25 December 2026: the 0.5B model at batch 2 and 3,072 tokens was killed by macOS on an 8 GB M2.
+    e = lab.next_experiment(plan(), [], 8)
+    assert e["name"] == "qwen05-baseline" and e["batch_size"] == 1 and e["max_seq_length"] == 1536
+    args = lab.train_args(e)
+    assert args[args.index("--batch-size") + 1] == "1" and args[args.index("--max-seq-length") + 1] == "1536"
+    big = lab.next_experiment(plan(), [], 32)
+    assert big["batch_size"] == 2 and big["max_seq_length"] == 3072
+    assert lab.next_experiment(plan(), [e["name"]], 8)["name"] == "qwen05-layers24"

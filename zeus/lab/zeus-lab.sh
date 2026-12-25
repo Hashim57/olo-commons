@@ -14,6 +14,8 @@
 #
 # Releases are made in the cloud (zeus/cloud/). Nothing here changes STATUS.md, BEST.json or the scorecard.
 # Settings: KEY=value lines in ~/zeus-lab/config (see README.md). Logs: ~/zeus-lab/lab.log, run.log.
+# Run by hand now, whatever the hour and even if a run already happened today:  bash zeus-lab.sh --now
+# (still needs mains power and free disk; it does not pause while you use the Mac, because you started it).
 # The whole script is one function so a `git reset` of this file mid-run cannot change what is running.
 main() {
   set -uo pipefail
@@ -26,6 +28,8 @@ main() {
   export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
   export HF_HOME="$LAB/hf-cache"
   [ -f "$LAB/.zeus-lab" ] || { echo "not installed: run zeus/lab/install.sh first"; return 1; }
+  NOW=0
+  [ "${1:-}" = "--now" ] && NOW=1
 
   HOURS="0-7"; MIN_IDLE_MIN=15; MIN_FREE_GB=20; MAX_MINUTES=150; PAUSE_WHEN_ACTIVE=1
   if [ -f "$LAB/config" ]; then
@@ -37,12 +41,12 @@ main() {
     done < "$LAB/config"
   fi
 
-  log() { printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" >> "$LOG"; }
+  log() { printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" >> "$LOG"; [ "$NOW" = 1 ] && printf '%s\n' "$*"; return 0; }
   idle_ns() { ioreg -c IOHIDSystem 2>/dev/null | awk '/HIDIdleTime/ {print $NF; exit}'; }
   on_ac() { pmset -g batt 2>/dev/null | grep -q "'AC Power'"; }
 
   # One instance at a time; a lock older than 10 hours is stale.
-  if [ -e "$LOCK" ] && [ -n "$(find "$LOCK" -mmin -600 2>/dev/null)" ]; then return 0; fi
+  if [ -e "$LOCK" ] && [ -n "$(find "$LOCK" -mmin -600 2>/dev/null)" ]; then [ "$NOW" = 1 ] && echo "a lab run is already going (lock $LOCK)"; return 0; fi
   echo $$ > "$LOCK"
   KEEP_BASE=""; RAN=0
   finish() {
@@ -61,10 +65,30 @@ main() {
   cd "$REPO" || return 1
   [ -f zeus/lab/lab.py ] || { log "this clone has no zeus/lab yet"; return 0; }
 
+  # A result that could not be pushed last time (no network at the end of a run) goes up as soon as it can,
+  # even on a day with no new run. Local check first, so this touches the network only when something waits.
+  push_results() {
+    local i
+    for i in 1 2 3; do
+      git -C "$RESULTS" push -q origin lab >> "$LOG" 2>&1 && { log "results pushed to the lab branch"; return 0; }
+      sleep 60
+    done
+    log "push failed three times; the result stays in $RESULTS and goes up with the next call"
+    return 1
+  }
+  if [ -d "$RESULTS/.git" ] && [ -n "$(git -C "$RESULTS" log --oneline -1 2>/dev/null)" ]; then
+    if ! git -C "$RESULTS" rev-parse -q --verify refs/remotes/origin/lab > /dev/null \
+       || [ -n "$(git -C "$RESULTS" log --oneline refs/remotes/origin/lab..HEAD 2>/dev/null)" ]; then
+      push_results && git -C "$RESULTS" fetch -q origin lab > /dev/null 2>&1
+    fi
+  fi
+
   # Cheap checks first, so the usual every-30-minutes call costs nothing and touches no network.
+  NOWFLAG=""; [ "$NOW" = 1 ] && NOWFLAG="--now"
   reason="$(python3 zeus/lab/lab.py gate --pmset "$(pmset -g batt 2>/dev/null)" --idle-ns "$(idle_ns)" \
     --free-kb "$(df -k "$LAB" | awk 'NR==2 {print $4}')" --hour "$(date +%H | sed 's/^0//')" --last-run "$LAB/last-run" \
-    --hours "$HOURS" --min-idle-min "$MIN_IDLE_MIN" --min-free-gb "$MIN_FREE_GB")" || { return 0; }
+    --hours "$HOURS" --min-idle-min "$MIN_IDLE_MIN" --min-free-gb "$MIN_FREE_GB" $NOWFLAG)" || { [ "$NOW" = 1 ] && echo "not starting: $reason"; return 0; }
+  [ "$NOW" = 1 ] && PAUSE_WHEN_ACTIVE=0
 
   git fetch -q --depth 1 origin main >> "$LOG" 2>&1 || { log "fetch failed (offline?)"; return 0; }
   git reset -q --hard FETCH_HEAD >> "$LOG" 2>&1 || { log "could not move to the fetched main"; return 0; }
@@ -93,7 +117,7 @@ main() {
   OUT="zeus/out/lab-$NAME"
   date +%F > "$LAB/last-run"
   RAN=1
-  log "starting $NAME on $CHIP, ${MEM_GB} GB, main at $COMMIT"
+  log "starting $NAME on $CHIP, ${MEM_GB} GB, main at $COMMIT$([ "$NOW" = 1 ] && echo ", started by hand")"
 
   STATUS="failed"; PAUSED_MIN=0
   : > "$LAB/run.log"
@@ -143,7 +167,7 @@ main() {
     --dest "$RESULTS/results" --chip "$CHIP" --mem-gb "$MEM_GB" --commit "$COMMIT" --paused-min "$PAUSED_MIN" --log "$LAB/run.log")"
   log "$NAME finished: $STATUS ($FILE)"
   if git -C "$RESULTS" add -A && git -C "$RESULTS" -c user.name="zeus-lab" -c user.email="zeus-lab@heliusnetwork.app" commit -q -m "lab: $NAME $STATUS"; then
-    git -C "$RESULTS" push -q origin lab >> "$LOG" 2>&1 || log "push failed; the result stays in $RESULTS and goes up with the next run"
+    push_results
   fi
   return 0
 }
