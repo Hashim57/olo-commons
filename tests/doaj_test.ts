@@ -77,3 +77,11 @@ Deno.test('the search URL encodes the query in the path and keeps page * pageSiz
   assertEquals(doajSearchUrl(DOAJ_API + '/', 'climate change', 30, 4), 'https://doaj.org/api/search/articles/climate%20change?page=4&pageSize=30');
   assertEquals(doajSearchUrl(DOAJ_API, 'x', 300, 50), 'https://doaj.org/api/search/articles/x?page=10&pageSize=100');
 });
+
+Deno.test('doajCandidate: the abstract loses its heading, and a rights notice in place of an abstract is refused', () => {
+  // 86 doaj atoms on the Commons of 25 December 2026 opened with "Abstract", "ABSTRACT", "RESUMEN :" and the like.
+  const c = doajCandidate(rec({}, { abstract: 'Abstract ' + ABSTRACT }))!;
+  assertEquals(c.summary, ABSTRACT.slice(0, 600));
+  assert(c.content!.startsWith('Coral reefs along'));
+  assertEquals(doajCandidate(rec({}, { abstract: "L'accès aux archives de la revue « Rendiconti del Seminario Matematico della Università di Padova » (http://rendiconti.math.unipd.it/)implique l'accord avec les conditions générales d'utilisation (http://www.numdam.org/conditions).Toute utilisation commerciale ou impression systématique est constitutive d'une infraction pénale. Toute copie ou impression de ce fichier doit contenir la présente mention de copyright." })), null);
+});

@@ -261,7 +261,11 @@ export function isLinkNotice(body: unknown): boolean {
 export const RIGHTS_MAX_WORDS = 60; // a body with more words than this says something beyond its legal standing
 
 /** The words of a sentence about an item's legal standing or the origin of its record, not about the item. */
-export const RIGHTS_RE = /\b(?:public domain|copyright(?:ed)?|all rights reserved|no known (?:copyright )?restrictions|metadata|crossref|source url|full record)\b/i;
+// The French terms (25 December 2026): one openalex atom's whole abstract was the Numdam library's notice ("L'accès aux
+// archives de la revue ... implique l'accord avec les conditions générales d'utilisation ... Toute utilisation commerciale
+// ou impression systématique est constitutive d'une infraction pénale. Toute copie ... doit contenir la présente mention de
+// copyright."), which says nothing about the paper; no other atom of the whole Commons matches the wider rule.
+export const RIGHTS_RE = /\b(?:public domain|copyright(?:ed)?|all rights reserved|no known (?:copyright )?restrictions|metadata|crossref|source url|full record)\b|conditions générales d.utilisation|infraction pénale|tous droits réservés/i;
 
 /**
  * True when a body is a rights notice, not a description: every sentence says
@@ -282,6 +286,20 @@ export function isRightsNotice(body: unknown): boolean {
   if (!b || words(b).length > RIGHTS_MAX_WORDS) return false;
   const sentences = b.split(/[.!?]\s+/).map(s => s.trim()).filter(Boolean);
   return sentences.length > 0 && sentences.every(s => RIGHTS_RE.test(s));
+}
+
+/** A notice that sends the reader to a library's terms of use ("conditions générales d'utilisation", "terms of use"). */
+export const TERMS_OF_USE_RE = /conditions générales d.utilisation|\bterms (?:and conditions )?of use\b/i;
+
+/**
+ * True when a paper's abstract is a library's access notice and nothing else: a rights notice (isRightsNotice) that
+ * points to terms of use. Narrower than isRightsNotice on purpose: a short real abstract can be one sentence about
+ * metadata or copyright and read as a rights notice, while an abstract that is all legal standing and also points to
+ * a library's terms of use is the notice itself. Used for doaj and openalex abstracts before "Published in ..." is
+ * added to the content (with that sentence the body no longer reads as a notice, so isStub lets it through).
+ */
+export function isAccessNotice(abstract: unknown): boolean {
+  return isRightsNotice(abstract) && TERMS_OF_USE_RE.test(String(abstract ?? ''));
 }
 
 /** An email address anywhere in a text (EMAIL_RE in zeus/quality.py). */
@@ -825,6 +843,21 @@ export const ESCAPED_NEWLINE_RE = /\\n(?![a-zA-Z])|\\n(?=[a-zA-Z])(?!(?:abla|eq|
 /** The text with its written-out line breaks ("\n") turned into spaces; a text without them comes back unchanged. */
 export function withoutEscapedNewlines(s: unknown): string {
   return String(s ?? '').replace(ESCAPED_NEWLINE_RE, ' ');
+}
+
+/**
+ * A paper abstract's own heading, fused to its first sentence: "Abstract The focal ratio degradation...", "RESUMEN : En
+ * este artículo...", "Summary: Pancreatic cancer...". 133 of the 2,053 doaj and openalex atoms on the Commons of
+ * 25 December 2026 opened with one (86 doaj, 47 openalex), and a claim checked against such a passage quotes the heading
+ * as if it were part of the first sentence. Only at the very start, and only before a capital, a digit or an opening
+ * bracket or quote, so a sentence that begins "Abstract algebra" or "Summary statistics" is left as it is. A structured
+ * abstract's own section names ("Background", "METHODS:") are not headings of the whole text and stay.
+ */
+export const ABSTRACT_LABEL_RE = /^(?:Abstract|ABSTRACT|Summary|SUMMARY|Resumo|RESUMO|Resumen|RESUMEN|Résumé|RÉSUMÉ)\s*[:.]?\s+(?=[A-ZÀ-ÖØ-Þ0-9(«"“])/;
+
+/** An abstract without the heading in front of it; a text without one comes back unchanged. */
+export function withoutAbstractLabel(s: unknown): string {
+  return String(s ?? '').replace(ABSTRACT_LABEL_RE, '');
 }
 
 // LaTeX commands that are safe to replace by a plain-text spelling. Anything

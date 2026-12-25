@@ -724,3 +724,19 @@ def test_without_escaped_newlines_mirrors_the_openalex_rule():
     # Other sources keep their text: only OpenAlex sends the written-out breaks.
     b = {"source": "arxiv", "title": "T", "content": "a \\nbranch"}
     assert quality.with_text_cleaned(b) is b
+
+
+def test_without_abstract_label_mirrors_the_ingester():
+    # Shapes the live Commons held on 25 December 2026 (133 doaj and openalex atoms), and sentences that are not headings.
+    w = quality.without_abstract_label
+    assert w("Abstract The focal ratio degradation") == "The focal ratio degradation"
+    assert w("RESUMEN : En este artículo") == "En este artículo"
+    assert w("Résumé Si la nomination") == "Si la nomination"
+    assert w("Abstract algebra studies groups.") == "Abstract algebra studies groups."
+    assert w("Summary statistics are reported.") == "Summary statistics are reported."
+    assert w("Resumo: o presente estudo") == "Resumo: o presente estudo"
+    a = {"source": "doaj", "title": "Abstract Algebra Today", "summary": "Abstract The study", "content": "ABSTRACT: The study. Published in X."}
+    got = quality.with_text_cleaned(a)
+    assert got["summary"] == "The study" and got["content"] == "The study. Published in X." and got["title"] == "Abstract Algebra Today"
+    b = {"source": "wikipedia", "title": "Motion lines", "content": "Abstract line added to convey movement."}
+    assert quality.with_text_cleaned(b) is b
