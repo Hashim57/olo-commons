@@ -654,6 +654,29 @@ def test_with_text_cleaned_applies_each_extract_rule_to_its_own_source_only():
     assert quality.with_text_cleaned(arxiv) is arxiv
 
 
+
+def test_cap_text_mirrors_the_ingester_and_recap_mends_a_field_stored_at_the_cap():
+    body = "Titers were determined using the Reed-Muench method. " * 150 + "Results improved diagnosis of avian influenza virus by RT-PCR. Journal of Virological Methods 2023."
+    old = body[:8000]
+    assert old.endswith("Journa") or old[-1].isalnum()
+    cut = quality.cap_text(body, 8000)
+    assert len(cut) <= 8000 and cut[-1] in ".!?" and body.startswith(cut)
+    # a field stored at the cap gets the same text its original would have (the cases of tests/text_test.ts)
+    assert quality.recap(old, 8000) == cut
+    assert quality.recap("short text", 8000) == "short text"
+    assert quality.cap_text('He said "it is done." Then the meeting went on for hours', 40) == 'He said "it is done."'
+    assert quality.cap_text("The value was 3.14 and the other value was 2.71 in every one of the trials", 52) == "The value was 3.14 and the other value was 2.71 in"
+    assert quality.cap_text("DS: Do you use it? JB: Really? I will use it in traffic. DS: D", 60) == "DS: Do you use it? JB: Really? I will use it in traffic."
+    assert quality.cap_text("x" * 20, 8) == "x" * 8
+    # the cap counts UTF-16 units, as JavaScript does: an astral character is two
+    assert quality.cap_text("\U0001d4d0" * 3 + " tail words here", 6) == "\U0001d4d0" * 3
+    # with_text_cleaned applies it to title and content of every source, never to a summary
+    a = {"id": "c1", "source": "data_gov", "title": "T", "summary": old[:900], "content": old}
+    c = quality.with_text_cleaned(a)
+    assert c["content"] == cut and c["summary"] == old[:900]
+    b = {"id": "c2", "source": "wikipedia", "title": "T", "summary": "S", "content": body[:7000]}
+    assert quality.with_text_cleaned(b) is b
+
 VOLUME_LISTS = [
     # the five on the live Commons of 16 December 2026, all archive_org (the same cases as tests/text_test.ts)
     "v. 1. A-Hezekiah -- v. 2. Hi-Rossini -- v. 3. Rossmann-Zwyssig -- v. 4. Supplement Special edition Issued in 13 parts, 1908-16",

@@ -554,11 +554,49 @@ def without_escaped_newlines(s):
     return " ".join(ESCAPED_NEWLINE_RE.sub(" ", str(s or "")).split())
 
 
+# functions/olo-ingest/text.ts, capText (25 December 2026): the ingester cut title (300) and content (8,000) with a
+# bare slice, counted in UTF-16 units, so 44 atoms of the 25 Dec live Commons stopped wherever the count ran out, 33
+# of them inside a word ("... by RT-PCR. Journa"). capText ends a long text after its last sentence end within the
+# cap when that keeps at least half of it, otherwise at the last space. sql/039 rewrites the stored ones; until it has
+# run, and in any older snapshot, recap() gives a field stored at the cap the text the Commons will hold.
+CAP_SENTENCE_RE = re.compile(r"[.!?\u2026][\"'\u201d\u2019\u00bb)\]]*(?=\s)")
+CAP_SENTENCE_SHARE = 0.5
+TITLE_CAP, CONTENT_CAP = 300, 8000
+
+
+def _utf16_len(s):
+    return len(s.encode("utf-16-le", "surrogatepass")) // 2
+
+
+def cap_text(s, max_units):
+    """capText in text.ts: s cut to at most max_units UTF-16 units at a sentence end or a word boundary."""
+    s = str(s or "")
+    if max_units <= 0:
+        return ""
+    if _utf16_len(s) <= max_units:
+        return s
+    head = s.encode("utf-16-le", "surrogatepass")[: 2 * max_units].decode("utf-16-le", "ignore")
+    end = -1
+    for m in CAP_SENTENCE_RE.finditer(head):
+        end = m.end()
+    if end >= 0 and _utf16_len(head[:end]) >= max_units * CAP_SENTENCE_SHARE:
+        return head[:end]
+    sp = head.rfind(" ")
+    return (head[:sp] if sp > 0 else head).rstrip()
+
+
+def recap(stored, max_units):
+    """What capText gives a field stored cut at exactly max_units (one more character lets it read the cut as a cut)."""
+    stored = str(stored or "")
+    return cap_text(stored + "x", max_units) if _utf16_len(stored) >= max_units else stored
+
+
 def with_text_cleaned(a):
     """The atom with the ingester's clean() applied to its title, summary and content (without_invisibles, then
     whitespace collapsed), and the extract rule of its source (without_file_names for wikinews, with the dateline
     then stripped from a body the rule changed; without_doubled_formulas for doaj; without_escaped_newlines for
-    openalex); the same dict when nothing changes."""
+    openalex), and a title or content stored cut at the ingester's cap cut again where capText cuts (recap); the same
+    dict when nothing changes."""
     source = a.get("source") or a.get("source_slug")
     out = None
     for f in ("title", "summary", "content"):
@@ -575,6 +613,10 @@ def with_text_cleaned(a):
             c = without_doubled_formulas(c)
         elif source == "openalex":
             c = without_escaped_newlines(c)
+        if f == "title":
+            c = recap(c, TITLE_CAP)
+        elif f == "content":
+            c = recap(c, CONTENT_CAP)
         if c != v:
             out = dict(a) if out is None else out
             out[f] = c
