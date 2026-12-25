@@ -39,6 +39,14 @@ bash zeus/lab/uninstall.sh      # stops it; add --delete-data to remove ~/zeus-l
 
 Results are pushed with the GitHub sign-in stored in the Mac's keychain; the installer prints the one command that stores it. No secret is written by the lab.
 
+To run one now, whatever the hour and even if a run already happened today, first bring the lab's clone up to date and then start it by hand (it still needs mains power and free disk, and it does not pause while you use the Mac, because you started it):
+
+```
+cd ~/zeus-lab/olo-commons && git fetch -q --depth 1 origin main && git reset -q --hard FETCH_HEAD && bash zeus/lab/zeus-lab.sh --now
+```
+
+On a Mac with less than 12 GB of memory every experiment runs with batch size 1 and at most 1,536 tokens, and rows longer than that are left out rather than cut (the trainer's `--skip-over-length`). The first run, on an 8 GB M2 on 25 December 2026, was killed by macOS at batch 2 and 3,072 tokens. A result that could not be uploaded (no network at the end of a run) is pushed at the next call, tried three times a minute apart.
+
 Settings are `KEY=value` lines in `~/zeus-lab/config`: `HOURS` (for example `0-7` or `22-6`), `MIN_IDLE_MIN`, `MIN_FREE_GB`, `MAX_MINUTES`, `PAUSE_WHEN_ACTIVE` (1 or 0). Logs: `~/zeus-lab/lab.log` (one line per event) and `~/zeus-lab/run.log` (the last run).
 
 The lab runs the code on `main`, from its own clone. That is the same trust as the cloud workflow: whatever is merged to `main` is what runs.

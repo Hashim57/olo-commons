@@ -32,7 +32,15 @@ from train_lora import SYSTEM, render_user, render_answer  # noqa: E402
 from eval import parse, evidence_ok, LABELS, score  # noqa: E402
 
 
-def to_mlx(data_dir, out_dir, fold=False):
+# About three characters of the rendered example per token, a little under the tokenizers' average, so a row this
+# check keeps fits --max-seq-length with room to spare.
+CHARS_PER_TOKEN = 3
+
+
+def to_mlx(data_dir, out_dir, fold=False, max_chars=0):
+    """Write mlx_lm's train, valid and test files. With max_chars, a row whose messages are longer than that is left
+    out (counted as dropped_long) instead of being cut by mlx_lm at --max-seq-length, which would cut the answer at
+    the end and train the model on a prompt with no label. 0 keeps every row, as before."""
     os.makedirs(out_dir, exist_ok=True)
     # hand-written gold and imported open corpora train alongside the Commons examples; never in valid
     extra = []
@@ -41,6 +49,7 @@ def to_mlx(data_dir, out_dir, fold=False):
         if os.path.isdir(d):
             extra += [os.path.join(d, p) for p in sorted(os.listdir(d)) if p.endswith(".jsonl") and not p.endswith("-eval.jsonl")]
     counts = {}
+    dropped = 0
     for split, files in (("train", [os.path.join(data_dir, "train.jsonl")] + extra), ("valid", [os.path.join(data_dir, "eval.jsonl")])):
         n = 0
         with open(os.path.join(out_dir, f"{split}.jsonl"), "w") as w:
@@ -53,9 +62,15 @@ def to_mlx(data_dir, out_dir, fold=False):
                         continue
                     ex = json.loads(line)
                     msgs = prompt_messages(ex, fold) + [{"role": "assistant", "content": render_answer(ex)}]
-                    w.write(json.dumps({"messages": msgs}, ensure_ascii=False) + "\n")
+                    row = json.dumps({"messages": msgs}, ensure_ascii=False)
+                    if max_chars and len(row) > max_chars:
+                        dropped += 1
+                        continue
+                    w.write(row + "\n")
                     n += 1
         counts[split] = n
+    if max_chars:
+        counts["dropped_long"] = dropped
     # mlx_lm wants a test split too; reuse valid
     import shutil
     shutil.copy(os.path.join(out_dir, "valid.jsonl"), os.path.join(out_dir, "test.jsonl"))
@@ -103,11 +118,13 @@ def main():
     ap.add_argument("--lora-rank", type=int, default=0, help="0 keeps mlx_lm's default LoRA config")
     ap.add_argument("--lora-keys", default="")
     ap.add_argument("--lora-scale", type=float, default=20.0)
+    ap.add_argument("--skip-over-length", action="store_true",
+                    help="leave out rows longer than --max-seq-length (about 3 characters a token) instead of letting mlx_lm cut off their answers")
     ap.add_argument("--seed", type=int, default=None, help="passed to mlx_lm.lora; left out when not given, so mlx_lm keeps its own default")
     args = ap.parse_args()
 
     mlx_dir = os.path.join(args.data, "mlx")
-    counts = to_mlx(args.data, mlx_dir, fold=folds(args.base))
+    counts = to_mlx(args.data, mlx_dir, fold=folds(args.base), max_chars=args.max_seq_length * CHARS_PER_TOKEN if args.skip_over_length else 0)
     lora_config = None
     if args.lora_rank:
         lora_config = os.path.join(mlx_dir, "lora_config.yaml")

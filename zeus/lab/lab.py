@@ -56,17 +56,18 @@ def in_hours(hour, window):
     return hour >= start or hour < end
 
 
-def gate(pmset_text, idle_ns, free_kb, hour, last_run, today, hours="0-7", min_idle_min=15, min_free_gb=20):
+def gate(pmset_text, idle_ns, free_kb, hour, last_run, today, hours="0-7", min_idle_min=15, min_free_gb=20, now=False):
     """(ok, reason). A run starts only on mains power, in the allowed hours, after the Mac has been left
-    alone for a while, with room on the disk, and at most once a day."""
-    if last_run == today:
+    alone for a while, with room on the disk, and at most once a day. now=True is a run the person started by
+    hand (zeus-lab.sh --now): the hours, idle time and once-a-day rule are skipped, mains power and disk are not."""
+    if not now and last_run == today:
         return False, "already ran today"
-    if not in_hours(hour, hours):
+    if not now and not in_hours(hour, hours):
         return False, f"outside the allowed hours ({hours})"
     if not on_ac_power(pmset_text):
         return False, "on battery"
     idle_min = idle_seconds(idle_ns) / 60
-    if idle_min < min_idle_min:
+    if not now and idle_min < min_idle_min:
         return False, f"the Mac is in use (idle {idle_min:.0f} min, need {min_idle_min})"
     free_gb = int(free_kb or 0) / 1048576
     if free_gb < min_free_gb:
@@ -108,6 +109,22 @@ def done_names(results_dir):
     return names
 
 
+# Mac memory below which an experiment is made lighter (fit_to_memory). On 25 December 2026 the first lab run, the
+# 0.5B model at batch 2 and 3,072 tokens on an 8 GB M2, was killed by macOS (exit -9) while computing its first
+# validation loss, before any step was saved.
+SMALL_MEM_GB = 12
+SMALL_BATCH = 1
+SMALL_SEQ = 1536
+
+
+def fit_to_memory(e, mem_gb):
+    """An experiment made to fit this Mac: below SMALL_MEM_GB, batch size 1 and at most SMALL_SEQ tokens. The name
+    stays the same, so a recipe is still repeated per Mac; the recipe written in the result shows what ran."""
+    if mem_gb >= SMALL_MEM_GB:
+        return dict(e)
+    return dict(e, batch_size=min(e["batch_size"], SMALL_BATCH), max_seq_length=min(e["max_seq_length"], SMALL_SEQ))
+
+
 def next_experiment(plan, done, mem_gb):
     """The first plan entry this Mac has the memory for and has not finished. When every entry is done, the
     entries are repeated with a new seed ("qwen15-baseline-r2", seed 2), because one run says nothing about
@@ -119,19 +136,20 @@ def next_experiment(plan, done, mem_gb):
     done = set(done)
     for e in fits:
         if e["name"] not in done:
-            return dict(e, seed=0)
+            return fit_to_memory(dict(e, seed=0), mem_gb)
     for rep in range(2, 1000):
         for e in fits:
             name = f"{e['name']}-r{rep}"
             if name not in done:
-                return dict(e, name=name, seed=rep)
+                return fit_to_memory(dict(e, name=name, seed=rep), mem_gb)
     return None
 
 
 def train_args(e):
     """The arguments for zeus/train_mlx.py, one per line when printed."""
     return ["--base", e["base"], "--num-layers", str(e["num_layers"]), "--lr", repr(e["lr"]), "--iters", str(e["iters"]),
-            "--batch-size", str(e["batch_size"]), "--max-seq-length", str(e["max_seq_length"]), "--seed", str(e["seed"])]
+            "--batch-size", str(e["batch_size"]), "--max-seq-length", str(e["max_seq_length"]), "--seed", str(e["seed"]),
+            "--skip-over-length"]
 
 
 def read_json(path):
@@ -256,6 +274,7 @@ def main(argv=None):
     g.add_argument("--hours", default="0-7")
     g.add_argument("--min-idle-min", type=int, default=15)
     g.add_argument("--min-free-gb", type=int, default=20)
+    g.add_argument("--now", action="store_true", help="a run started by hand: skip the hours, idle time and once-a-day rule")
     n = sub.add_parser("next")
     n.add_argument("--plan", required=True)
     n.add_argument("--results", required=True)
@@ -283,7 +302,7 @@ def main(argv=None):
         if a.last_run and os.path.isfile(a.last_run):
             with open(a.last_run, encoding="utf-8") as f:
                 last = f.read().strip()
-        ok, reason = gate(a.pmset, a.idle_ns, a.free_kb, a.hour, last, today, a.hours, a.min_idle_min, a.min_free_gb)
+        ok, reason = gate(a.pmset, a.idle_ns, a.free_kb, a.hour, last, today, a.hours, a.min_idle_min, a.min_free_gb, a.now)
         print(reason)
         return 0 if ok else 3
     if a.cmd == "next":
