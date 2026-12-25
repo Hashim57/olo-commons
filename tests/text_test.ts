@@ -1,6 +1,6 @@
 // deno test tests/
 import { assert, assertEquals } from './_assert.ts';
-import { clean, delatex, distinctWords, hasEmailAddress, isCatalogueRecord, isCourtRecord, isFileRecord, isHearingRecord, isItemRecord, isVolumeList, isLibraryRecord, isLinkNotice, isRightsNotice, isShelfMark, isStub, joinParts, oncely, SCAN_NOTICE_RE, UPLOAD_CREDIT_RE, withoutCopyNotes, withoutFootnoteMarks, withoutInvisibles, withoutMaintenanceTags, withoutBrokenWikiLinks, withoutDoubledFormulas, withoutEscapedNewlines, withoutFileNames, withoutPhysicalDescription, withoutScanNotice, withoutUploadCredit, words } from '../functions/olo-ingest/text.ts';
+import { clean, delatex, distinctWords, hasEmailAddress, isAccessNotice, isCatalogueRecord, isCourtRecord, isFileRecord, isHearingRecord, isItemRecord, isVolumeList, isLibraryRecord, isLinkNotice, isRightsNotice, isShelfMark, isStub, joinParts, oncely, SCAN_NOTICE_RE, UPLOAD_CREDIT_RE, withoutCopyNotes, withoutFootnoteMarks, withoutInvisibles, withoutMaintenanceTags, withoutBrokenWikiLinks, withoutAbstractLabel, withoutDoubledFormulas, withoutEscapedNewlines, withoutFileNames, withoutPhysicalDescription, withoutScanNotice, withoutUploadCredit, words } from '../functions/olo-ingest/text.ts';
 
 Deno.test('clean strips tags, decodes entities and collapses whitespace', () => {
   assertEquals(clean('<p>Tom &amp; Jerry</p>\n\n  <b>run</b>'), 'Tom & Jerry run');
@@ -826,3 +826,36 @@ Deno.test('withoutDoubledFormulas keeps the rendering of a Springer formula and 
   assertEquals(withoutDoubledFormulas(null), '');
 });
 
+
+Deno.test('withoutAbstractLabel cuts an abstract\'s own heading and leaves a sentence that starts with the same word', () => {
+  // Shapes the live Commons held on 25 December 2026 (133 doaj and openalex atoms).
+  assertEquals(withoutAbstractLabel('Abstract The focal ratio degradation (FRD) of optical fibers is a major source'), 'The focal ratio degradation (FRD) of optical fibers is a major source');
+  assertEquals(withoutAbstractLabel('ABSTRACT: In this study, we constructed'), 'In this study, we constructed');
+  assertEquals(withoutAbstractLabel('Abstract. Bamrungpanichtavorn T, Ungwiwatkul S'), 'Bamrungpanichtavorn T, Ungwiwatkul S');
+  assertEquals(withoutAbstractLabel('RESUMEN : En este artículo se aborda'), 'En este artículo se aborda');
+  assertEquals(withoutAbstractLabel('Résumé Si la nomination de d’Aguesseau'), 'Si la nomination de d’Aguesseau');
+  assertEquals(withoutAbstractLabel('Abstract C21H27NO4, triclinic'), 'C21H27NO4, triclinic');
+  assertEquals(withoutAbstractLabel('Abstract Background Gestational diabetes (GDM) is'), 'Background Gestational diabetes (GDM) is');
+  // Not a heading: a real sentence, a word in the middle, a lower-case continuation.
+  assertEquals(withoutAbstractLabel('Abstract algebra studies groups, rings and fields.'), 'Abstract algebra studies groups, rings and fields.');
+  assertEquals(withoutAbstractLabel('Summary statistics are reported for each site.'), 'Summary statistics are reported for each site.');
+  assertEquals(withoutAbstractLabel('We give an Abstract The rest'), 'We give an Abstract The rest');
+  assertEquals(withoutAbstractLabel('Resumo: o presente estudo'), 'Resumo: o presente estudo');
+  assertEquals(withoutAbstractLabel(''), '');
+  // Once only: what is left is not cut again.
+  assertEquals(withoutAbstractLabel(withoutAbstractLabel('Abstract Background Fatigue is common')), 'Background Fatigue is common');
+});
+
+Deno.test('isRightsNotice reads the Numdam library\'s French notice as a notice', () => {
+  // openalex 2bd7c5ca on the Commons of 25 December 2026: the whole abstract was this notice.
+  assert(isRightsNotice("L'accès aux archives de la revue « Rendiconti del Seminario Matematico della Università di Padova » (http://rendiconti.math.unipd.it/)implique l'accord avec les conditions générales d'utilisation (http://www.numdam.org/conditions).Toute utilisation commerciale ou impression systématique est constitutive d'une infraction pénale. Toute copie ou impression de ce fichier doit contenir la présente mention de copyright."));
+  // A French abstract that mentions the general conditions in passing has other sentences and is not a notice.
+  assert(!isRightsNotice("Nous étudions la cohomologie de C^n privé de l'origine. Les conditions générales d'utilisation de la base sont rappelées en annexe. Le résultat principal est un théorème d'annulation."));
+});
+
+Deno.test('isAccessNotice needs the terms-of-use pointer, so a short abstract about metadata is not refused', () => {
+  const metadata = 'Without a DOI or a landing page, the work keeps a stable address on OpenAlex itself, which is enough to cite it and to find it again when the next run re-reads its metadata.';
+  assert(isRightsNotice(metadata));
+  assert(!isAccessNotice(metadata));
+  assert(isAccessNotice("L'acc\u00e8s aux archives de la revue implique l'accord avec les conditions g\u00e9n\u00e9rales d'utilisation (http://www.numdam.org/conditions). Toute copie de ce fichier doit contenir la pr\u00e9sente mention de copyright."));
+});

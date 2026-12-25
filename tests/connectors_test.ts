@@ -564,6 +564,18 @@ Deno.test('openalexAbstract: a physics abstract\'s LaTeX and a written-out line 
   assertEquals(c.title, 'The HgTe Hall mobility');
 });
 
+Deno.test('openalexCandidates: the abstract loses its heading, and a rights notice in place of an abstract is refused', () => {
+  const inv = (text: string) => { const inv: Record<string, number[]> = {}; text.split(' ').forEach((w, i) => { (inv[w] ||= []).push(i); }); return inv; };
+  const work = (id: string, text: string) => ({ id: `https://openalex.org/${id}`, title: 'A paper', abstract_inverted_index: inv(text), primary_location: { landing_page_url: 'https://example.org/p', source: { display_name: 'French digital mathematics library (Numdam)' } } });
+  const out = openalexCandidates([
+    work('W1', 'Abstract The focal ratio degradation of optical fibers is a major source of light loss in fibre-fed spectrographs, and it grows with the stress the fibre is under.'),
+    work('W2', "L'accès aux archives de la revue « Rendiconti del Seminario Matematico della Università di Padova » (http://rendiconti.math.unipd.it/)implique l'accord avec les conditions générales d'utilisation (http://www.numdam.org/conditions).Toute utilisation commerciale ou impression systématique est constitutive d'une infraction pénale. Toute copie ou impression de ce fichier doit contenir la présente mention de copyright."),
+  ], 10);
+  assertEquals(out.length, 1);
+  assertEquals(out[0].summary, 'The focal ratio degradation of optical fibers is a major source of light loss in fibre-fed spectrographs, and it grows with the stress the fibre is under.');
+  assert(out[0].content!.startsWith('The focal ratio'));
+});
+
 Deno.test('openalexAbstract: gaps and empty input', () => {
   assertEquals(openalexAbstract({ b: [2], a: [0] }), 'a b');
   assertEquals(openalexAbstract({ a: [0], c: [] }), 'a');

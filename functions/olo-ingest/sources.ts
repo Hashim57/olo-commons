@@ -2,7 +2,7 @@
 // search URLs the gap filler uses. No I/O here, so `deno test tests/` covers
 // them without the network. index.ts does the fetching.
 
-import { clean, delatex, joinParts, withoutBrokenWikiLinks, withoutEscapedNewlines, withoutFileNames, withoutFootnoteMarks, withoutMaintenanceTags } from './text.ts';
+import { clean, delatex, joinParts, isAccessNotice, withoutAbstractLabel, withoutBrokenWikiLinks, withoutEscapedNewlines, withoutFileNames, withoutFootnoteMarks, withoutMaintenanceTags } from './text.ts';
 import { openLicence } from './licence.ts';
 
 export type Candidate = {
@@ -705,7 +705,8 @@ export function openalexAbstract(inv: any): string {
   for (const [w, positions] of Object.entries(inv as Record<string, number[]>)) for (const i of positions || []) words[i] = w;
   // Physics abstracts come with their LaTeX ("$\\ensuremath{\\pi}\\ensuremath{\\pi}$ scattering", "$\\mathrm{HgTe}$"), 10 of the
   // 1,258 openalex atoms on the Commons of 18 December 2026, so they go through delatex as arXiv abstracts do.
-  return clean(delatex(withoutEscapedNewlines(words.filter(Boolean).join(' '))));
+  // The abstract's own heading ("Abstract The ...") goes too, 47 of the 1,441 openalex atoms on the Commons of 25 December 2026.
+  return withoutAbstractLabel(clean(delatex(withoutEscapedNewlines(words.filter(Boolean).join(' ')))));
 }
 
 /** OpenAlex works -> candidates: open-access, not retracted, with an abstract; DOI kept for the retraction check. */
@@ -714,7 +715,9 @@ export function openalexCandidates(works: any[], n: number): Candidate[] {
   for (const w of works || []) {
     if (!w || !w.title || w.is_retracted) continue;
     const abs = openalexAbstract(w.abstract_inverted_index);
-    if (abs.length < 150) continue;
+    // A library's access notice in place of an abstract (isAccessNotice) is refused here, before "Published in ..." is added to the content: with
+    // that sentence the body no longer reads as a notice, so isStub in the ingester would let it through.
+    if (abs.length < 150 || isAccessNotice(abs)) continue;
     const id = String(w.id || '').replace('https://openalex.org/', '');
     const doi = bareDoi(w.doi);
     // An http:// landing page falls through to the DOI or the OpenAlex page instead of dropping the work.

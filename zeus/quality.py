@@ -554,11 +554,21 @@ def without_escaped_newlines(s):
     return " ".join(ESCAPED_NEWLINE_RE.sub(" ", str(s or "")).split())
 
 
+# functions/olo-ingest/text.ts, ABSTRACT_LABEL_RE (25 December 2026): a doaj or openalex abstract's own heading fused to
+# its first sentence ("Abstract The focal ratio...", "RESUMEN : En este..."), 133 of the 2,053 doaj and openalex atoms.
+ABSTRACT_LABEL_RE = re.compile(r'^(?:Abstract|ABSTRACT|Summary|SUMMARY|Resumo|RESUMO|Resumen|RESUMEN|Résumé|RÉSUMÉ)\s*[:.]?\s+(?=[A-ZÀ-ÖØ-Þ0-9(«"“])')
+
+
+def without_abstract_label(s):
+    """An abstract without the heading in front of it; a text without one comes back unchanged."""
+    return ABSTRACT_LABEL_RE.sub("", str(s or ""), count=1)
+
+
 def with_text_cleaned(a):
     """The atom with the ingester's clean() applied to its title, summary and content (without_invisibles, then
     whitespace collapsed), and the extract rule of its source (without_file_names for wikinews, with the dateline
     then stripped from a body the rule changed; without_doubled_formulas for doaj; without_escaped_newlines for
-    openalex); the same dict when nothing changes."""
+    openalex; then without_abstract_label on the summary and content of both); the same dict when nothing changes."""
     source = a.get("source") or a.get("source_slug")
     out = None
     for f in ("title", "summary", "content"):
@@ -575,6 +585,8 @@ def with_text_cleaned(a):
             c = without_doubled_formulas(c)
         elif source == "openalex":
             c = without_escaped_newlines(c)
+        if source in ("doaj", "openalex") and f != "title":
+            c = without_abstract_label(c)
         if c != v:
             out = dict(a) if out is None else out
             out[f] = c
