@@ -1,7 +1,7 @@
 {
   "experiment": "qwen05-baseline",
   "date": "2026-12-25",
-  "status": "failed",
+  "status": "ok",
   "recipe": {
     "base": "mlx-community/Qwen2.5-0.5B-Instruct-4bit",
     "num_layers": 12,
@@ -18,14 +18,78 @@
   },
   "trained_from_commit": "ba2cfb2",
   "paused_minutes": 0,
-  "eval": null,
-  "train_summary": null,
+  "eval": {
+    "model": "zeus/out/lab-qwen05-baseline",
+    "base": "mlx-community/Qwen2.5-0.5B-Instruct-4bit",
+    "n": 200,
+    "label_accuracy": 0.48,
+    "json_valid": 1.0,
+    "evidence_hit": 0.37,
+    "f1": {
+      "supported": 0.55,
+      "contradicted": 0.058,
+      "not_covered": 0.578
+    },
+    "confusion": {
+      "supported": {
+        "supported": 33,
+        "contradicted": 5,
+        "not_covered": 39,
+        "invalid": 0
+      },
+      "contradicted": {
+        "supported": 10,
+        "contradicted": 2,
+        "not_covered": 50,
+        "invalid": 0
+      },
+      "not_covered": {
+        "supported": 0,
+        "contradicted": 0,
+        "not_covered": 61,
+        "invalid": 0
+      }
+    },
+    "rates": {
+      "supported": {
+        "tpr": 0.429,
+        "tnr": 0.919
+      },
+      "contradicted": {
+        "tpr": 0.032,
+        "tnr": 0.964
+      },
+      "not_covered": {
+        "tpr": 1.0,
+        "tnr": 0.36
+      }
+    },
+    "binary_balanced_accuracy": 0.674
+  },
+  "train_summary": {
+    "base": "mlx-community/Qwen2.5-0.5B-Instruct-4bit",
+    "framework": "mlx",
+    "train_examples": 36952,
+    "eval_examples": 2183,
+    "iters": 800,
+    "num_layers": 12,
+    "lr": 2e-05,
+    "minutes": 11.6,
+    "grad_checkpoint": true,
+    "seed": 0,
+    "retry": null,
+    "system_folded": false,
+    "lora": {
+      "rank": null,
+      "keys": null,
+      "scale": null
+    }
+  },
   "dataset": {
     "train": 35715,
     "train_total": 37889,
     "eval": 2183,
     "from": "live"
   },
-  "comparable_with": "other lab results on the same eval split and eval limit; not the cloud scorecard",
-  "log_tail": "ss...:  28%|██▊       | 7/25 [00:02<00:05,  3.53it/s]\rCalculating loss...:  32%|███▏      | 8/25 [00:02<00:07,  2.25it/s]/Users/hashimjordonruan/zeus-lab/venv/bin/python3 -m mlx_lm.lora --model mlx-community/Qwen2.5-0.5B-Instruct-4bit --train --data /Users/hashimjordonruan/zeus-lab/olo-commons/zeus/data/mlx --iters 300 --batch-size 1 --num-layers 12 --learning-rate 2e-05 --adapter-path zeus/out/lab-qwen05-baseline --save-every 100 --steps-per-eval 100 --max-seq-length 1536 --grad-checkpoint --seed 0 --resume-adapter-file zeus/out/lab-qwen05-baseline/0000500_adapters.safetensors\nTraceback (most recent call last):\n  File \"/Users/hashimjordonruan/zeus-lab/olo-commons/zeus/train_mlx.py\", line 187, in <module>\n    main()\n  File \"/Users/hashimjordonruan/zeus-lab/olo-commons/zeus/train_mlx.py\", line 168, in main\n    subprocess.run(cmd, check=True)\n  File \"/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/subprocess.py\", line 528, in run\n    raise CalledProcessError(retcode, process.args,\nsubprocess.CalledProcessError: Command '['/Users/hashimjordonruan/zeus-lab/venv/bin/python3', '-m', 'mlx_lm.lora', '--model', 'mlx-community/Qwen2.5-0.5B-Instruct-4bit', '--train', '--data', '/Users/hashimjordonruan/zeus-lab/olo-commons/zeus/data/mlx', '--iters', '300', '--batch-size', '1', '--num-layers', '12', '--learning-rate', '2e-05', '--adapter-path', 'zeus/out/lab-qwen05-baseline', '--save-every', '100', '--steps-per-eval', '100', '--max-seq-length', '1536', '--grad-checkpoint', '--seed', '0', '--resume-adapter-file', 'zeus/out/lab-qwen05-baseline/0000500_adapters.safetensors']' died with <Signals.SIGKILL: 9>.\n/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/multiprocessing/resource_tracker.py:216: UserWarning: resource_tracker: There appear to be 1 leaked semaphore objects to clean up at shutdown\n  warnings.warn('resource_tracker: There appear to be %d '\n"
+  "comparable_with": "other lab results on the same eval split and eval limit; not the cloud scorecard"
 }
