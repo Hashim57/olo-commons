@@ -78,12 +78,11 @@ jobs:
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             echo "list=${{ github.event.inputs.functions }}" >> "$GITHUB_OUTPUT"
           else
-            changed=$(git diff --name-only "${{ github.event.before }}" "${{ github.sha }}" -- functions/ 2>/dev/null | cut -d/ -f2 | sort -u | tr '\n' ' ' || true)
-            # A force push or a new branch has no usable "before" commit: deploy every function.
-            [ -n "$changed" ] || changed="olo-ingest olo-query olo-answer olo-feedback olo-brain-ask"
-            # olo-connect runs on Olo's own project (qykgvrbpwylqnpncqvto), deployed by hand; never here.
-            changed=$(echo "$changed" | tr ' ' '\n' | grep -vx 'olo-connect' | tr '\n' ' ' || true)
-            echo "list=$changed" >> "$GITHUB_OUTPUT"
+            # An older push that waited while a newer one was deployed must not put the older code back:
+            # scripts/deploy_list.py leaves out what main has changed since this push.
+            git fetch --quiet origin main
+            list=$(python3 scripts/deploy_list.py "${{ github.event.before }}" "${{ github.sha }}" origin/main)
+            echo "list=$list" >> "$GITHUB_OUTPUT"
           fi
       - name: Lay the repo out the way the CLI expects (supabase/functions/<name>)
         run: |

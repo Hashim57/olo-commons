@@ -531,6 +531,34 @@ export function isFileRecord(body: unknown): boolean {
   return quotedLength * 2 >= b.length || FILENAME_RE.test(b);
 }
 
+/** A body that ends in one quoted run, with nothing or a part closed by a comma, a colon or a stop in front of it. Subexpression 1 is that part, 2 to 5 the quoted run. */
+export const QUOTED_END_RE = /^(.*[,:;.])?\s*(?:'([^"“”]{3,})'|"([^"“”]{3,})"|‘([^‘’]{3,})’|“([^“”]{3,})”)\s*[.,]?$/;
+export const QUOTED_TITLE_MIN_WORDS = 3;      // a shorter title is quoted in ordinary prose
+export const QUOTED_TITLE_MIN_SHARE = 0.8;    // of the title's words found in the quoted run
+export const QUOTED_TITLE_MAX_EXTRA = 4;      // words of the quoted run that are not in the title: a publisher, ".pdf"
+export const QUOTED_TITLE_MAX_BEFORE = 12;    // words in front of it: the name of a collection, who digitised it
+
+/**
+ * True when a body is the item's own title in quotation marks, with at most the name of a collection in front of it.
+ * isFileRecord reads a stop inside the quotes as a sentence and a collection name over six words as a phrase, so the
+ * same projects' records passed it whenever the title held an abbreviation ("'Ujjwal Nilamani of Rupa Goswami by Pt.
+ * Durga Prasad Sharma - Chaukhamba Sanskrit Pratishthan Delhi'") or the collection a long name ("Rare Books at Panini
+ * Kanya Maha Vidyalaya Varanasi, 'Raja Nighantu By Indra Dev Tripathi 1982 Benaras - Krishnadas Academy'"). Knowing the
+ * title settles both: on the live Commons of 26 December 2026 (30,131 atoms) 30 archive_org atoms are of this kind and
+ * no atom of any other source, and the quoted run holds at least 82 percent of the title's words and at most one
+ * more. The nearest real descriptions (the San Diego directories, which quote their own title pages) hold 71 percent
+ * and add 13 words or more.
+ */
+export function isQuotedTitle(title: unknown, body: unknown): boolean {
+  const tokens = (s: string) => s.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
+  const m = oncely(clean(body)).match(QUOTED_END_RE);
+  if (!m) return false;
+  const inside = tokens(m[2] ?? m[3] ?? m[4] ?? m[5]), named = new Set(tokens(clean(title)));
+  if (named.size < QUOTED_TITLE_MIN_WORDS || tokens(m[1] ?? '').length > QUOTED_TITLE_MAX_BEFORE) return false;
+  const has = new Set(inside);
+  return [...named].filter(w => has.has(w)).length >= named.size * QUOTED_TITLE_MIN_SHARE && inside.filter(w => !named.has(w)).length <= QUOTED_TITLE_MAX_EXTRA;
+}
+
 /** A measurement with a unit followed by the side it measures: 'Dimensions are: 8 1/2" width by 11" height', "148.0 millimeters width", "220 millimeters diameter". */
 export const DIMENSIONS_RE = /\bdimensions?\b(?:[^.;]|\.\d){0,80}\b(?:width|height|length|diameter|thickness)\b|\d\s*(?:"|''|”|inch(?:es)?|in\.|millimet(?:er|re)s?|mm|cm)\s*(?:in\s+)?(?:width|height|length|diameter|thickness)\b/i;
 
@@ -820,6 +848,7 @@ export function isStub(title: unknown, summary: unknown, content: unknown, autho
   if (isShelfMark(body)) return true;
   if (isRightsNotice(body)) return true;
   if (isFileRecord(body)) return true;
+  if (isQuotedTitle(title, body)) return true;
   if (isItemRecord(body)) return true;
   if (isLibraryRecord(body)) return true;
   if (isHearingRecord(body)) return true;

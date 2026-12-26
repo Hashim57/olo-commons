@@ -1,6 +1,6 @@
 // deno test tests/
 import { assert, assertEquals } from './_assert.ts';
-import { clean, delatex, distinctWords, hasEmailAddress, isAccessNotice, isCatalogueRecord, isCourtRecord, isFileRecord, isHearingRecord, isItemRecord, isVolumeList, isLibraryRecord, isLinkNotice, isRightsNotice, isShelfMark, isStub, joinParts, oncely, SCAN_NOTICE_RE, UPLOAD_CREDIT_RE, withoutCopyNotes, withoutFootnoteMarks, withoutInvisibles, withoutMaintenanceTags, withoutBrokenWikiLinks, withoutAbstractLabel, withoutDoubledFormulas, withoutEscapedNewlines, withoutFileNames, withoutPhysicalDescription, withoutScanNotice, withoutUploadCredit, words, withSentenceSpaces } from '../functions/olo-ingest/text.ts';
+import { clean, delatex, distinctWords, hasEmailAddress, isAccessNotice, isCatalogueRecord, isCourtRecord, isFileRecord, isHearingRecord, isItemRecord, isQuotedTitle, isVolumeList, isLibraryRecord, isLinkNotice, isRightsNotice, isShelfMark, isStub, joinParts, oncely, SCAN_NOTICE_RE, UPLOAD_CREDIT_RE, withoutCopyNotes, withoutFootnoteMarks, withoutInvisibles, withoutMaintenanceTags, withoutBrokenWikiLinks, withoutAbstractLabel, withoutDoubledFormulas, withoutEscapedNewlines, withoutFileNames, withoutPhysicalDescription, withoutScanNotice, withoutUploadCredit, words, withSentenceSpaces } from '../functions/olo-ingest/text.ts';
 
 Deno.test('clean strips tags, decodes entities and collapses whitespace', () => {
   assertEquals(clean('<p>Tom &amp; Jerry</p>\n\n  <b>run</b>'), 'Tom & Jerry run');
@@ -880,4 +880,41 @@ Deno.test('withSentenceSpaces parts the sections and sentences of an abstract th
   const once = withSentenceSpaces('BackgroundCare is late.MethodsWe asked 40 people.ResultsMost agreed.');
   assertEquals(once, 'Background Care is late. Methods We asked 40 people. Results Most agreed.');
   assertEquals(withSentenceSpaces(once), once);
+});
+
+/* ---------- isQuotedTitle: the item's own title in quotation marks ---------- */
+
+Deno.test('isQuotedTitle: the titles with abbreviations and the long collection names from the live Commons of 26 December 2026 are stubs', () => {
+  const records: [string, string][] = [
+    ['Ujjwal Nilamani Of Rupa Goswami By Pt. Durga Prasad Sharma Chaukhamba Sanskrit Pratishthan Delhi', "'Ujjwal Nilamani of Rupa Goswami by Pt. Durga Prasad Sharma - Chaukhamba Sanskrit Pratishthan Delhi'"],
+    ['Raja Nighantu By Indra Dev Tripathi 1982 Benaras Krishnadas Academy', "Rare Books at Panini Kanya Maha Vidyalaya Varanasi, 'Raja Nighantu By Indra Dev Tripathi 1982 Benaras - Krishnadas Academy '"],
+    ['Shrimad Bhagavata Mahapurana English Of C. L. Goswami, M. A Shastri Part 2 Gita Press Gorakhpur', "'Shrimad Bhagavata Mahapurana English of C.L. Goswami, M.A Shastri Part 2 - Gita Press Gorakhpur.pdf'"],
+    ['Mahanirvana Tantram Pt. Baldeo Prasad Mishra', "Collection of Tantric Works. Uploaded by Yogendra Sharma, 'Mahanirvana Tantram - Pt. Baldeo Prasad Mishra'"],
+    // the field name glued to the collection, and a title whose words were split differently
+    ['Srinagar Heritage Treasure By A. S. Qureshi Urdu', "Literature of Jammu-Kashmir via Kashmir TreasuresFilename: 'Srinagar Heritage Treasure By A. S. Qureshi Urdu'"],
+    ['Aapastamba Purva Prayog Ratnavali H Series No. 585 Thanjavur Sarasvati Mahal Series', "The Thanjavur Maharaja Serfojis Sarasvati Mahal Library Publications, 'Aapastamba Purva Prayog RatnavaliH Series No. 585 - Thanjavur Sarasvati Mahal Series'"],
+  ];
+  for (const [title, body] of records) {
+    assert(!isFileRecord(body), 'the older rule already had it: ' + body);
+    assert(isQuotedTitle(title, body), body);
+    assert(isQuotedTitle(title, body + ' ' + body), 'written twice: ' + body);
+    assert(isStub(title, body, body), body);
+  }
+});
+
+Deno.test('isQuotedTitle: a description that ends in a quotation is kept', () => {
+  const kept: [string, string][] = [
+    // quotes the directory's own title page: most of the title is there, and so is what the book holds
+    ['San Diego City and County Directory - 1912', 'Directory of San Diego local residents and businesses containing, "An alphabetical list of business firms and private citizens of San Diego City, Coronado, National City and all other towns and postoffices throughout the county"'],
+    ['DWeb Meetup June 2021 Latest in the DWeb', 'Video recording of the June 2021 DWeb Meetup, "Latest in the DWeb Ecosystem"'],
+    // the whole description in quotation marks, title and all
+    ['Foot Marches Field Manual', '"Foot Marches, a field manual, is a guide to commanders and staffs in the procedures of marching on foot."'],
+    // a phrase runs into the quoted title: prose, not a shelf
+    ['Three O\'Clock in the Morning', 'Paul Whiteman recorded the waltz "Three O\'Clock in the Morning"'],
+    // a one-word title
+    ['Karoshi', 'A Japanese term for death from overwork, "karoshi"'],
+    ['Women in Parliament', "Women's groups and the parties' own members discuss quotas"],
+    ['', ''],
+  ];
+  for (const [title, body] of kept) assertEquals(isQuotedTitle(title, body), false, body);
 });
