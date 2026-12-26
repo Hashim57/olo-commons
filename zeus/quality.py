@@ -181,6 +181,29 @@ def is_file_record(body):
     return sum(len(q) for q in quoted) * 2 >= len(b) or FILENAME_RE.search(b) is not None
 
 
+QUOTED_END_RE = re.compile(r"""^(.*[,:;.])?\s*(?:'([^"“”]{3,})'|"([^"“”]{3,})"|‘([^‘’]{3,})’|“([^“”]{3,})”)\s*[.,]?$""")
+QUOTED_TITLE_MIN_WORDS = 3
+QUOTED_TITLE_MIN_SHARE = 0.8
+QUOTED_TITLE_MAX_EXTRA = 4
+QUOTED_TITLE_MAX_BEFORE = 12
+
+
+def is_quoted_title(title, body):
+    """True when a body is the item's own title in quotation marks, with at most the name of a collection in front of it
+    (isQuotedTitle in text.ts): the records is_file_record misses because the title holds an abbreviation ("by Pt. Durga
+    Prasad Sharma") or the collection has a name of more than six words. 30 archive_org atoms on the live Commons of
+    26 December 2026, no atom of any other source."""
+    def tokens(s):
+        return re.findall(r"[^\W_]+", s.lower())
+    m = QUOTED_END_RE.match(oncely(clean(body)))
+    if not m:
+        return False
+    inside, named = tokens(next(g for g in m.groups()[1:] if g is not None)), set(tokens(clean(title)))
+    if len(named) < QUOTED_TITLE_MIN_WORDS or len(tokens(m.group(1) or "")) > QUOTED_TITLE_MAX_BEFORE:
+        return False
+    return len(named & set(inside)) >= len(named) * QUOTED_TITLE_MIN_SHARE and sum(w not in named for w in inside) <= QUOTED_TITLE_MAX_EXTRA
+
+
 def is_item_record(body):
     """True when a body is an item record, not a description (isItemRecord in text.ts): a scanned object described as an
     object, by its dimensions and weight, its copyright status ("No copyright notice evident, Public Domain under Rule 5 of
@@ -342,14 +365,14 @@ def without_copy_notes(body):
     return clean(CATALOGUE_NOTES_RE.sub(" ", "".join(parts)))
 
 
-STUB_RULES = ("empty", "label", "repeat", "link_notice", "catalogue_record", "shelf_mark", "rights_notice", "file_record", "item_record", "library_record", "hearing_record", "volume_list", "no_rest")
+STUB_RULES = ("empty", "label", "repeat", "link_notice", "catalogue_record", "shelf_mark", "rights_notice", "file_record", "quoted_title", "item_record", "library_record", "hearing_record", "volume_list", "no_rest")
 
 
 def stub_reason(title, summary, content, authors=None):
     """The name of the rule that makes an atom a stub, or None when it carries knowledge. The rules run in the
     ingester's order (isStub in text.ts), so the first that fires is named: "empty" (no body), "label" (fewer than
     STUB_MIN_DISTINCT different words), "repeat" (one line written over and over), "link_notice", "catalogue_record",
-    "shelf_mark", "rights_notice", "file_record", "item_record", "library_record" (a Library of Congress page copied by a
+    "shelf_mark", "rights_notice", "file_record", "quoted_title", "item_record", "library_record" (a Library of Congress page copied by a
     mirror), "hearing_record" (a Government Publishing Office hearing page copied the same way), "volume_list" (a contents
     note for a work in volumes), and "no_rest" (nothing beyond the title, the authors, a physical description, the
     cataloguer's notes on the copy and the upload credits, without_copy_notes and without_upload_credit)."""
@@ -373,6 +396,8 @@ def stub_reason(title, summary, content, authors=None):
         return "rights_notice"
     if is_file_record(body):
         return "file_record"
+    if is_quoted_title(title, body):
+        return "quoted_title"
     if is_item_record(body):
         return "item_record"
     if is_library_record(body):

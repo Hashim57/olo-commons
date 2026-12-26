@@ -699,7 +699,7 @@ def test_upload_credits_mirror_the_ingester():
     google = "Book digitized by Google from the library of Harvard University and uploaded to the Internet Archive by user tpb."
     assert quality.stub_reason("Su i principii direttivi di un nuovo Codice di procedura penale", google, google) == "no_rest"
     tantric = "Collection of Tantric Works. Uploaded by Yogendra Sharma, 'Baglamukhi Rahasyam 1st Edition 1964 - Pitambara Peeth'"
-    assert quality.stub_reason("Baglamukhi Rahasyam 1st Edition 1964 Pitambara Peeth", tantric, tantric, ["Yogendra Sharma"]) == "no_rest"
+    assert quality.stub_reason("Baglamukhi Rahasyam 1st Edition 1964 Pitambara Peeth", tantric, tantric, ["Yogendra Sharma"]) == "quoted_title"  # "no_rest" before that rule, 26 December 2026
     # a real description with a credit after it is kept, and the credit alone is what the rule takes out
     gimbels = "Gimbels, letter dated 26 November, 1958, to a customer about the delivery of a winter coat ordered from the catalogue, with the store manager's apology for the delay and a credit note for the postage. Digital copy created and uploaded by Gerard Arthus."
     assert quality.stub_reason("Gimbels Letter 26 November 1958", gimbels, gimbels) is None
@@ -760,3 +760,25 @@ def test_with_sentence_spaces_mirrors_the_ingester():
     # other sources are left alone
     b = {"source": "wikinews", "title": "T", "content": "It ended.Results came"}
     assert quality.with_text_cleaned(b) is b
+
+
+def test_an_item_title_in_quotation_marks_is_a_stub():
+    """isQuotedTitle in text.ts: the file records whose title holds an abbreviation or whose collection has a long name."""
+    records = [
+        ("Ujjwal Nilamani Of Rupa Goswami By Pt. Durga Prasad Sharma Chaukhamba Sanskrit Pratishthan Delhi",
+         "'Ujjwal Nilamani of Rupa Goswami by Pt. Durga Prasad Sharma - Chaukhamba Sanskrit Pratishthan Delhi'"),
+        ("Raja Nighantu By Indra Dev Tripathi 1982 Benaras Krishnadas Academy",
+         "Rare Books at Panini Kanya Maha Vidyalaya Varanasi, 'Raja Nighantu By Indra Dev Tripathi 1982 Benaras - Krishnadas Academy '"),
+    ]
+    for title, body in records:
+        assert not quality.is_file_record(body), body
+        assert quality.stub_reason(title, body, body) == "quoted_title", body
+    kept = [
+        ("San Diego City and County Directory - 1912",
+         'Directory of San Diego local residents and businesses containing, "An alphabetical list of business firms and private citizens of San Diego City, Coronado, National City and all other towns and postoffices throughout the county"'),
+        ("Three O'Clock in the Morning", 'Paul Whiteman recorded the waltz "Three O\'Clock in the Morning"'),
+        ("Karoshi", 'A Japanese term for death from overwork, "karoshi"'),
+    ]
+    for title, body in kept:
+        assert not quality.is_quoted_title(title, body), body
+    assert "quoted_title" in quality.STUB_RULES
