@@ -902,12 +902,19 @@ export function withoutAbstractLabel(s: unknown): string {
  * itself followed by a fused stop, so "Clinical.Trials.gov", "Character.AI", "p.F99S", "10.1002/14651858.CD003316",
  * "St.Petersburg" and "mg.L-1" stay as they are. The letters are written out, so TypeScript, Python and Postgres read
  * the same (zeus/quality.py, sql/041).
+ *
+ * Every source since 27 December 2026 (index.ts applies it to each candidate's summary and content, sql/043 to what
+ * was stored): the same break is lost in a data.gov description ("coordinate system.The specifications"), an Internet
+ * Archive description, a Wikinews article and a Wikipedia extract ("en 2005.Según el Índice"). Read over the whole
+ * Commons of that day, 68 atoms outside the paper sources carried one and every added space was right but two, both a
+ * site name with its ending capitalised ("Silicon.Com", "GoldenPalace.Com"), so a stop before "Com", "Net" or "Org"
+ * standing as a whole word is left alone (the suffix guard in GLUED_SENTENCE_RE).
  */
 const UP = 'A-ZÀ-ÖØ-ÞĆČĐĞİŁŚŠŞŹŻŽ';
 const LOW = 'a-zß-öø-ÿāćčďđęěğıłńňōőřśšşťūűůźżž';
 export const GLUED_HEADING_RE = new RegExp(`(^|[.!?)\\]] ?)(Background(?:/Objectives?)?|Introduction|Objectives?|Aims?(?:/Objectives?)?|Purpose|Methods?|Methodology|Design|Results(?:/Findings)?|Findings|Discussion|Conclusions?|Interpretation|Significance|Data [Ss]ources|Data analysis|Review methods|Study sample|BACKGROUND|INTRODUCTION|OBJECTIVES?|AIMS?|PURPOSE|METHODS?|RESULTS|FINDINGS|DISCUSSION|CONCLUSIONS?|IMPORTANCE|SIGNIFICANCE|ABSTRACT)(?=[${UP}][${LOW}]|[AI] )`, 'g');
 export const GLUED_HEADING_CAPS_RE = new RegExp(`(^|[.!?)\\]] ?)(Background|Introduction|Objectives?|Aims?|Purpose|Methods?|Results|Findings|Discussion|Conclusions?)(?=[${UP}]{2,}[ -])`, 'g');
-export const GLUED_SENTENCE_RE = new RegExp(`((?:^|[ (\\["“])(?:[${LOW}][${LOW}${UP}'’-]*[${LOW}]{2}|[${UP}][${LOW}${UP}'’-]{4,}[${LOW}]{2}|[0-9]{2,})|[)\\]%])([.?!])(?=[${UP}][${LOW}]+(?:[ ,:;'’/)-]|[.] |[.]?$)|[AIÀÉÓ] |[LDC]['’][${UP}${LOW}]|[${UP}]{4,}[ :])`, 'g');
+export const GLUED_SENTENCE_RE = new RegExp(`((?:^|[ (\\["“])(?:[${LOW}][${LOW}${UP}'’-]*[${LOW}]{2}|[${UP}][${LOW}${UP}'’-]{4,}[${LOW}]{2}|[0-9]{2,})|[)\\]%])([.?!])(?!(?:Com|Net|Org)(?![${LOW}]))(?=[${UP}][${LOW}]+(?:[ ,:;'’/)-]|[.] |[.]?$)|[AIÀÉÓ] |[LDC]['’][${UP}${LOW}]|[${UP}]{4,}[ :])`, 'g');
 
 /** The abstract with a space where a section name or a sentence ran into the next one; a text without one comes back unchanged. */
 export function withSentenceSpaces(s: unknown): string {

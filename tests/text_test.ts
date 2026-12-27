@@ -876,6 +876,14 @@ Deno.test('withSentenceSpaces parts the sections and sentences of an abstract th
   for (const t of ['Registered at Clinical.Trials.gov NCT03173144', 'tools such as Character.AI and Presentations.AI, Canva', 'the variants p.F99S and p.R425X', 'doi 10.1002/14651858.CD003316 in full',
     'a 2500 mg.L-1 solution', 'held in St.Petersburg in 2011', 'see https://example.org/results.Final for data', 'METHODOLOGY A community study', 'Methodological limits. Resultsets differ', 'Designers agree. Aims are clear.',
     'Results: Four cohorts. Methods We searched', '']) assertEquals(withSentenceSpaces(t), t);
+  // Every source since 27 December 2026 (66 atoms outside the paper sources on the live Commons of that day).
+  assertEquals(withSentenceSpaces('the UTM projection and coordinate system.The specifications for the horizontal control'), 'the UTM projection and coordinate system. The specifications for the horizontal control');
+  assertEquals(withSentenceSpaces('a unique identifier attribute.Data Development:The centerline'), 'a unique identifier attribute. Data Development:The centerline');
+  assertEquals(withSentenceSpaces('erupciones en 1904, en 1920 y en 2005.Según el Índice de explosividad'), 'erupciones en 1904, en 1920 y en 2005. Según el Índice de explosividad');
+  assertEquals(withSentenceSpaces('with English translation on opposite pages.The folklorist in Macedonia.'), 'with English translation on opposite pages. The folklorist in Macedonia.');
+  // A site name with its ending capitalised is not two sentences.
+  for (const t of ['In a report by Silicon.Com, Yahoo! spokeswoman Joanna said', 'sold his kidney stone to GoldenPalace.Com for an original price', 'uploaded by Public.Resource.Org. Please see our terms', 'a Profi.Net.Ua Group department']) assertEquals(withSentenceSpaces(t), t);
+  assertEquals(withSentenceSpaces('seen across the Commons.Netting was used'), 'seen across the Commons. Netting was used');
   // Only spaces are added, and a second pass adds none.
   const once = withSentenceSpaces('BackgroundCare is late.MethodsWe asked 40 people.ResultsMost agreed.');
   assertEquals(once, 'Background Care is late. Methods We asked 40 people. Results Most agreed.');
