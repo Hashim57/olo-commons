@@ -21,7 +21,7 @@
 // source that is not enabled there is never fetched, whatever the code says.
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { clean, hasEmailAddress, isCourtRecord, isStub } from './text.ts';
+import { clean, hasEmailAddress, isCourtRecord, isStub, withSentenceSpaces } from './text.ts';
 import { dataGovApiBase, dataGovCandidates, dataGovSearchPlan, dataGovSearchUrl } from './datagov.ts';
 import { doajCandidates, doajSearchUrl, DOAJ_API, DOAJ_TOPICS } from './doaj.ts';
 import { europeanaCandidates, europeanaSearchUrl, redactKey, EUROPEANA_API, EUROPEANA_DEMO_KEY, EUROPEANA_TOPICS } from './europeana.ts';
@@ -420,6 +420,9 @@ Deno.serve(async (req) => {
   }
 
   // Insert candidates for one source: clean, hash, refuse duplicates, embed, insert, link. Returns how many were added.
+  // withSentenceSpaces runs on every source's summary and content (27 December 2026): a paragraph break lost in a
+  // data.gov, Internet Archive, Wikinews or Wikipedia text glues two sentences as it did in paper abstracts (text.ts).
+  // The paper connectors already apply it before the heading rule; a second pass adds nothing.
   async function ingest(src: Source, cands: Candidate[]): Promise<number> {
     stats.fetched += cands.length;
     let addedHere = 0;
@@ -427,7 +430,7 @@ Deno.serve(async (req) => {
     for (const c of cands) {
       if (outOfTime()) { cutShort = true; break; }
       try {
-        const title = clean(c.title).slice(0, 300), summary = clean(c.summary || '').slice(0, 1000), content = clean(c.content || '').slice(0, MAX_CONTENT);
+        const title = clean(c.title).slice(0, 300), summary = clean(withSentenceSpaces(c.summary || '')).slice(0, 1000), content = clean(withSentenceSpaces(c.content || '')).slice(0, MAX_CONTENT);
         if (!title || !/^https:\/\//.test(c.url)) { stats.skipped++; continue; }
         // A body that says nothing beyond the title (a file name, one word repeated, a tag list) is not knowledge: skip it before it costs an embedding.
         if (isStub(title, summary, content, c.authors)) { stats.skipped++; stubs++; continue; }
@@ -520,7 +523,7 @@ Deno.serve(async (req) => {
           if (revision && old.source_revision && revision === String(old.source_revision)) await keep(old, revision); else await retire(old);
           continue;
         }
-        const title = clean(c.title).slice(0, 300), summary = clean(c.summary || '').slice(0, 1000), content = clean(c.content || '').slice(0, MAX_CONTENT);
+        const title = clean(c.title).slice(0, 300), summary = clean(withSentenceSpaces(c.summary || '')).slice(0, 1000), content = clean(withSentenceSpaces(c.content || '')).slice(0, MAX_CONTENT);
         const hash = await sha256(title + '\n' + summary + '\n' + content);
         const plan = planRecheck(old, { hash, revision: c.source_revision });
         if (plan.action === 'same') { await keep(old, c.source_revision); continue; }

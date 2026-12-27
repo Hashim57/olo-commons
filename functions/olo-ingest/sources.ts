@@ -2,7 +2,7 @@
 // search URLs the gap filler uses. No I/O here, so `deno test tests/` covers
 // them without the network. index.ts does the fetching.
 
-import { clean, delatex, joinParts, isAccessNotice, withoutAbstractLabel, withoutBrokenWikiLinks, withoutEscapedNewlines, withoutFileNames, withoutFootnoteMarks, withoutMaintenanceTags, withSentenceSpaces } from './text.ts';
+import { clean, delatex, joinParts, isAccessNotice, withoutAbstractLabel, withoutBrokenWikiLinks, withoutEscapedNewlines, withoutFileNames, withoutFootnoteMarks, withoutMaintenanceTags, withoutSpacedPunctuation, withSentenceSpaces } from './text.ts';
 import { openLicence } from './licence.ts';
 
 export type Candidate = {
@@ -25,7 +25,7 @@ export function bareDoi(s: unknown): string | undefined {
  */
 export function wikiCandidate(p: any, lang: string): Candidate | null {
   if (!p || p.type !== 'standard' || !p.extract || p.extract.length < 200) return null;
-  const extract = withoutMaintenanceTags(p.extract);
+  const extract = withoutSpacedPunctuation(withoutMaintenanceTags(p.extract));
   return { external_id: String(p.pageid), url: p.content_urls?.desktop?.page || `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(p.title)}`, title: p.title, summary: clean(p.description ? p.description + '. ' + extract : extract).slice(0, 600), content: clean(extract), published_at: p.timestamp ? p.timestamp.slice(0, 10) : undefined, licence: 'CC BY-SA 4.0', lang,
     source_revision: p.revision ? String(p.revision) : undefined };
 }
@@ -687,7 +687,7 @@ export const WIKINEWS_NOT_AN_ARTICLE_RE = /^(Crosswords|Digest)\/|\/Notes$/;
 export function wikinewsCandidates(r: any, n: number): Candidate[] {
   const out: Candidate[] = [];
   for (const p of Object.values((r?.query?.pages || {}) as Record<string, any>)) {
-    const text = withoutBrokenWikiLinks(withoutFootnoteMarks(withoutFileNames(clean(p?.extract || ''))));
+    const text = withoutSpacedPunctuation(withoutBrokenWikiLinks(withoutFootnoteMarks(withoutFileNames(clean(p?.extract || '')))));
     if (!p?.title || text.length < 200 || /^(Wikinews|Category|Template|Portal):/.test(p.title) || WIKINEWS_NOT_AN_ARTICLE_RE.test(String(p.title))) continue;
     const date = wikinewsDate(text) || (p.touched ? String(p.touched).slice(0, 10) : undefined);
     const body = text.replace(/^(?:[A-Z][a-z]+day,\s*)?[A-Z][a-z]+\s+\d{1,2},\s+\d{4}\s*/, '');

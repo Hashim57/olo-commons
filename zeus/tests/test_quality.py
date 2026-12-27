@@ -622,6 +622,27 @@ def test_without_file_names_mirrors_the_wikinews_rule():
     assert w(None) == ""
 
 
+def test_without_spaced_punctuation_mirrors_the_wiki_rule():
+    # the same cases as tests/text_test.ts ("withoutSpacedPunctuation closes the gap ...")
+    w = quality.without_spaced_punctuation
+    assert w("Rickshaw Man , also released as Muhomatsu") == "Rickshaw Man, also released as Muhomatsu"
+    assert w("Eucharius R\u00f6sslin , a veces conocido como") == "Eucharius R\u00f6sslin, a veces conocido como"
+    assert w("has won 162 seats . The DPA have won") == "has won 162 seats. The DPA have won"
+    assert w("Population: 9,906 ; 10,703 (2002 census)") == "Population: 9,906; 10,703 (2002 census)"
+    assert w('"Nando mo" and "Daikkirai Demo Arigatou" . The DVD') == '"Nando mo" and "Daikkirai Demo Arigatou". The DVD'
+    assert w("Carlos Abicalil (PT) , member") == "Carlos Abicalil (PT), member"
+    assert w("Current population: 1,368 .") == "Current population: 1,368."
+    for t in ("'Gee, I wish . . .' About 600 people", '"talks to. . . Bush or his advisers"', "to be... . I will", "Abdulla Kurd, , was", ""):
+        assert w(t) == t
+    assert w(None) == ""
+    # the three wiki sources only, never the title
+    a = {"source": "wikipedia_es", "title": "Nagoya , Meidai", "summary": "La Universidad de Nagoya , abreviado Meidai , es una", "content": "x"}
+    got = quality.with_text_cleaned(a)
+    assert got["summary"] == "La Universidad de Nagoya, abreviado Meidai, es una" and got["title"] == "Nagoya , Meidai"
+    b = {"source": "archive_org", "title": "T", "content": "v. ; 27 cm Comprend un index"}
+    assert quality.with_text_cleaned(b) is b
+
+
 def test_without_doubled_formulas_mirrors_the_doaj_rule():
     # the same cases as tests/text_test.ts ("withoutDoubledFormulas keeps the rendering ...")
     w = quality.without_doubled_formulas
@@ -757,9 +778,17 @@ def test_with_sentence_spaces_mirrors_the_ingester():
     assert got["summary"] == "It ended. Results Four" and got["title"] == "T.Results"
     # spaces first, then the heading: a fused heading only shows once it is apart
     assert quality.with_text_cleaned({"source": "doaj", "title": "T", "content": "ABSTRACTNormalization is"})["content"] == "Normalization is"
-    # other sources are left alone
-    b = {"source": "wikinews", "title": "T", "content": "It ended.Results came"}
-    assert quality.with_text_cleaned(b) is b
+    # every source since 27 December 2026 (66 data_gov, archive_org, wikinews and Wikipedia atoms had lost a paragraph break)
+    b = {"source": "wikinews", "title": "T.Results", "content": "It ended.Results came"}
+    assert quality.with_text_cleaned(b) == {"source": "wikinews", "title": "T.Results", "content": "It ended. Results came"}
+    d = {"source": "data_gov", "title": "T", "summary": "Dataset. The UTM coordinate system.The specifications", "content": "fine already."}
+    assert quality.with_text_cleaned(d)["summary"] == "Dataset. The UTM coordinate system. The specifications"
+    # a site name with its ending capitalised is not two sentences
+    for t in ("In a report by Silicon.Com, Yahoo! said", "to GoldenPalace.Com for an original price", "by Public.Resource.Org. Please see"):
+        assert w(t) == t
+    assert w("seen across the Commons.Netting was used") == "seen across the Commons. Netting was used"
+    c = {"source": "wikinews", "title": "T", "content": "In a report by Silicon.Com, Yahoo! said so."}
+    assert quality.with_text_cleaned(c) is c
 
 
 def test_an_item_title_in_quotation_marks_is_a_stub():

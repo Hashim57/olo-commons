@@ -107,6 +107,29 @@ export function withoutMaintenanceTags(s: unknown): string {
 }
 
 /**
+ * A space left in front of a comma, a stop, a semicolon or a colon where the
+ * extract dropped what stood there: a pronunciation or a name in another
+ * script between the title and its comma ("Rickshaw Man , also released as",
+ * "Eucharius Rösslin , a veces conocido como"), a footnote or a template at
+ * the end of a sentence ("has won 162 seats . The DPA", "Population: 9,906 ;
+ * 10,703 (2002 census)"), a formula ("for every , for large enough , any set").
+ * On the whole Commons of 27 December 2026, 93 of the 11,374 wikipedia,
+ * wikipedia_es and wikinews atoms carried one (111 places in their texts, every one read).
+ * The space goes when a letter, a digit, a closing bracket or a closing quote
+ * stands before it and a space or the end comes after the mark. A spaced
+ * ellipsis ("I wish . . .", "to. . . Bush") is left as written: nothing in
+ * front of its stops but another stop, or a stop next in line. Only these
+ * three sources: in a library record or a data set description the same shape
+ * has other causes and was not read.
+ */
+export const SPACED_PUNCTUATION_RE = /([\p{L}\p{N})"”'’\]]) ([,;:.])(?= |$)(?! \.)/gu;
+
+/** The text without a space in front of its punctuation marks; a text without one comes back unchanged. */
+export function withoutSpacedPunctuation(s: unknown): string {
+  return String(s ?? '').replace(SPACED_PUNCTUATION_RE, '$1$2');
+}
+
+/**
  * A wiki link or template an editor left broken, which the Wikinews extract
  * keeps as written because the parser never recognised it: "{{w|Hakimullah
  * Mehsud]]", "{w|carbon monoxide}}", "[[w:Bucharest, Romania|Bucharest,
@@ -902,12 +925,19 @@ export function withoutAbstractLabel(s: unknown): string {
  * itself followed by a fused stop, so "Clinical.Trials.gov", "Character.AI", "p.F99S", "10.1002/14651858.CD003316",
  * "St.Petersburg" and "mg.L-1" stay as they are. The letters are written out, so TypeScript, Python and Postgres read
  * the same (zeus/quality.py, sql/041).
+ *
+ * Every source since 27 December 2026 (index.ts applies it to each candidate's summary and content, sql/043 to what
+ * was stored): the same break is lost in a data.gov description ("coordinate system.The specifications"), an Internet
+ * Archive description, a Wikinews article and a Wikipedia extract ("en 2005.Según el Índice"). Read over the whole
+ * Commons of that day, 68 atoms outside the paper sources carried one and every added space was right but two, both a
+ * site name with its ending capitalised ("Silicon.Com", "GoldenPalace.Com"), so a stop before "Com", "Net" or "Org"
+ * standing as a whole word is left alone (the suffix guard in GLUED_SENTENCE_RE).
  */
 const UP = 'A-ZÀ-ÖØ-ÞĆČĐĞİŁŚŠŞŹŻŽ';
 const LOW = 'a-zß-öø-ÿāćčďđęěğıłńňōőřśšşťūűůźżž';
 export const GLUED_HEADING_RE = new RegExp(`(^|[.!?)\\]] ?)(Background(?:/Objectives?)?|Introduction|Objectives?|Aims?(?:/Objectives?)?|Purpose|Methods?|Methodology|Design|Results(?:/Findings)?|Findings|Discussion|Conclusions?|Interpretation|Significance|Data [Ss]ources|Data analysis|Review methods|Study sample|BACKGROUND|INTRODUCTION|OBJECTIVES?|AIMS?|PURPOSE|METHODS?|RESULTS|FINDINGS|DISCUSSION|CONCLUSIONS?|IMPORTANCE|SIGNIFICANCE|ABSTRACT)(?=[${UP}][${LOW}]|[AI] )`, 'g');
 export const GLUED_HEADING_CAPS_RE = new RegExp(`(^|[.!?)\\]] ?)(Background|Introduction|Objectives?|Aims?|Purpose|Methods?|Results|Findings|Discussion|Conclusions?)(?=[${UP}]{2,}[ -])`, 'g');
-export const GLUED_SENTENCE_RE = new RegExp(`((?:^|[ (\\["“])(?:[${LOW}][${LOW}${UP}'’-]*[${LOW}]{2}|[${UP}][${LOW}${UP}'’-]{4,}[${LOW}]{2}|[0-9]{2,})|[)\\]%])([.?!])(?=[${UP}][${LOW}]+(?:[ ,:;'’/)-]|[.] |[.]?$)|[AIÀÉÓ] |[LDC]['’][${UP}${LOW}]|[${UP}]{4,}[ :])`, 'g');
+export const GLUED_SENTENCE_RE = new RegExp(`((?:^|[ (\\["“])(?:[${LOW}][${LOW}${UP}'’-]*[${LOW}]{2}|[${UP}][${LOW}${UP}'’-]{4,}[${LOW}]{2}|[0-9]{2,})|[)\\]%])([.?!])(?!(?:Com|Net|Org)(?![${LOW}]))(?=[${UP}][${LOW}]+(?:[ ,:;'’/)-]|[.] |[.]?$)|[AIÀÉÓ] |[LDC]['’][${UP}${LOW}]|[${UP}]{4,}[ :])`, 'g');
 
 /** The abstract with a space where a section name or a sentence ran into the next one; a text without one comes back unchanged. */
 export function withSentenceSpaces(s: unknown): string {

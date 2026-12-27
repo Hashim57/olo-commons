@@ -1,6 +1,6 @@
 // deno test tests/
 import { assert, assertEquals } from './_assert.ts';
-import { clean, delatex, distinctWords, hasEmailAddress, isAccessNotice, isCatalogueRecord, isCourtRecord, isFileRecord, isHearingRecord, isItemRecord, isQuotedTitle, isVolumeList, isLibraryRecord, isLinkNotice, isRightsNotice, isShelfMark, isStub, joinParts, oncely, SCAN_NOTICE_RE, UPLOAD_CREDIT_RE, withoutCopyNotes, withoutFootnoteMarks, withoutInvisibles, withoutMaintenanceTags, withoutBrokenWikiLinks, withoutAbstractLabel, withoutDoubledFormulas, withoutEscapedNewlines, withoutFileNames, withoutPhysicalDescription, withoutScanNotice, withoutUploadCredit, words, withSentenceSpaces } from '../functions/olo-ingest/text.ts';
+import { clean, delatex, distinctWords, hasEmailAddress, isAccessNotice, isCatalogueRecord, isCourtRecord, isFileRecord, isHearingRecord, isItemRecord, isQuotedTitle, isVolumeList, isLibraryRecord, isLinkNotice, isRightsNotice, isShelfMark, isStub, joinParts, oncely, SCAN_NOTICE_RE, UPLOAD_CREDIT_RE, withoutCopyNotes, withoutFootnoteMarks, withoutInvisibles, withoutMaintenanceTags, withoutSpacedPunctuation, withoutBrokenWikiLinks, withoutAbstractLabel, withoutDoubledFormulas, withoutEscapedNewlines, withoutFileNames, withoutPhysicalDescription, withoutScanNotice, withoutUploadCredit, words, withSentenceSpaces } from '../functions/olo-ingest/text.ts';
 
 Deno.test('clean strips tags, decodes entities and collapses whitespace', () => {
   assertEquals(clean('<p>Tom &amp; Jerry</p>\n\n  <b>run</b>'), 'Tom & Jerry run');
@@ -754,6 +754,22 @@ Deno.test('withoutMaintenanceTags takes the inline editor tags out of a Wikipedi
   assertEquals(withoutMaintenanceTags(null), '');
 });
 
+Deno.test('withoutSpacedPunctuation closes the gap an extract left in front of a mark, and leaves a spaced ellipsis', () => {
+  // 93 wikipedia, wikipedia_es and wikinews atoms on the live Commons of 27 December 2026 (111 places in their texts, each read)
+  assertEquals(withoutSpacedPunctuation('Rickshaw Man , also released as Muhomatsu, the Rickshaw Man'), 'Rickshaw Man, also released as Muhomatsu, the Rickshaw Man');
+  assertEquals(withoutSpacedPunctuation('Eucharius Rösslin , a veces conocido como Eucharius Rhodion fue un médico'), 'Eucharius Rösslin, a veces conocido como Eucharius Rhodion fue un médico');
+  assertEquals(withoutSpacedPunctuation('Munnetra Kazagham (DMK) has won 162 seats . The DPA have won'), 'Munnetra Kazagham (DMK) has won 162 seats. The DPA have won');
+  assertEquals(withoutSpacedPunctuation('Population: 9,906 ; 10,703 (2002 census); 13,053 (1989 Soviet census).'), 'Population: 9,906; 10,703 (2002 census); 13,053 (1989 Soviet census).');
+  assertEquals(withoutSpacedPunctuation('the corners theorem states that for every , for large enough , any set of points'), 'the corners theorem states that for every, for large enough, any set of points');
+  assertEquals(withoutSpacedPunctuation('the four singles "Soba ni Iru ne" , "Nando mo" and "Daikkirai Demo Arigatou" . The DVD'), 'the four singles "Soba ni Iru ne", "Nando mo" and "Daikkirai Demo Arigatou". The DVD');
+  assertEquals(withoutSpacedPunctuation('Carlos Abicalil (PT) , member of the delegation'), 'Carlos Abicalil (PT), member of the delegation');
+  assertEquals(withoutSpacedPunctuation('The new Secretary of States are : Helena Guergis'), 'The new Secretary of States are: Helena Guergis');
+  assertEquals(withoutSpacedPunctuation('Current population: 1,368 .'), 'Current population: 1,368.');
+  // a spaced ellipsis, a stop after a stop and a space before an opening quote stay as written
+  for (const t of ["thinking about it and going, 'Gee, I wish . . .' About 600 people", 'Haggard "talks to. . . Bush or his advisers every Monday"', 'I do not want to be... . I will try to be fair', 'Abdulla Kurd, , was a Kurdish Islamist', '']) assertEquals(withoutSpacedPunctuation(t), t);
+  assertEquals(withoutSpacedPunctuation(null), '');
+});
+
 Deno.test('withoutBrokenWikiLinks turns the wiki links an editor left broken into their labels, Wikinews only', () => {
   // the ten atoms on the Commons of 16 December 2026: a template or link with the wrong opener, closer or both
   assertEquals(withoutBrokenWikiLinks('Pakistani Taliban leader {{w|Hakimullah Mehsud]] was believed to have control'), 'Pakistani Taliban leader Hakimullah Mehsud was believed to have control');
@@ -876,6 +892,14 @@ Deno.test('withSentenceSpaces parts the sections and sentences of an abstract th
   for (const t of ['Registered at Clinical.Trials.gov NCT03173144', 'tools such as Character.AI and Presentations.AI, Canva', 'the variants p.F99S and p.R425X', 'doi 10.1002/14651858.CD003316 in full',
     'a 2500 mg.L-1 solution', 'held in St.Petersburg in 2011', 'see https://example.org/results.Final for data', 'METHODOLOGY A community study', 'Methodological limits. Resultsets differ', 'Designers agree. Aims are clear.',
     'Results: Four cohorts. Methods We searched', '']) assertEquals(withSentenceSpaces(t), t);
+  // Every source since 27 December 2026 (66 atoms outside the paper sources on the live Commons of that day).
+  assertEquals(withSentenceSpaces('the UTM projection and coordinate system.The specifications for the horizontal control'), 'the UTM projection and coordinate system. The specifications for the horizontal control');
+  assertEquals(withSentenceSpaces('a unique identifier attribute.Data Development:The centerline'), 'a unique identifier attribute. Data Development:The centerline');
+  assertEquals(withSentenceSpaces('erupciones en 1904, en 1920 y en 2005.Según el Índice de explosividad'), 'erupciones en 1904, en 1920 y en 2005. Según el Índice de explosividad');
+  assertEquals(withSentenceSpaces('with English translation on opposite pages.The folklorist in Macedonia.'), 'with English translation on opposite pages. The folklorist in Macedonia.');
+  // A site name with its ending capitalised is not two sentences.
+  for (const t of ['In a report by Silicon.Com, Yahoo! spokeswoman Joanna said', 'sold his kidney stone to GoldenPalace.Com for an original price', 'uploaded by Public.Resource.Org. Please see our terms', 'a Profi.Net.Ua Group department']) assertEquals(withSentenceSpaces(t), t);
+  assertEquals(withSentenceSpaces('seen across the Commons.Netting was used'), 'seen across the Commons. Netting was used');
   // Only spaces are added, and a second pass adds none.
   const once = withSentenceSpaces('BackgroundCare is late.MethodsWe asked 40 people.ResultsMost agreed.');
   assertEquals(once, 'Background Care is late. Methods We asked 40 people. Results Most agreed.');
