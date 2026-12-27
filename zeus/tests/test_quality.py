@@ -622,6 +622,27 @@ def test_without_file_names_mirrors_the_wikinews_rule():
     assert w(None) == ""
 
 
+def test_without_spaced_punctuation_mirrors_the_wiki_rule():
+    # the same cases as tests/text_test.ts ("withoutSpacedPunctuation closes the gap ...")
+    w = quality.without_spaced_punctuation
+    assert w("Rickshaw Man , also released as Muhomatsu") == "Rickshaw Man, also released as Muhomatsu"
+    assert w("Eucharius R\u00f6sslin , a veces conocido como") == "Eucharius R\u00f6sslin, a veces conocido como"
+    assert w("has won 162 seats . The DPA have won") == "has won 162 seats. The DPA have won"
+    assert w("Population: 9,906 ; 10,703 (2002 census)") == "Population: 9,906; 10,703 (2002 census)"
+    assert w('"Nando mo" and "Daikkirai Demo Arigatou" . The DVD') == '"Nando mo" and "Daikkirai Demo Arigatou". The DVD'
+    assert w("Carlos Abicalil (PT) , member") == "Carlos Abicalil (PT), member"
+    assert w("Current population: 1,368 .") == "Current population: 1,368."
+    for t in ("'Gee, I wish . . .' About 600 people", '"talks to. . . Bush or his advisers"', "to be... . I will", "Abdulla Kurd, , was", ""):
+        assert w(t) == t
+    assert w(None) == ""
+    # the three wiki sources only, never the title
+    a = {"source": "wikipedia_es", "title": "Nagoya , Meidai", "summary": "La Universidad de Nagoya , abreviado Meidai , es una", "content": "x"}
+    got = quality.with_text_cleaned(a)
+    assert got["summary"] == "La Universidad de Nagoya, abreviado Meidai, es una" and got["title"] == "Nagoya , Meidai"
+    b = {"source": "archive_org", "title": "T", "content": "v. ; 27 cm Comprend un index"}
+    assert quality.with_text_cleaned(b) is b
+
+
 def test_without_doubled_formulas_mirrors_the_doaj_rule():
     # the same cases as tests/text_test.ts ("withoutDoubledFormulas keeps the rendering ...")
     w = quality.without_doubled_formulas

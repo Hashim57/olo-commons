@@ -107,6 +107,29 @@ export function withoutMaintenanceTags(s: unknown): string {
 }
 
 /**
+ * A space left in front of a comma, a stop, a semicolon or a colon where the
+ * extract dropped what stood there: a pronunciation or a name in another
+ * script between the title and its comma ("Rickshaw Man , also released as",
+ * "Eucharius Rösslin , a veces conocido como"), a footnote or a template at
+ * the end of a sentence ("has won 162 seats . The DPA", "Population: 9,906 ;
+ * 10,703 (2002 census)"), a formula ("for every , for large enough , any set").
+ * On the whole Commons of 27 December 2026, 93 of the 11,374 wikipedia,
+ * wikipedia_es and wikinews atoms carried one (111 places in their texts, every one read).
+ * The space goes when a letter, a digit, a closing bracket or a closing quote
+ * stands before it and a space or the end comes after the mark. A spaced
+ * ellipsis ("I wish . . .", "to. . . Bush") is left as written: nothing in
+ * front of its stops but another stop, or a stop next in line. Only these
+ * three sources: in a library record or a data set description the same shape
+ * has other causes and was not read.
+ */
+export const SPACED_PUNCTUATION_RE = /([\p{L}\p{N})"”'’\]]) ([,;:.])(?= |$)(?! \.)/gu;
+
+/** The text without a space in front of its punctuation marks; a text without one comes back unchanged. */
+export function withoutSpacedPunctuation(s: unknown): string {
+  return String(s ?? '').replace(SPACED_PUNCTUATION_RE, '$1$2');
+}
+
+/**
  * A wiki link or template an editor left broken, which the Wikinews extract
  * keeps as written because the parser never recognised it: "{{w|Hakimullah
  * Mehsud]]", "{w|carbon monoxide}}", "[[w:Bucharest, Romania|Bucharest,

@@ -556,6 +556,17 @@ def without_invisibles(s):
 FILE_NAME_RE = re.compile(r"(?:^|(?<=\s))File:\s*[^|\[\]{}]{1,120}?\.(?:jpe?g|png|gif|svg|tiff?|webp|ogg|ogv|webm|pdf)(?=\s|$|[.,;:)])", re.I)
 WIKINEWS_DATELINE_RE = re.compile(r"^(?:[A-Z][a-z]+day,\s*)?[A-Z][a-z]+\s+\d{1,2},\s+\d{4}\s*")
 DOUBLED_FORMULA_RE = re.compile(r"\$\$[^$]{1,255}\$\$\s*")
+# Wikipedia, Spanish Wikipedia and Wikinews (withoutSpacedPunctuation in text.ts, 27 December 2026): a space left in
+# front of a comma, stop, semicolon or colon where the extract dropped a pronunciation, a footnote or a formula
+# ("Rickshaw Man , also released as", "has won 162 seats . The DPA"); 93 of the 11,374 atoms of the three sources
+# on that day's live Commons. A spaced ellipsis ("I wish . . .") stays. sql/044 rewrites the stored ones.
+SPACED_PUNCTUATION_RE = re.compile(r"""([^\W_)"”'’\]]|[)"”'’\]]) ([,;:.])(?= |$)(?! \.)""")
+WIKI_SOURCES = ("wikipedia", "wikipedia_es", "wikinews")
+
+
+def without_spaced_punctuation(s):
+    """The text without a space in front of its punctuation marks; a text without one comes back unchanged."""
+    return SPACED_PUNCTUATION_RE.sub(r"\1\2", str(s or ""))
 
 
 def without_file_names(s):
@@ -615,7 +626,7 @@ def with_text_cleaned(a):
     """The atom with the ingester's clean() applied to its title, summary and content (without_invisibles, then
     whitespace collapsed), and the extract rule of its source (without_file_names for wikinews, with the dateline
     then stripped from a body the rule changed; without_doubled_formulas for doaj; without_escaped_newlines for
-    openalex; then with_sentence_spaces on the summary and content of every source and without_abstract_label
+    openalex; without_spaced_punctuation for the three wiki sources; then with_sentence_spaces on the summary and content of every source and without_abstract_label
     on those of doaj and openalex); the same dict when nothing changes."""
     source = a.get("source") or a.get("source_slug")
     out = None
@@ -631,6 +642,8 @@ def with_text_cleaned(a):
             c = w
         elif source == "doaj":
             c = without_doubled_formulas(c)
+        if source in WIKI_SOURCES and f != "title":
+            c = without_spaced_punctuation(c)
         elif source == "openalex":
             c = without_escaped_newlines(c)
         if f != "title":

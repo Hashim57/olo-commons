@@ -1,6 +1,6 @@
 // deno test tests/
 import { assert, assertEquals } from './_assert.ts';
-import { clean, delatex, distinctWords, hasEmailAddress, isAccessNotice, isCatalogueRecord, isCourtRecord, isFileRecord, isHearingRecord, isItemRecord, isQuotedTitle, isVolumeList, isLibraryRecord, isLinkNotice, isRightsNotice, isShelfMark, isStub, joinParts, oncely, SCAN_NOTICE_RE, UPLOAD_CREDIT_RE, withoutCopyNotes, withoutFootnoteMarks, withoutInvisibles, withoutMaintenanceTags, withoutBrokenWikiLinks, withoutAbstractLabel, withoutDoubledFormulas, withoutEscapedNewlines, withoutFileNames, withoutPhysicalDescription, withoutScanNotice, withoutUploadCredit, words, withSentenceSpaces } from '../functions/olo-ingest/text.ts';
+import { clean, delatex, distinctWords, hasEmailAddress, isAccessNotice, isCatalogueRecord, isCourtRecord, isFileRecord, isHearingRecord, isItemRecord, isQuotedTitle, isVolumeList, isLibraryRecord, isLinkNotice, isRightsNotice, isShelfMark, isStub, joinParts, oncely, SCAN_NOTICE_RE, UPLOAD_CREDIT_RE, withoutCopyNotes, withoutFootnoteMarks, withoutInvisibles, withoutMaintenanceTags, withoutSpacedPunctuation, withoutBrokenWikiLinks, withoutAbstractLabel, withoutDoubledFormulas, withoutEscapedNewlines, withoutFileNames, withoutPhysicalDescription, withoutScanNotice, withoutUploadCredit, words, withSentenceSpaces } from '../functions/olo-ingest/text.ts';
 
 Deno.test('clean strips tags, decodes entities and collapses whitespace', () => {
   assertEquals(clean('<p>Tom &amp; Jerry</p>\n\n  <b>run</b>'), 'Tom & Jerry run');
@@ -752,6 +752,22 @@ Deno.test('withoutMaintenanceTags takes the inline editor tags out of a Wikipedi
   // a chemistry name, an editorial insertion in a quote and a plain bracketed word stay
   assertEquals(withoutMaintenanceTags('También se conoce como [8]-anuleno. "Stop posing for the Japanese [who] are in violation" [sic]'), 'También se conoce como [8]-anuleno. "Stop posing for the Japanese [who] are in violation" [sic]');
   assertEquals(withoutMaintenanceTags(null), '');
+});
+
+Deno.test('withoutSpacedPunctuation closes the gap an extract left in front of a mark, and leaves a spaced ellipsis', () => {
+  // 93 wikipedia, wikipedia_es and wikinews atoms on the live Commons of 27 December 2026 (111 places in their texts, each read)
+  assertEquals(withoutSpacedPunctuation('Rickshaw Man , also released as Muhomatsu, the Rickshaw Man'), 'Rickshaw Man, also released as Muhomatsu, the Rickshaw Man');
+  assertEquals(withoutSpacedPunctuation('Eucharius Rösslin , a veces conocido como Eucharius Rhodion fue un médico'), 'Eucharius Rösslin, a veces conocido como Eucharius Rhodion fue un médico');
+  assertEquals(withoutSpacedPunctuation('Munnetra Kazagham (DMK) has won 162 seats . The DPA have won'), 'Munnetra Kazagham (DMK) has won 162 seats. The DPA have won');
+  assertEquals(withoutSpacedPunctuation('Population: 9,906 ; 10,703 (2002 census); 13,053 (1989 Soviet census).'), 'Population: 9,906; 10,703 (2002 census); 13,053 (1989 Soviet census).');
+  assertEquals(withoutSpacedPunctuation('the corners theorem states that for every , for large enough , any set of points'), 'the corners theorem states that for every, for large enough, any set of points');
+  assertEquals(withoutSpacedPunctuation('the four singles "Soba ni Iru ne" , "Nando mo" and "Daikkirai Demo Arigatou" . The DVD'), 'the four singles "Soba ni Iru ne", "Nando mo" and "Daikkirai Demo Arigatou". The DVD');
+  assertEquals(withoutSpacedPunctuation('Carlos Abicalil (PT) , member of the delegation'), 'Carlos Abicalil (PT), member of the delegation');
+  assertEquals(withoutSpacedPunctuation('The new Secretary of States are : Helena Guergis'), 'The new Secretary of States are: Helena Guergis');
+  assertEquals(withoutSpacedPunctuation('Current population: 1,368 .'), 'Current population: 1,368.');
+  // a spaced ellipsis, a stop after a stop and a space before an opening quote stay as written
+  for (const t of ["thinking about it and going, 'Gee, I wish . . .' About 600 people", 'Haggard "talks to. . . Bush or his advisers every Monday"', 'I do not want to be... . I will try to be fair', 'Abdulla Kurd, , was a Kurdish Islamist', '']) assertEquals(withoutSpacedPunctuation(t), t);
+  assertEquals(withoutSpacedPunctuation(null), '');
 });
 
 Deno.test('withoutBrokenWikiLinks turns the wiki links an editor left broken into their labels, Wikinews only', () => {
