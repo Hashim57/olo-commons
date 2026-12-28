@@ -284,6 +284,56 @@ def is_volume_list(body):
     return len(parts) >= 2 and all(VOLUME_MARK_RE.match(p) for p in parts)
 
 
+# A library catalogue's notes on a serial, copied into an Internet Archive description (SERIAL_STRONG_RES, SERIAL_WEAK_RES,
+# SERIAL_MIN_WEAK in text.ts, since 28 December 2026). The notes run into one another without a stop, so the body is read as a
+# whole: one strong marker, written only by a cataloguer, is enough; two different weak ones are needed, since each alone could
+# open a sentence of prose. Capitals count, as the notes begin with them. 82 archive_org atoms on the live Commons of that day,
+# read one by one, and no atom of any other source.
+SERIAL_STRONG_RES = [re.compile(p) for p in (
+    r"\b(?:SERBIB|PREMARC)/SERLOC merged record\b",
+    r"\bLatest issue consulted\b",
+    r"\bDescription based on\b",
+    r"\bACQN: ",
+    r"\bIssued also in [A-Z][a-z]+(?: and [A-Z][a-z]+)? under title\b",
+    r"\bVols?\. for \d",
+    r"\bISSN \d{4}-\d{3}[\dX]\b",
+    r"\bFormed by the union of\b",
+    r"\bContinued by: ",
+)]
+SERIAL_WEAK_RES = [re.compile(p) for p in (
+    r"\bEditors?: [A-Z\d]",
+    r"\bPublished(?: by)?: [A-Z]",
+    r"\bIssued by: [A-Z]",
+    r"\b(?:Imprint|Title|Sub-?title) varies\b",
+    r"\bSome (?:issues|vols?\.|numbers) ",
+    r"\bEach (?:vol\.|volume|issue|no\.) (?:issued|has) ",
+    r"\bTitle from (?:cover|caption|masthead)\b",
+    r"\bIssues? for \d",
+    r"\bMode of access: ",
+    r"\bSupersedes\b",
+    r"\bAbsorbed\b",
+    r"\b(?:Suspended publication|Publication suspended)\b",
+    r"\bIssued (?:jointly )?with: ?[A-Z]",
+    r"\bIndexed (?:in|by): ",
+    r"\bto form(?: its)?:? [A-Z]",
+    r"\bMerged with\b",
+    r"\bSupplements accompany\b",
+    r"\bHas supplements\b",
+    r"\bContinues: ",
+)]
+SERIAL_MIN_WEAK = 2
+
+
+def is_serial_record(body):
+    """Mirror of isSerialRecord in text.ts: a catalogue's record of a serial, not a description of what it says."""
+    b = clean(body)
+    if not b:
+        return False
+    if any(r.search(b) for r in SERIAL_STRONG_RES):
+        return True
+    return sum(1 for r in SERIAL_WEAK_RES if r.search(b)) >= SERIAL_MIN_WEAK
+
+
 # A sentence that credits whoever made or uploaded the digital copy, or points the reader to another page for the
 # description (UPLOAD_CREDIT_RE in text.ts, since 6 December 2026): "Uploaded by Public.Resource.Org. Please see our page on
 # the California Building Standards Commission for more information on these documents.", "Book digitized by Google from the
@@ -365,7 +415,7 @@ def without_copy_notes(body):
     return clean(CATALOGUE_NOTES_RE.sub(" ", "".join(parts)))
 
 
-STUB_RULES = ("empty", "label", "repeat", "link_notice", "catalogue_record", "shelf_mark", "rights_notice", "file_record", "quoted_title", "item_record", "library_record", "hearing_record", "volume_list", "no_rest")
+STUB_RULES = ("empty", "label", "repeat", "link_notice", "catalogue_record", "shelf_mark", "rights_notice", "file_record", "quoted_title", "item_record", "library_record", "hearing_record", "volume_list", "serial_record", "no_rest")
 
 
 def stub_reason(title, summary, content, authors=None):
@@ -374,7 +424,7 @@ def stub_reason(title, summary, content, authors=None):
     STUB_MIN_DISTINCT different words), "repeat" (one line written over and over), "link_notice", "catalogue_record",
     "shelf_mark", "rights_notice", "file_record", "quoted_title", "item_record", "library_record" (a Library of Congress page copied by a
     mirror), "hearing_record" (a Government Publishing Office hearing page copied the same way), "volume_list" (a contents
-    note for a work in volumes), and "no_rest" (nothing beyond the title, the authors, a physical description, the
+    note for a work in volumes), "serial_record" (a catalogue's notes on a periodical, run together), and "no_rest" (nothing beyond the title, the authors, a physical description, the
     cataloguer's notes on the copy and the upload credits, without_copy_notes and without_upload_credit)."""
     s, c = clean(summary), clean(content)
     body = c if len(c) >= len(s) else s
@@ -406,6 +456,8 @@ def stub_reason(title, summary, content, authors=None):
         return "hearing_record"
     if is_volume_list(body):
         return "volume_list"
+    if is_serial_record(body):
+        return "serial_record"
     rest = " " + without_copy_notes(without_physical_description(body)).lower() + " "
     for name in [title] + list(authors or []):
         n = clean(name).lower()

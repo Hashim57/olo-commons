@@ -842,11 +842,76 @@ export function isVolumeList(body: unknown): boolean {
 }
 
 /**
+ * The notes a library catalogue writes about a serial (a periodical, an
+ * annual, a set of minutes), as the Internet Archive copies them into a
+ * scan's description: how the record was made ("Description based on: Vol.
+ * 1, no. 3 (Jan. 1889)", "Latest issue consulted: 2012", "SERBIB/SERLOC
+ * merged record", "ACQN: aq 94012243"), the title's history ("Vols. for
+ * 1904- have title: ...", "Issued also in French under title: ...", "Merged
+ * with: The law journal; to form: New law journal", "Continued by: ...",
+ * "ISSN 0707-9338"), and who issued it ("Editors: 1860-1878, A. Petermann",
+ * "Published: Berlin : Georg Reimer, 1902-", "Issued by: Presbyterian
+ * Orphans' Home"). Unlike the copy notes (withoutCopyNotes) these run into
+ * one another without a stop, so a clause cannot be cut; the body is read as
+ * a whole instead. A strong marker is written only by a cataloguer and one is
+ * enough; a weak marker could open a sentence of prose ("Editors:", "Merged
+ * with", "Some issues", "Absorbed"), so SERIAL_MIN_WEAK different ones are
+ * needed. The markers are read with their capitals, as the notes begin, and
+ * each counts once however often it appears. On the live Commons of 28
+ * December 2026 (31,076 atoms) 82 archive_org atoms are of this kind, read
+ * one by one, about two more arriving a day, and no atom of any other source
+ * matches; "he continues: ..." in a Wikinews report and "published: Rome :
+ * Lazzarini, 1803" written twice in a real description were the two near
+ * misses the capitals and the count-once rule keep out.
+ */
+export const SERIAL_STRONG_RES: RegExp[] = [
+  /\b(?:SERBIB|PREMARC)\/SERLOC merged record\b/,
+  /\bLatest issue consulted\b/,
+  /\bDescription based on\b/,
+  /\bACQN: /,
+  /\bIssued also in [A-Z][a-z]+(?: and [A-Z][a-z]+)? under title\b/,
+  /\bVols?\. for \d/,
+  /\bISSN \d{4}-\d{3}[\dX]\b/,
+  /\bFormed by the union of\b/,
+  /\bContinued by: /,
+];
+export const SERIAL_WEAK_RES: RegExp[] = [
+  /\bEditors?: [A-Z\d]/,
+  /\bPublished(?: by)?: [A-Z]/,
+  /\bIssued by: [A-Z]/,
+  /\b(?:Imprint|Title|Sub-?title) varies\b/,
+  /\bSome (?:issues|vols?\.|numbers) /,
+  /\bEach (?:vol\.|volume|issue|no\.) (?:issued|has) /,
+  /\bTitle from (?:cover|caption|masthead)\b/,
+  /\bIssues? for \d/,
+  /\bMode of access: /,
+  /\bSupersedes\b/,
+  /\bAbsorbed\b/,
+  /\b(?:Suspended publication|Publication suspended)\b/,
+  /\bIssued (?:jointly )?with: ?[A-Z]/,
+  /\bIndexed (?:in|by): /,
+  /\bto form(?: its)?:? [A-Z]/,
+  /\bMerged with\b/,
+  /\bSupplements accompany\b/,
+  /\bHas supplements\b/,
+  /\bContinues: /,
+];
+export const SERIAL_MIN_WEAK = 2;
+
+/** True when a body is a catalogue's record of a serial, not a description of what it says. */
+export function isSerialRecord(body: unknown): boolean {
+  const b = clean(body);
+  if (!b) return false;
+  if (SERIAL_STRONG_RES.some(r => r.test(b))) return true;
+  return SERIAL_WEAK_RES.filter(r => r.test(b)).length >= SERIAL_MIN_WEAK;
+}
+
+/**
  * True when an atom would carry no knowledge: its body is a label, one word
  * or one line repeated, a notice that points elsewhere (isLinkNotice), a
  * catalogue record (isCatalogueRecord), a shelf mark (isShelfMark), a rights
  * notice (isRightsNotice), a file record (isFileRecord), an item record
- * (isItemRecord), a mirrored library record (isLibraryRecord), a hearing record (isHearingRecord), a contents note for a work in volumes (isVolumeList), or says nothing beyond the title, the authors, a
+ * (isItemRecord), a mirrored library record (isLibraryRecord), a hearing record (isHearingRecord), a contents note for a work in volumes (isVolumeList), a catalogue's record of a serial (isSerialRecord), or says nothing beyond the title, the authors, a
  * physical description (withoutPhysicalDescription) and the cataloguer's notes on the copy (withoutCopyNotes).
  * The Internet Archive search returns many uploads whose description is the
  * identifier, a file name or a word typed twice ("new book new book", "fhfh
@@ -876,6 +941,7 @@ export function isStub(title: unknown, summary: unknown, content: unknown, autho
   if (isLibraryRecord(body)) return true;
   if (isHearingRecord(body)) return true;
   if (isVolumeList(body)) return true;
+  if (isSerialRecord(body)) return true;
   // What the body says once the physical description, the cataloguer's notes, the title, the authors and the upload credits are taken out of it.
   let rest = ' ' + withoutCopyNotes(withoutPhysicalDescription(body)).toLowerCase() + ' ';
   const names = [title, ...(Array.isArray(authors) ? authors : [])].map(x => clean(x).toLowerCase()).filter(x => x.length >= 3);

@@ -1,6 +1,6 @@
 // deno test tests/
 import { assert, assertEquals } from './_assert.ts';
-import { clean, delatex, distinctWords, hasEmailAddress, isAccessNotice, isCatalogueRecord, isCourtRecord, isFileRecord, isHearingRecord, isItemRecord, isQuotedTitle, isVolumeList, isLibraryRecord, isLinkNotice, isRightsNotice, isShelfMark, isStub, joinParts, oncely, SCAN_NOTICE_RE, UPLOAD_CREDIT_RE, withoutCopyNotes, withoutFootnoteMarks, withoutInvisibles, withoutMaintenanceTags, withoutSpacedPunctuation, withoutBrokenWikiLinks, withoutAbstractLabel, withoutDoubledFormulas, withoutEscapedNewlines, withoutFileNames, withoutPhysicalDescription, withoutScanNotice, withoutUploadCredit, words, withSentenceSpaces } from '../functions/olo-ingest/text.ts';
+import { clean, delatex, distinctWords, hasEmailAddress, isAccessNotice, isCatalogueRecord, isCourtRecord, isFileRecord, isHearingRecord, isItemRecord, isQuotedTitle, isSerialRecord, isVolumeList, isLibraryRecord, isLinkNotice, isRightsNotice, isShelfMark, isStub, joinParts, oncely, SCAN_NOTICE_RE, UPLOAD_CREDIT_RE, withoutCopyNotes, withoutFootnoteMarks, withoutInvisibles, withoutMaintenanceTags, withoutSpacedPunctuation, withoutBrokenWikiLinks, withoutAbstractLabel, withoutDoubledFormulas, withoutEscapedNewlines, withoutFileNames, withoutPhysicalDescription, withoutScanNotice, withoutUploadCredit, words, withSentenceSpaces } from '../functions/olo-ingest/text.ts';
 
 Deno.test('clean strips tags, decodes entities and collapses whitespace', () => {
   assertEquals(clean('<p>Tom &amp; Jerry</p>\n\n  <b>run</b>'), 'Tom & Jerry run');
@@ -535,6 +535,50 @@ Deno.test('isVolumeList: a contents note for a work in volumes, stored as the wh
   assertEquals(isVolumeList('v. 1. A-Hezekiah'), false);
   assertEquals(isVolumeList(''), false);
   assertEquals(isVolumeList(null), false);
+});
+
+/* ---------- isSerialRecord: a library catalogue's notes on a periodical, run together without a stop, are not a description ---------- */
+
+Deno.test('isSerialRecord: the Internet Archive serial records stored up to 28 December 2026 are stubs', () => {
+  // read one by one on the live Commons of that day: 82 archive_org atoms, 78 of them passing every older rule
+  const records: [string, string][] = [
+    ['Journals of the House of Commons of Canada', 'Issued also in French under title: Journaux de la Chambre des communes du Canada. ISSN 0707-9338 Merged with its Journaux de la Chambre des communes du Canada, ISSN 0707-9338; to form its Journals. ISSN 0707-9311 v. ; 27 cm Includes index Issued also in French under title: Journaux de la Chambre des communes du Canada. ISSN 0707-9338 Merged with its Journaux de la Chambre des communes du Canada, ISSN 0707-9338; to form its Journals. ISSN 0707-9311'],
+    ['Journal of the Gypsy Lore Society', 'Description based on: Vol. 1, no. 3 (Jan. 1889); title from cover Published: Cheverly, Md. : The Society, Feb. 1991- MLA international bibliography of books and articles on the modern languages and literatures (Complete edition) Vols. 1 (1888)-3 (1892), in new ser. v. 6; ser. 5, v. 1 (1991)-9 (1999), in ser. 5, v. 9, no. 2'],
+    ["Woman's who's who of America", '"A biographical dictionary of contemporary women of the United States and Canada." Vols. for 1914/15- edited by John William Leonard SERBIB/SERLOC merged record'],
+    ['Mittheilungen des Seminars für Orientalische Sprachen', 'Vols. for 1904- have title: Mitteilungen des Seminars für Orientalische Sprachen an der Königlichen Friedrich-Wilhelms-Universität zu Berlin Published: Berlin : Commissionsverlag von Georg Reimer, 1902- Editor: E. Sachau Each vol. issued in 3 parts: 1. Abt., Ostasiatische Studien; 2. Abt., Westasiatische Studien; 3. Abt., Afrikanische Studien Ostasiatische Studien, Jahrg. 1 (1898)-42 (1939) (Includes also index to Abt. 1 of the journal under its later titles), issued as: Han-pao Tung-Ya shu-chi mu-lu ; 15 Mode of access: Internet'],
+    ['Cartoons magazine', 'Description based on: Vol. 6, no. 4 (Oct. 1914); title from cover Latest issue consulted: Vol. 13, no. 6 (June 1918)'],
+    ['The Law times', 'Index to legal periodicals Each issue has consecutive numbering in addition to volume numbering Merged with: The law journal; to form: New law journal Mode of access: Internet'],
+    ['Aviation and aeronautical engineering', 'Vol. 9, no. 6 carries misprinted date of Oct. 1, 1920 also Merged with: Aircraft journal to form: Aviation and aircraft journal Mode of access: Internet'],
+    ["T. P.'s weekly", "Editors: Nov. 1902-June 1914, T. P. O'Connor.-July 1914-April 1916, Holbrook Jackson Mode of access: Internet"],
+    ['The Municipal year book and public services directory', 'Published by: Municipal Publications, -1987; Municipal Journal Ltd., 1988-1995; Newman Books, 1996-2000 Issues for 1988-2012 in 2 vols. each Supplements accompany some issues Latest issue consulted: 2012 SERBIB/SERLOC merged record ACQN: aq 94016227; includes separate updates'],
+    ['Journal of the American Medical Association', 'Includes proceedings of the association, papers read at the annual sessions, and lists of current medical literature Chemical abstracts Vols. 1-24, 1883-95. 1 v.; Vols. 114-122, 1940-43. 1 v.; Vols. 123-130, 1943-46. 1 v Supersedes the Association\'s Transactions SERBIB/SERLOC merged record'],
+    ['Proceedings of the California Academy of Sciences', 'Latest issue consulted: Vol. 51, no. 4 (July 20, 1999) Chemical abstracts Vol. 1, no. 1 is dated 1907; the general t.p. of the volume has imprint date 1912 Formed by the union of: Proceedings of the California Academy of Sciences. 3d ser., Botany; Proceedings of the California Academy of Sciences. 3d ser., Geology'],
+    ["Handbuch für das Deutsche Reich", 'Issues for 1874-94 have no vol. numbering but constitute v. 1-19 Issued 1874-1918 by the agency under earlier names: 1874- Reichskanzler-Amt; 18 -1918, Reichsamt des Innern Superseded in 1953 by Handbuch für die Bundesrepublik Deutschland Supplements accompany some issues L. C. set incomplete: 1877 and 1880 wanting PREMARC/SERLOC merged record'],
+  ];
+  for (const [title, body] of records) {
+    assert(isSerialRecord(body), body);
+    assert(isStub(title, body.slice(0, 600), body), body);
+  }
+});
+
+Deno.test('isSerialRecord: prose that uses one of the phrases, with its capitals or without, is kept', () => {
+  for (const prose of [
+    // the two near misses on the live Commons of 28 December 2026: a quoted speaker, and an imprint named twice in a real description
+    'Australia: James Gosling, the creator of the Java programming language, said last week that he believes Microsoft is wrong in its decision to support C and C++ in the common language runtime. He continues: "The problem is that you have to give up the safety guarantees of the language to do it."',
+    'The Life of S. Veronica Giuliani was written by Felippo Maria Salvatori and published: Rome : Lazzarini, 1803. The translation of the Spiritual life of the Blessed Battista Varani is from the French version published: Clermont-Ferrand, 1840. It is founded upon the collection of her revelations, written at the command of her confessors.',
+    // one weak marker alone, in a magazine that describes itself
+    'The Small Air Forces Observer is a quarterly publication chronicling the people, aircraft, operations, and markings of the not-so-large air forces around the world and throughout history. Each issue contains 36 advertisement-free pages of text, photos, and drawings. Journal was published from 1977 to 2018.',
+    // the words of the markers in ordinary sentences
+    'The two banks merged with their rivals in 1998 to form the largest lender in the country, and some issues of the merger, such as the fate of the smaller branches, were not settled for years. The description based on the annual report counts 412 branches absorbed into the new network.',
+    'Between the first and the fifth edition the title varies, but the argument of the book does not: Smith held that the division of labour, not the stock of gold, is what makes a nation rich.',
+  ]) {
+    assertEquals(isSerialRecord(prose), false, prose);
+    assertEquals(isStub('A title', prose, prose), false, prose);
+  }
+  // a description with a real summary after a single strong marker is still refused: the marker is written only by a cataloguer
+  assert(isSerialRecord('Latest issue consulted: 175th (2005) Statistical reports and directories issued as part of the Annual report on a CD-ROM'));
+  assertEquals(isSerialRecord(''), false);
+  assertEquals(isSerialRecord(null), false);
 });
 
 Deno.test('withoutPhysicalDescription: a record with a real summary after the measurements is kept', () => {

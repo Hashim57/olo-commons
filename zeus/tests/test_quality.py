@@ -496,7 +496,8 @@ COPY_NOTE_RECORDS = [
 
 def test_copy_notes_alone_are_stubs_as_in_text_ts():
     for title, body in COPY_NOTE_RECORDS:
-        assert quality.stub_reason(title, body[:600], body) == "no_rest", body
+        # since 28 December 2026 the serial record rule reads some of these first; the verdict is the same
+        assert quality.stub_reason(title, body[:600], body) in ("no_rest", "serial_record"), body
         assert len(quality.without_copy_notes(body)) < len(body), body
     assert quality.without_copy_notes("Sub-title varies: Illustrirte Freimaurerzeitung, 1858. Zeitung f\u00fcr Freimaurer, 1859-1890 Mode of access: Internet") == ". Zeitung f\u00fcr Freimaurer, 1859-1890"
     assert quality.without_copy_notes("Bookplate of H.F. Mackintosh. Signed on flyleaf: H.F. McIntosh, Toronto, 1885. Gift of Rev. C.W. Sullivan, '34.") == ". ."
@@ -698,6 +699,40 @@ def test_notes_that_mention_volumes_in_a_sentence_pass_the_volume_list_rule():
     assert not quality.is_volume_list("A projected fourth volume, which was to contain the Cyropaedia, has apparently not been published. v. 1. Hellenica -- v. 2. Hellenica books III-VII")
     assert not quality.is_volume_list("v. 1. A-Hezekiah")
     assert not quality.is_volume_list("")
+
+
+# The Internet Archive serial records on the live Commons of 28 December 2026 (82 archive_org atoms, 78 passing every older rule).
+SERIAL_RECORDS = [
+    "Issued also in French under title: Journaux de la Chambre des communes du Canada. ISSN 0707-9338 Merged with its Journaux de la Chambre des communes du Canada, ISSN 0707-9338; to form its Journals. ISSN 0707-9311 v. ; 27 cm Includes index",
+    "Description based on: Vol. 1, no. 3 (Jan. 1889); title from cover Published: Cheverly, Md. : The Society, Feb. 1991- MLA international bibliography of books and articles on the modern languages and literatures (Complete edition)",
+    "\"A biographical dictionary of contemporary women of the United States and Canada.\" Vols. for 1914/15- edited by John William Leonard SERBIB/SERLOC merged record",
+    "Vols. for 1904- have title: Mitteilungen des Seminars für Orientalische Sprachen an der Königlichen Friedrich-Wilhelms-Universität zu Berlin Published: Berlin : Commissionsverlag von Georg Reimer, 1902- Editor: E. Sachau Each vol. issued in 3 parts: 1. Abt., Ostasiatische Studien; 2. Abt., Westasiatische Studien Mode of access: Internet",
+    "Description based on: Vol. 6, no. 4 (Oct. 1914); title from cover Latest issue consulted: Vol. 13, no. 6 (June 1918)",
+    "Index to legal periodicals Each issue has consecutive numbering in addition to volume numbering Merged with: The law journal; to form: New law journal Mode of access: Internet",
+    "Editors: Nov. 1902-June 1914, T. P. O'Connor.-July 1914-April 1916, Holbrook Jackson Mode of access: Internet",
+    "Published by: Municipal Publications, -1987; Municipal Journal Ltd., 1988-1995; Newman Books, 1996-2000 Issues for 1988-2012 in 2 vols. each Supplements accompany some issues Latest issue consulted: 2012 SERBIB/SERLOC merged record ACQN: aq 94016227; includes separate updates",
+    "Issues for 1874-94 have no vol. numbering but constitute v. 1-19 Issued 1874-1918 by the agency under earlier names: 1874- Reichskanzler-Amt; 18 -1918, Reichsamt des Innern Superseded in 1953 by Handbuch für die Bundesrepublik Deutschland Supplements accompany some issues PREMARC/SERLOC merged record",
+]
+
+
+def test_serial_records_are_stubs():
+    for body in SERIAL_RECORDS:
+        assert quality.is_serial_record(body), body
+        assert quality.stub_reason("Journal of a society", body[:300], body) == "serial_record", body
+
+
+def test_prose_that_uses_a_serial_phrase_passes_the_serial_record_rule():
+    # the two near misses on the live Commons of 28 December 2026: a quoted speaker, and an imprint named twice in a real description
+    for body in [
+        "Australia: James Gosling, the creator of the Java programming language, said last week that he believes Microsoft is wrong. He continues: \"The problem is that you have to give up the safety guarantees of the language to do it.\"",
+        "The Life of S. Veronica Giuliani was written by Felippo Maria Salvatori and published: Rome : Lazzarini, 1803. The translation of the Spiritual life of the Blessed Battista Varani is from the French version published: Clermont-Ferrand, 1840. It is founded upon the collection of her revelations.",
+        "The Small Air Forces Observer is a quarterly publication chronicling the people, aircraft, operations, and markings of the not-so-large air forces around the world. Each issue contains 36 advertisement-free pages of text, photos, and drawings. Journal was published from 1977 to 2018.",
+        "The two banks merged with their rivals in 1998 to form the largest lender in the country, and some issues of the merger were not settled for years. The description based on the annual report counts 412 branches absorbed into the new network.",
+    ]:
+        assert not quality.is_serial_record(body), body
+        assert quality.stub_reason("A title", body, body) is None, body
+    assert not quality.is_serial_record("")
+    assert not quality.is_serial_record(None)
 
 
 def test_physical_description_reads_bracketed_spanish_and_in_paginations():
