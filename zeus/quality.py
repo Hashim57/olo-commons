@@ -86,7 +86,15 @@ PAGINATION_GROUP = r"\[?(?:\d+|[xivlc]+)\]?"
 PAGINATION_UNIT = r"(?:p\.|pages?|v\.|t\.|volumes?|leaves|h\.|unnumbered (?:pages?|leaves))"
 PAGINATION = rf"(?:{PAGINATION_GROUP}, )*{PAGINATION_GROUP} {PAGINATION_UNIT}(?: of plates)?(?: (?:en|in) \d+(?: v\.)?)?"
 PHYSICAL_RE = re.compile(rf"^(?:{PAGINATION}(?:, {PAGINATION})*|volumes?|\d+ (?:volume|guide|portfolio) \((?:unpaged|\d+ p\.?)\))[^A-Za-z0-9]*(?:(?:ill\.?|illustrations|col\.|colou?r|maps?|ports?\.?|facsims?\.?|music|charts?|plates)[^A-Za-z0-9]*)*(?:\d+(?: x \d+)? cm\.?)?", re.I)
-CATALOGUE_NOTES_RE = re.compile(r"\bIncludes? (?:bibliographical references?|bibliography|bibliographies|index(?:es)?|discography|filmography)(?: \((?:p\.|pages?)? ?[\d, -]+\))?(?: and index(?:es)?)?\.?|\bBibliography: (?:p\.|pages?) [\d, -]+\.?", re.I)
+# The catalogue's apparatus notes (CATALOGUE_NOTES_RE in text.ts): since 2026-12-29 the page reference may be bracketed or
+# roman and list volumes ("(p. lxxxii-lxxxvi)", "(v. 1, pages xv-xxiv; v. 3, p. xv-xix)", "in v. 2", "Bibliography : p. [463]-467").
+PAGE_REF = r"\[?(?:\d+|[xivlc]+)\]?(?: ?- ?\[?(?:\d+|[xivlc]+)\]?)?"
+CATALOGUE_NOTES_RE = re.compile(rf"\bIncludes? (?:bibliographical references?|bibliography|bibliographies|index(?:es)?|discography|filmography)(?: \([^()]{{0,80}}\))?(?: and index(?:es)?)?(?: in v\. ?\d+)?\.?|\bBibliograph(?:y|ie|ia) ?: ?(?:p\.|pages?|S\.) ?{PAGE_REF}\.?", re.I)
+# A cataloguer's citation of a part of the work by its heading and pages (PART_NOTE_RE in text.ts): '"Index auctorum": v.[2],
+# p. [xcii]-cv', '"Roster of the Sherman brigade": p. 933-1104'. A quotation followed by anything else is left alone.
+PART_NOTE_RE = re.compile(rf'"[^"]{{3,200}}" ?(?:\([^()]{{0,40}}\))? ?: ?(?:v\. ?\[?\d+\]?,? ?)?(?:p\.|pages?|S\.|l\.) ?{PAGE_REF}\.?')
+# The pagination note of a work in volumes (PAGED_NOTE_RE in text.ts): "Paged continuously: 2 p. l., 102 p.; 2 p. l., [103]-214 p."
+PAGED_NOTE_RE = re.compile(r"\bPaged continuously\b(?:,? incl\. plates)?(?: ?: ?(?:[\d\[\],.;\- ]|p\. l\.|p\.|l\b|v\.|leaves|pages?)+)?")
 
 NAMESPACE_RE = re.compile(r"^(Category|Template|Module|Wikipedia|Portal|Help|MediaWiki|File|Draft|Book|Wikidata|Property|Lexeme):", re.I)
 PAGE_KIND_RE = re.compile(r"^Wikimedia (category|disambiguation page|list article|template|project page|internal item|module|navigational template|KML file|set index article|permanent duplicate item|human name disambiguation page)\b|^(taxonomy|navigational|infobox|stub|citation) template$", re.I)
@@ -284,6 +292,56 @@ def is_volume_list(body):
     return len(parts) >= 2 and all(VOLUME_MARK_RE.match(p) for p in parts)
 
 
+# A library catalogue's notes on a serial, copied into an Internet Archive description (SERIAL_STRONG_RES, SERIAL_WEAK_RES,
+# SERIAL_MIN_WEAK in text.ts, since 28 December 2026). The notes run into one another without a stop, so the body is read as a
+# whole: one strong marker, written only by a cataloguer, is enough; two different weak ones are needed, since each alone could
+# open a sentence of prose. Capitals count, as the notes begin with them. 82 archive_org atoms on the live Commons of that day,
+# read one by one, and no atom of any other source.
+SERIAL_STRONG_RES = [re.compile(p) for p in (
+    r"\b(?:SERBIB|PREMARC)/SERLOC merged record\b",
+    r"\bLatest issue consulted\b",
+    r"\bDescription based on\b",
+    r"\bACQN: ",
+    r"\bIssued also in [A-Z][a-z]+(?: and [A-Z][a-z]+)? under title\b",
+    r"\bVols?\. for \d",
+    r"\bISSN \d{4}-\d{3}[\dX]\b",
+    r"\bFormed by the union of\b",
+    r"\bContinued by: ",
+)]
+SERIAL_WEAK_RES = [re.compile(p) for p in (
+    r"\bEditors?: [A-Z\d]",
+    r"\bPublished(?: by)?: [A-Z]",
+    r"\bIssued by: [A-Z]",
+    r"\b(?:Imprint|Title|Sub-?title) varies\b",
+    r"\bSome (?:issues|vols?\.|numbers) ",
+    r"\bEach (?:vol\.|volume|issue|no\.) (?:issued|has) ",
+    r"\bTitle from (?:cover|caption|masthead)\b",
+    r"\bIssues? for \d",
+    r"\bMode of access: ",
+    r"\bSupersedes\b",
+    r"\bAbsorbed\b",
+    r"\b(?:Suspended publication|Publication suspended)\b",
+    r"\bIssued (?:jointly )?with: ?[A-Z]",
+    r"\bIndexed (?:in|by): ",
+    r"\bto form(?: its)?:? [A-Z]",
+    r"\bMerged with\b",
+    r"\bSupplements accompany\b",
+    r"\bHas supplements\b",
+    r"\bContinues: ",
+)]
+SERIAL_MIN_WEAK = 2
+
+
+def is_serial_record(body):
+    """Mirror of isSerialRecord in text.ts: a catalogue's record of a serial, not a description of what it says."""
+    b = clean(body)
+    if not b:
+        return False
+    if any(r.search(b) for r in SERIAL_STRONG_RES):
+        return True
+    return sum(1 for r in SERIAL_WEAK_RES if r.search(b)) >= SERIAL_MIN_WEAK
+
+
 # A sentence that credits whoever made or uploaded the digital copy, or points the reader to another page for the
 # description (UPLOAD_CREDIT_RE in text.ts, since 6 December 2026): "Uploaded by Public.Resource.Org. Please see our page on
 # the California Building Standards Commission for more information on these documents.", "Book digitized by Google from the
@@ -319,9 +377,10 @@ CLAUSE_END_RE = re.compile(r"([.!?](?=\s)|\s--\s)")
 ABBREV_END_RE = re.compile(r"(?:^|(?<=\W))(?:[A-Za-z]|p|pp|v|vol|vols|no|nos|ed|eds|cf|etc|pt|pts|t\.p|t\.-p|ill|col|ca|fl|jr|sr|st|mr|mrs|dr|rev|illus|facsim|port|ports)$", re.I)
 # A cataloguer's note about the copy in hand, where its title was read from, or how its record was made (COPY_NOTE_RE in
 # text.ts): "Title from cover", "Mode of access: Internet", "Vol. 2 has title: ...", "Bookplate of ...", "Signed on
-# flyleaf: ...", "VUL copy lacks title page", "Of this book 358 copies have been printed", "cf. Pref." Formulaic, so it
+# flyleaf: ...", "VUL copy lacks title page", "Of this book 358 copies have been printed", "cf. Pref.", and since 2026-12-29
+# the collation formula ("Signatures: pi⁴ a-y⁸ z¹⁰", "Segn.: [pi]² a² B-2E¹²") and "Vol. [2] has title: ...". Formulaic, so it
 # counts anywhere in a clause and the clause is cut from the phrase to its end.
-COPY_NOTE_RE = re.compile(r"\btitle (?:from|taken from|supplied from|devised from) (?:the )?(?:cover|spine|caption|colophon|container|label|half[- ]title|t\.-?p\.|title page|title screen|first page|header|running title|wrapper|jacket|verso)|\bmode of access\s*:|\bbookplate of\b|\bsigned on (?:the )?(?:fly-?leaf|title page|t\.-?p\.|cover|verso)|\b(?:copy|copies) (?:lacks?|wanting|imperfect|has|have) (?:[\w'\u2019-]+ )?(?:t\.-?p\.|title page|title-page|pages?|leaves|plates?|cover|wrappers?|errata|ms\.|manuscript|bookplate|signature|stamp|label|advertisements?)|\bimperfect copy\b|\bof this (?:book|edition|work|volume|number) \d[\d,]* copies\b|\b(?:vols?|v)\. ?\d+(?:-\d+)? (?:has|have|with) (?:(?:a )?special |(?:a )?separate |(?:a )?added |an? )?(?:t\.-?p\.|title page|title|imprint)|\b(?:special|added|separate|engraved) t\.-?p\.|\bcf\. pref\.?|\berrata slip\b|\badvertisements? on (?:p\.|pages?|endpapers|cover)|\bitems? with physical damage\b|\breproduction of (?:the )?original\b|\bphotocopy\. [A-Z]|\bno\. \d+ of (?:an edition of )?\d+ copies\b", re.I)
+COPY_NOTE_RE = re.compile(r"\btitle (?:from|taken from|supplied from|devised from) (?:the )?(?:cover|spine|caption|colophon|container|label|half[- ]title|t\.-?p\.|title page|title screen|first page|header|running title|wrapper|jacket|verso)|\bmode of access\s*:|\bbookplate of\b|\bsigned on (?:the )?(?:fly-?leaf|title page|t\.-?p\.|cover|verso)|\b(?:copy|copies) (?:lacks?|wanting|imperfect|has|have) (?:[\w'\u2019-]+ )?(?:t\.-?p\.|title page|title-page|pages?|leaves|plates?|cover|wrappers?|errata|ms\.|manuscript|bookplate|signature|stamp|label|advertisements?)|\bimperfect copy\b|\bof this (?:book|edition|work|volume|number) \d[\d,]* copies\b|\b(?:vols?|v)\. ?\[?\d+\]?(?:-\[?\d+\]?)? (?:has|have|with) (?:(?:a )?special |(?:a )?separate |(?:a )?added |an? )?(?:t\.-?p\.|title page|title|imprint)|\b(?:special|added|separate|engraved) t\.-?p\.|\bcf\. pref\.?|\berrata slip\b|\badvertisements? on (?:p\.|pages?|endpapers|cover)|\bitems? with physical damage\b|\breproduction of (?:the )?original\b|\bphotocopy\. [A-Z]|\bno\. \d+ of (?:an edition of )?\d+ copies\b|\b(?:signatures|segn\.|collation) ?: ", re.I)
 # Notes that are the whole clause, read only at its start (VARIES_NOTE_RE, GIFT_NOTE_RE, MICROFORM_RE in text.ts): prose
 # says "the title varies" and "the gift of a telescope" mid-sentence, and "Gift of" keeps its capital.
 VARIES_NOTE_RE = re.compile(r"^\s*(?:sub-?title|imprint|title|publisher|editors?|frequency|place of publication|numbering|spine title|cover title|caption title|running title|added t\.-?p\.|pagination|size) varies\b", re.I)
@@ -346,8 +405,10 @@ def without_copy_notes(body):
     """A body with its cataloguer's notes taken out (withoutCopyNotes in text.ts), so that what is left is what the
     record says about the work; a body without one comes back unchanged, separators included. Each clause is cut from
     its first formulaic note phrase to its end, a clause that is only a "varies" note, a gift note or the word
-    Microfiche goes whole, and the catalogue's apparatus notes (CATALOGUE_NOTES_RE) go too. On the live Commons of
-    2026-12-14 (23,994 atoms) this makes 8 archive_org atoms stubs and no atom of any other source."""
+    Microfiche goes whole, and the catalogue's apparatus notes (CATALOGUE_NOTES_RE), its citations of parts of the work
+    (PART_NOTE_RE) and its pagination note (PAGED_NOTE_RE) go too. On the live Commons of 2026-12-14 (23,994 atoms) this
+    made 8 archive_org atoms stubs and no atom of any other source; the notes added on 2026-12-29 made 7 more on that
+    day's 31,559 atoms, touched 97 archive_org bodies in all and no atom of any other source."""
     parts = _note_clauses(body)
     cut = False
     for i in range(0, len(parts), 2):
@@ -360,12 +421,12 @@ def without_copy_notes(body):
         if m:
             parts[i] = c[:m.start()]
             cut = True
-    if not cut and not CATALOGUE_NOTES_RE.search(body):
+    if not cut and not CATALOGUE_NOTES_RE.search(body) and not PART_NOTE_RE.search(body) and not PAGED_NOTE_RE.search(body):
         return body
-    return clean(CATALOGUE_NOTES_RE.sub(" ", "".join(parts)))
+    return clean(PAGED_NOTE_RE.sub(" ", PART_NOTE_RE.sub(" ", CATALOGUE_NOTES_RE.sub(" ", "".join(parts)))))
 
 
-STUB_RULES = ("empty", "label", "repeat", "link_notice", "catalogue_record", "shelf_mark", "rights_notice", "file_record", "quoted_title", "item_record", "library_record", "hearing_record", "volume_list", "no_rest")
+STUB_RULES = ("empty", "label", "repeat", "link_notice", "catalogue_record", "shelf_mark", "rights_notice", "file_record", "quoted_title", "item_record", "library_record", "hearing_record", "volume_list", "serial_record", "no_rest")
 
 
 def stub_reason(title, summary, content, authors=None):
@@ -374,7 +435,7 @@ def stub_reason(title, summary, content, authors=None):
     STUB_MIN_DISTINCT different words), "repeat" (one line written over and over), "link_notice", "catalogue_record",
     "shelf_mark", "rights_notice", "file_record", "quoted_title", "item_record", "library_record" (a Library of Congress page copied by a
     mirror), "hearing_record" (a Government Publishing Office hearing page copied the same way), "volume_list" (a contents
-    note for a work in volumes), and "no_rest" (nothing beyond the title, the authors, a physical description, the
+    note for a work in volumes), "serial_record" (a catalogue's notes on a periodical, run together), and "no_rest" (nothing beyond the title, the authors, a physical description, the
     cataloguer's notes on the copy and the upload credits, without_copy_notes and without_upload_credit)."""
     s, c = clean(summary), clean(content)
     body = c if len(c) >= len(s) else s
@@ -406,6 +467,8 @@ def stub_reason(title, summary, content, authors=None):
         return "hearing_record"
     if is_volume_list(body):
         return "volume_list"
+    if is_serial_record(body):
+        return "serial_record"
     rest = " " + without_copy_notes(without_physical_description(body)).lower() + " "
     for name in [title] + list(authors or []):
         n = clean(name).lower()

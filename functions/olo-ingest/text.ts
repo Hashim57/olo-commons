@@ -456,8 +456,39 @@ const PAGINATION_UNIT = String.raw`(?:p\.|pages?|v\.|t\.|volumes?|leaves|h\.|unn
 const PAGINATION = String.raw`(?:${PAGINATION_GROUP}, )*${PAGINATION_GROUP} ${PAGINATION_UNIT}(?: of plates)?(?: (?:en|in) \d+(?: v\.)?)?`;
 export const PHYSICAL_RE = new RegExp(String.raw`^(?:${PAGINATION}(?:, ${PAGINATION})*|volumes?|\d+ (?:volume|guide|portfolio) \((?:unpaged|\d+ p\.?)\))[^A-Za-z0-9]*(?:(?:ill\.?|illustrations|col\.|colou?r|maps?|ports?\.?|facsims?\.?|music|charts?|plates)[^A-Za-z0-9]*)*(?:\d+(?: x \d+)? cm\.?)?`, 'i');
 
-/** The catalogue's standard notes, which describe the book's apparatus and not its subject. */
-export const CATALOGUE_NOTES_RE = /\bIncludes? (?:bibliographical references?|bibliography|bibliographies|index(?:es)?|discography|filmography)(?: \((?:p\.|pages?)? ?[\d, -]+\))?(?: and index(?:es)?)?\.?|\bBibliography: (?:p\.|pages?) [\d, -]+\.?/gi;
+/**
+ * The catalogue's standard notes, which describe the book's apparatus and not
+ * its subject: "Includes bibliographical references and index", "Includes
+ * bibliographical references (p. lxxxii-lxxxvi) and indexes", "Includes
+ * bibliographical references (v. 1, pages xv-xxiv; v. 3, p. xv-xix)",
+ * "Includes bibliographical references in v. 2", "Bibliography: p. 174-175",
+ * "Bibliography : p. [463]-467". Since 29 December 2026 the page reference
+ * may be bracketed or roman and may list volumes, and the colon may be
+ * spaced, as the Internet Archive's older MARC records write them.
+ */
+const PAGE_REF = String.raw`\[?(?:\d+|[xivlc]+)\]?(?: ?- ?\[?(?:\d+|[xivlc]+)\]?)?`;
+export const CATALOGUE_NOTES_RE = new RegExp(String.raw`\bIncludes? (?:bibliographical references?|bibliography|bibliographies|index(?:es)?|discography|filmography)(?: \([^()]{0,80}\))?(?: and index(?:es)?)?(?: in v\. ?\d+)?\.?|\bBibliograph(?:y|ie|ia) ?: ?(?:p\.|pages?|S\.) ?${PAGE_REF}\.?`, 'gi');
+
+/**
+ * A cataloguer's citation of a part of the work, by the heading it has in the
+ * book and the pages it fills: '"Index auctorum": v.[2], p. [xcii]-cv',
+ * '"Noticia de la vida de Don Ramon Cabrera. Escrita por ... Don Juan de Dios
+ * Gil de Lara": v. 1, p. [v]-xvi', '"List of fuller titles of books quoted in
+ * the glossary": pages xxvii-xlvii', '"Roster of the Sherman brigade": p.
+ * 933-1104'. The heading names a section, not what it says, so the note is
+ * taken out before the body is measured (withoutCopyNotes). A quotation that
+ * is followed by anything other than a volume and page reference is left
+ * alone.
+ */
+export const PART_NOTE_RE = new RegExp(String.raw`"[^"]{3,200}" ?(?:\([^()]{0,40}\))? ?: ?(?:v\. ?\[?\d+\]?,? ?)?(?:p\.|pages?|S\.|l\.) ?${PAGE_REF}\.?`, 'g');
+
+/**
+ * The pagination note of a work in volumes: "Paged continuously", "Paged
+ * continuously, incl. plates", "Paged continuously: 2 p. l., 102 p.; 2 p. l.,
+ * [103]-214 p.; 2 p. l., [215]-442 p., 1 l". The tail is read only while it
+ * is pagination (digits, brackets, "p.", "l.", "v.", "leaves", "pages").
+ */
+export const PAGED_NOTE_RE = /\bPaged continuously\b(?:,? incl\. plates)?(?: ?: ?(?:[\d\[\],.;\- ]|p\. l\.|p\.|l\b|v\.|leaves|pages?)+)?/g;
 
 /**
  * A body with its physical description and catalogue notes taken out, so that
@@ -727,7 +758,10 @@ export const NOTE_CLAUSE_SPLIT_RE = new RegExp(`(${NOTE_CLAUSE_END_RE.source})`,
  * 2 has title: ...", "Vol. 2 has special t.p.", "Bookplate of ...", "Signed on
  * flyleaf: ...", "VUL copy lacks title page", "Of this book 358 copies have
  * been printed", "cf. Pref.", "Gift of ..." at the start of a clause, the
- * boilerplate on a scan's condition ("Items with physical damage"), and a
+ * boilerplate on a scan's condition ("Items with physical damage"), the
+ * collation formula of an early printed book ("Signatures: pi⁴ a-y⁸ z¹⁰
+ * A-E⁸ F⁴.", "Segn.: [pi]² a² B-2E¹² 2F¹⁰", since 29 December 2026, when the
+ * bracketed volume number of "Vol. [2] has title: ..." was added too), and a
  * clause that is only the word "Microfiche" or "Microfilm" (MICROFORM_RE).
  * The phrases here are formulaic: prose about a subject does not say "Mode of
  * access" or "copy lacks", so they count anywhere in a clause, and
@@ -735,7 +769,7 @@ export const NOTE_CLAUSE_SPLIT_RE = new RegExp(`(${NOTE_CLAUSE_END_RE.source})`,
  * before it. The "varies" notes and the gift note, which prose can use, count
  * only when they open the clause (VARIES_NOTE_RE, GIFT_NOTE_RE).
  */
-export const COPY_NOTE_RE = /\btitle (?:from|taken from|supplied from|devised from) (?:the )?(?:cover|spine|caption|colophon|container|label|half[- ]title|t\.-?p\.|title page|title screen|first page|header|running title|wrapper|jacket|verso)|\bmode of access\s*:|\bbookplate of\b|\bsigned on (?:the )?(?:fly-?leaf|title page|t\.-?p\.|cover|verso)|\b(?:copy|copies) (?:lacks?|wanting|imperfect|has|have) (?:[\w'’-]+ )?(?:t\.-?p\.|title page|title-page|pages?|leaves|plates?|cover|wrappers?|errata|ms\.|manuscript|bookplate|signature|stamp|label|advertisements?)|\bimperfect copy\b|\bof this (?:book|edition|work|volume|number) \d[\d,]* copies\b|\b(?:vols?|v)\. ?\d+(?:-\d+)? (?:has|have|with) (?:(?:a )?special |(?:a )?separate |(?:a )?added |an? )?(?:t\.-?p\.|title page|title|imprint)|\b(?:special|added|separate|engraved) t\.-?p\.|\bcf\. pref\.?|\berrata slip\b|\badvertisements? on (?:p\.|pages?|endpapers|cover)|\bitems? with physical damage\b|\breproduction of (?:the )?original\b|\bphotocopy\. [A-Z]|\bno\. \d+ of (?:an edition of )?\d+ copies\b/i;
+export const COPY_NOTE_RE = /\btitle (?:from|taken from|supplied from|devised from) (?:the )?(?:cover|spine|caption|colophon|container|label|half[- ]title|t\.-?p\.|title page|title screen|first page|header|running title|wrapper|jacket|verso)|\bmode of access\s*:|\bbookplate of\b|\bsigned on (?:the )?(?:fly-?leaf|title page|t\.-?p\.|cover|verso)|\b(?:copy|copies) (?:lacks?|wanting|imperfect|has|have) (?:[\w'’-]+ )?(?:t\.-?p\.|title page|title-page|pages?|leaves|plates?|cover|wrappers?|errata|ms\.|manuscript|bookplate|signature|stamp|label|advertisements?)|\bimperfect copy\b|\bof this (?:book|edition|work|volume|number) \d[\d,]* copies\b|\b(?:vols?|v)\. ?\[?\d+\]?(?:-\[?\d+\]?)? (?:has|have|with) (?:(?:a )?special |(?:a )?separate |(?:a )?added |an? )?(?:t\.-?p\.|title page|title|imprint)|\b(?:special|added|separate|engraved) t\.-?p\.|\bcf\. pref\.?|\berrata slip\b|\badvertisements? on (?:p\.|pages?|endpapers|cover)|\bitems? with physical damage\b|\breproduction of (?:the )?original\b|\bphotocopy\. [A-Z]|\bno\. \d+ of (?:an edition of )?\d+ copies\b|\b(?:signatures|segn\.|collation) ?: /i;
 
 /**
  * A note that is the whole clause, read only at its start: the catalogue's
@@ -757,7 +791,13 @@ export const MICROFORM_RE = /^\s*micro(?:fiche|film|form)s?\.?\s*$/i;
  * Each clause (NOTE_CLAUSE_END_RE) is cut from its first note phrase to its
  * end, and the catalogue's standard notes about the apparatus
  * (CATALOGUE_NOTES_RE: "Includes index", "Includes bibliographical
- * references") go too. The Internet Archive's scanned library books carry
+ * references"), its citations of parts of the work (PART_NOTE_RE: '"Index
+ * auctorum": v.[2], p. [xcii]-cv') and its pagination note (PAGED_NOTE_RE:
+ * "Paged continuously") go too. On the live Commons of 29 December 2026
+ * (31,559 atoms) the three notes added that day, with the collation formula
+ * and the bracketed volume number in COPY_NOTE_RE, make 7 more archive_org
+ * atoms stubs, each read, touch 97 archive_org bodies in all and no atom of
+ * any other source. The Internet Archive's scanned library books carry
  * these notes as their description when the catalogue record had no summary.
  * On the live Commons of 14 December 2026 (23,994 atoms) the rule refuses 8
  * archive_org atoms and no atom of any other source: 4 of them stored since
@@ -778,9 +818,9 @@ export function withoutCopyNotes(body: string): string {
     const m = COPY_NOTE_RE.exec(c);
     if (m) { parts[i] = c.slice(0, m.index); cut = true; }
   }
-  CATALOGUE_NOTES_RE.lastIndex = 0;
-  if (!cut && !CATALOGUE_NOTES_RE.test(body)) return body;
-  return parts.join('').replace(CATALOGUE_NOTES_RE, ' ').replace(/\s+/g, ' ').trim();
+  CATALOGUE_NOTES_RE.lastIndex = 0; PART_NOTE_RE.lastIndex = 0; PAGED_NOTE_RE.lastIndex = 0;
+  if (!cut && !CATALOGUE_NOTES_RE.test(body) && !PART_NOTE_RE.test(body) && !PAGED_NOTE_RE.test(body)) return body;
+  return parts.join('').replace(CATALOGUE_NOTES_RE, ' ').replace(PART_NOTE_RE, ' ').replace(PAGED_NOTE_RE, ' ').replace(/\s+/g, ' ').trim();
 }
 
 /**
@@ -842,11 +882,76 @@ export function isVolumeList(body: unknown): boolean {
 }
 
 /**
+ * The notes a library catalogue writes about a serial (a periodical, an
+ * annual, a set of minutes), as the Internet Archive copies them into a
+ * scan's description: how the record was made ("Description based on: Vol.
+ * 1, no. 3 (Jan. 1889)", "Latest issue consulted: 2012", "SERBIB/SERLOC
+ * merged record", "ACQN: aq 94012243"), the title's history ("Vols. for
+ * 1904- have title: ...", "Issued also in French under title: ...", "Merged
+ * with: The law journal; to form: New law journal", "Continued by: ...",
+ * "ISSN 0707-9338"), and who issued it ("Editors: 1860-1878, A. Petermann",
+ * "Published: Berlin : Georg Reimer, 1902-", "Issued by: Presbyterian
+ * Orphans' Home"). Unlike the copy notes (withoutCopyNotes) these run into
+ * one another without a stop, so a clause cannot be cut; the body is read as
+ * a whole instead. A strong marker is written only by a cataloguer and one is
+ * enough; a weak marker could open a sentence of prose ("Editors:", "Merged
+ * with", "Some issues", "Absorbed"), so SERIAL_MIN_WEAK different ones are
+ * needed. The markers are read with their capitals, as the notes begin, and
+ * each counts once however often it appears. On the live Commons of 28
+ * December 2026 (31,076 atoms) 82 archive_org atoms are of this kind, read
+ * one by one, about two more arriving a day, and no atom of any other source
+ * matches; "he continues: ..." in a Wikinews report and "published: Rome :
+ * Lazzarini, 1803" written twice in a real description were the two near
+ * misses the capitals and the count-once rule keep out.
+ */
+export const SERIAL_STRONG_RES: RegExp[] = [
+  /\b(?:SERBIB|PREMARC)\/SERLOC merged record\b/,
+  /\bLatest issue consulted\b/,
+  /\bDescription based on\b/,
+  /\bACQN: /,
+  /\bIssued also in [A-Z][a-z]+(?: and [A-Z][a-z]+)? under title\b/,
+  /\bVols?\. for \d/,
+  /\bISSN \d{4}-\d{3}[\dX]\b/,
+  /\bFormed by the union of\b/,
+  /\bContinued by: /,
+];
+export const SERIAL_WEAK_RES: RegExp[] = [
+  /\bEditors?: [A-Z\d]/,
+  /\bPublished(?: by)?: [A-Z]/,
+  /\bIssued by: [A-Z]/,
+  /\b(?:Imprint|Title|Sub-?title) varies\b/,
+  /\bSome (?:issues|vols?\.|numbers) /,
+  /\bEach (?:vol\.|volume|issue|no\.) (?:issued|has) /,
+  /\bTitle from (?:cover|caption|masthead)\b/,
+  /\bIssues? for \d/,
+  /\bMode of access: /,
+  /\bSupersedes\b/,
+  /\bAbsorbed\b/,
+  /\b(?:Suspended publication|Publication suspended)\b/,
+  /\bIssued (?:jointly )?with: ?[A-Z]/,
+  /\bIndexed (?:in|by): /,
+  /\bto form(?: its)?:? [A-Z]/,
+  /\bMerged with\b/,
+  /\bSupplements accompany\b/,
+  /\bHas supplements\b/,
+  /\bContinues: /,
+];
+export const SERIAL_MIN_WEAK = 2;
+
+/** True when a body is a catalogue's record of a serial, not a description of what it says. */
+export function isSerialRecord(body: unknown): boolean {
+  const b = clean(body);
+  if (!b) return false;
+  if (SERIAL_STRONG_RES.some(r => r.test(b))) return true;
+  return SERIAL_WEAK_RES.filter(r => r.test(b)).length >= SERIAL_MIN_WEAK;
+}
+
+/**
  * True when an atom would carry no knowledge: its body is a label, one word
  * or one line repeated, a notice that points elsewhere (isLinkNotice), a
  * catalogue record (isCatalogueRecord), a shelf mark (isShelfMark), a rights
  * notice (isRightsNotice), a file record (isFileRecord), an item record
- * (isItemRecord), a mirrored library record (isLibraryRecord), a hearing record (isHearingRecord), a contents note for a work in volumes (isVolumeList), or says nothing beyond the title, the authors, a
+ * (isItemRecord), a mirrored library record (isLibraryRecord), a hearing record (isHearingRecord), a contents note for a work in volumes (isVolumeList), a catalogue's record of a serial (isSerialRecord), or says nothing beyond the title, the authors, a
  * physical description (withoutPhysicalDescription) and the cataloguer's notes on the copy (withoutCopyNotes).
  * The Internet Archive search returns many uploads whose description is the
  * identifier, a file name or a word typed twice ("new book new book", "fhfh
@@ -876,6 +981,7 @@ export function isStub(title: unknown, summary: unknown, content: unknown, autho
   if (isLibraryRecord(body)) return true;
   if (isHearingRecord(body)) return true;
   if (isVolumeList(body)) return true;
+  if (isSerialRecord(body)) return true;
   // What the body says once the physical description, the cataloguer's notes, the title, the authors and the upload credits are taken out of it.
   let rest = ' ' + withoutCopyNotes(withoutPhysicalDescription(body)).toLowerCase() + ' ';
   const names = [title, ...(Array.isArray(authors) ? authors : [])].map(x => clean(x).toLowerCase()).filter(x => x.length >= 3);
