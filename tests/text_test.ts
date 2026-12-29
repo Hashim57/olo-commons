@@ -757,6 +757,39 @@ Deno.test('withoutCopyNotes: a book with a summary after its notes keeps the sum
   assertEquals(withoutCopyNotes('Microfilm.'), '');
 });
 
+Deno.test('withoutCopyNotes: a citation of a part of the work, a pagination note, a collation formula and a bracketed volume number are notes (the archive_org atoms of 29 December 2026)', () => {
+  // the five atoms of the live Commons of 29 December 2026 (31,559 atoms) that became stubs that day, each read
+  const records: [string, string][] = [
+    ['Inscriptiones Hispaniae latinae', 'Vol. [2] has title: Inscriptionum Hispaniae latinarum supplementum, edidit Aemilius Hübner Paged continuously "Index auctorum": v.[2], p. [xcii]-cv "Viae publicae": v.[1], p. 42-45 "Instrumentum domesticum": v. [1], p. 46'],
+    ['Diccionario de etimologias de la lengua castellana', '2 volumes 22 cm "Noticia de la vida de Don Ramon Cabrera. Escrita por ... Don Juan de Dios Gil de Lara": v. 1, p. [v]-xvi'],
+    ['Hobson-Jobson : a glossary of colloquial Anglo-Indian words and phrases', 'xlviii, 1021, [1] pages ; 23 cm "List of fuller titles of books quoted in the glossary": pages xxvii-xlvii Print reproduction'],
+    ['The critical and miscellaneous prose works of John Dryden', '"Some account of the life and writings of John Dryden" : v. 1, p. [1] -549 Letter of presentation tipped in, v. 1'],
+    ['A law-dictionary and glossary...', 'Printed in two columns Signatures: pi² A-4M² 4N²( -4N2) Digitized at Georgetown University Law Library.'],
+  ];
+  for (const [title, body] of records) assert(isStub(title, body.slice(0, 600), body), body);
+  assertEquals(withoutCopyNotes('Paged continuously "Index auctorum": v.[2], p. [xcii]-cv "Viae publicae": v.[1], p. 42-45'), '');
+  assertEquals(withoutCopyNotes('Paged continuously: 2 p. l., 102 p.; 2 p. l., [103]-214 p.; 2 p. l., [215]-442 p., 1 l I. Einleitung.--II. Lexikon.'), 'I. Einleitung.--II. Lexikon.');
+  // the wider apparatus notes
+  assertEquals(withoutCopyNotes('Bibliography : p. [463]-467 Includes index'), '');
+  assertEquals(withoutCopyNotes('Includes bibliographical references (p. lxxxii-lxxxvi) and indexes'), '');
+  assertEquals(withoutCopyNotes('Includes bibliographical references (v. 1, pages xv-xxiv; v. 3, p. xv-xix) "Supplement": v. 3, p. 619-624'), '');
+  assertEquals(withoutCopyNotes('Includes bibliographical references in v. 2.'), '');
+  // a book with a summary beside such notes keeps it (live archive_org atoms of the same day)
+  const nightingale = '175 p. 21 cm A biography of the aristocratic woman who defied social convention in order to establish nursing as a respectable career for women and bring about great reforms in hospital conditions and nursing care Bibliography: p. 174-175';
+  assertEquals(isStub('Florence Nightingale; nurse to the world', nightingale, nightingale), false);
+  const sherman = 'With 368 illustrations. Composed of the 64th and 65th Ohio infantry, the 6th battery, and McLaughlin\'s squadron of cavalry."Roster of the Sherman brigade": p. 933-1104. From the Brittle Books digitization program at the Ohio State University Libraries.';
+  assertEquals(isStub('Story of the Sherman brigade', sherman, sherman), false);
+  const songs = 'List of 1350 songs, arranged alphabetically by first line Each title is followed by a note, giving author of words, and composer or composers, when known, together with bibliographical details "Verzeichnis der Wort- und Tondichter": p. [283]-322';
+  assertEquals(isStub('Unsere volkstümlichen Lieder', songs, songs), false);
+  assert(withoutCopyNotes(songs).startsWith('List of 1350 songs'));
+  // a quotation followed by anything but a volume and page reference is prose, and so is a petition's count of signatures
+  for (const same of [
+    'The preface opens with the words "History is philosophy teaching by examples": a claim the author then tests on the Punic wars.',
+    'The report notes: "In 1911 the harvest failed": p. 3 of the appendix explains why the figure was revised.'.replace(': p. 3 of', ' and page three of'),
+    'The petition gathered 1,200 signatures in a week; its text asked the council to keep the library open on Sundays.',
+  ]) assertEquals(withoutCopyNotes(same), same);
+});
+
 Deno.test('isLibraryRecord: capitals, a rights sentence or the Library of Congress in a real text are kept', () => {
   // two headers only, and prose about a library
   assertEquals(isLibraryRecord('The Library of Congress holds the largest collection of sheet music in the world. SOURCE materials and NOTES from the Music Division are open to researchers, and most pieces published before 1930 are in the public domain.'), false);

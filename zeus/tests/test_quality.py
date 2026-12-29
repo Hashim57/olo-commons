@@ -503,6 +503,39 @@ def test_copy_notes_alone_are_stubs_as_in_text_ts():
     assert quality.without_copy_notes("Bookplate of H.F. Mackintosh. Signed on flyleaf: H.F. McIntosh, Toronto, 1885. Gift of Rev. C.W. Sullivan, '34.") == ". ."
 
 
+PART_NOTE_RECORDS = [
+    # the five archive_org atoms of the live Commons of 29 December 2026 (31,559 atoms) that became stubs that day, each read
+    ("Inscriptiones Hispaniae latinae", "Vol. [2] has title: Inscriptionum Hispaniae latinarum supplementum, edidit Aemilius H\u00fcbner Paged continuously \"Index auctorum\": v.[2], p. [xcii]-cv \"Viae publicae\": v.[1], p. 42-45 \"Instrumentum domesticum\": v. [1], p. 46"),
+    ("Diccionario de etimologias de la lengua castellana", "2 volumes 22 cm \"Noticia de la vida de Don Ramon Cabrera. Escrita por ... Don Juan de Dios Gil de Lara\": v. 1, p. [v]-xvi"),
+    ("Hobson-Jobson : a glossary of colloquial Anglo-Indian words and phrases", "xlviii, 1021, [1] pages ; 23 cm \"List of fuller titles of books quoted in the glossary\": pages xxvii-xlvii Print reproduction"),
+    ("The critical and miscellaneous prose works of John Dryden", "\"Some account of the life and writings of John Dryden\" : v. 1, p. [1] -549 Letter of presentation tipped in, v. 1"),
+    ("A law-dictionary and glossary...", "Printed in two columns Signatures: pi\u00b2 A-4M\u00b2 4N\u00b2( -4N2) Digitized at Georgetown University Law Library."),
+]
+
+
+def test_part_notes_pagination_notes_and_collation_are_notes_as_in_text_ts():
+    for title, body in PART_NOTE_RECORDS:
+        assert quality.stub_reason(title, body[:600], body) == "no_rest", body
+    assert quality.without_copy_notes("Paged continuously \"Index auctorum\": v.[2], p. [xcii]-cv \"Viae publicae\": v.[1], p. 42-45") == ""
+    assert quality.without_copy_notes("Paged continuously: 2 p. l., 102 p.; 2 p. l., [103]-214 p.; 2 p. l., [215]-442 p., 1 l I. Einleitung.--II. Lexikon.") == "I. Einleitung.--II. Lexikon."
+    assert quality.without_copy_notes("Bibliography : p. [463]-467 Includes index") == ""
+    assert quality.without_copy_notes("Includes bibliographical references (p. lxxxii-lxxxvi) and indexes") == ""
+    assert quality.without_copy_notes("Includes bibliographical references (v. 1, pages xv-xxiv; v. 3, p. xv-xix) \"Supplement\": v. 3, p. 619-624") == ""
+    assert quality.without_copy_notes("Includes bibliographical references in v. 2.") == ""
+    nightingale = "175 p. 21 cm A biography of the aristocratic woman who defied social convention in order to establish nursing as a respectable career for women and bring about great reforms in hospital conditions and nursing care Bibliography: p. 174-175"
+    assert quality.stub_reason("Florence Nightingale; nurse to the world", nightingale, nightingale) is None
+    sherman = "With 368 illustrations. Composed of the 64th and 65th Ohio infantry, the 6th battery, and McLaughlin's squadron of cavalry.\"Roster of the Sherman brigade\": p. 933-1104. From the Brittle Books digitization program at the Ohio State University Libraries."
+    assert quality.stub_reason("Story of the Sherman brigade", sherman, sherman) is None
+    songs = "List of 1350 songs, arranged alphabetically by first line Each title is followed by a note, giving author of words, and composer or composers, when known, together with bibliographical details \"Verzeichnis der Wort- und Tondichter\": p. [283]-322"
+    assert quality.stub_reason("Unsere volkst\u00fcmlichen Lieder", songs, songs) is None
+    assert quality.without_copy_notes(songs).startswith("List of 1350 songs")
+    for same in [
+        "The preface opens with the words \"History is philosophy teaching by examples\": a claim the author then tests on the Punic wars.",
+        "The petition gathered 1,200 signatures in a week; its text asked the council to keep the library open on Sundays.",
+    ]:
+        assert quality.without_copy_notes(same) == same
+
+
 def test_a_summary_beside_the_notes_is_kept_and_prose_using_the_phrases_is_left_alone():
     irish = "The translation by Best appeared in the United Irishman. cf. Pref Includes index \"Additional notes\" (p. [225]-230) contain references to recent publication Mode of access: Internet"
     assert quality.without_copy_notes(irish) == "The translation by Best appeared in the United Irishman."
