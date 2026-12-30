@@ -1,0 +1,128 @@
+{
+  "model": "zeus/out/zeus-v63",
+  "base": "mistralai/Mistral-7B-Instruct-v0.2",
+  "n": 200,
+  "label_accuracy": 0.91,
+  "json_valid": 1.0,
+  "evidence_hit": 0.9,
+  "f1": {
+    "supported": 0.957,
+    "contradicted": 0.842,
+    "not_covered": 0.919
+  },
+  "confusion": {
+    "supported": {
+      "supported": 66,
+      "contradicted": 0,
+      "not_covered": 0,
+      "invalid": 0
+    },
+    "contradicted": {
+      "supported": 6,
+      "contradicted": 48,
+      "not_covered": 12,
+      "invalid": 0
+    },
+    "not_covered": {
+      "supported": 0,
+      "contradicted": 0,
+      "not_covered": 68,
+      "invalid": 0
+    }
+  },
+  "rates": {
+    "supported": {
+      "tpr": 1.0,
+      "tnr": 0.955
+    },
+    "contradicted": {
+      "tpr": 0.727,
+      "tnr": 1.0
+    },
+    "not_covered": {
+      "tpr": 1.0,
+      "tnr": 0.909
+    }
+  },
+  "binary_balanced_accuracy": 0.978,
+  "by_edit": {
+    "name": {
+      "n": 12,
+      "accuracy": 0.5,
+      "wrong": {
+        "not_covered": 3,
+        "supported": 3
+      }
+    },
+    "name_malformed": {
+      "n": 25,
+      "accuracy": 0.52,
+      "wrong": {
+        "not_covered": 9,
+        "supported": 3
+      }
+    },
+    "number": {
+      "n": 5,
+      "accuracy": 1.0,
+      "wrong": {}
+    },
+    "relation": {
+      "n": 17,
+      "accuracy": 1.0,
+      "wrong": {}
+    },
+    "year": {
+      "n": 7,
+      "accuracy": 1.0,
+      "wrong": {}
+    }
+  },
+  "well_formed": {
+    "n": 175,
+    "label_accuracy": 0.966,
+    "json_valid": 1.0,
+    "evidence_hit": 0.966,
+    "f1": {
+      "supported": 0.978,
+      "contradicted": 0.921,
+      "not_covered": 0.978
+    },
+    "confusion": {
+      "supported": {
+        "supported": 66,
+        "contradicted": 0,
+        "not_covered": 0,
+        "invalid": 0
+      },
+      "contradicted": {
+        "supported": 3,
+        "contradicted": 35,
+        "not_covered": 3,
+        "invalid": 0
+      },
+      "not_covered": {
+        "supported": 0,
+        "contradicted": 0,
+        "not_covered": 68,
+        "invalid": 0
+      }
+    },
+    "rates": {
+      "supported": {
+        "tpr": 1.0,
+        "tnr": 0.972
+      },
+      "contradicted": {
+        "tpr": 0.854,
+        "tnr": 1.0
+      },
+      "not_covered": {
+        "tpr": 1.0,
+        "tnr": 0.972
+      }
+    },
+    "binary_balanced_accuracy": 0.986,
+    "left_out": 25
+  }
+}
