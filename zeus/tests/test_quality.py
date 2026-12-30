@@ -879,3 +879,26 @@ def test_an_item_title_in_quotation_marks_is_a_stub():
     for title, body in kept:
         assert not quality.is_quoted_title(title, body), body
     assert "quoted_title" in quality.STUB_RULES
+
+
+def test_without_tex_dashes_mirrors_the_ingester():
+    # the same cases as tests/text_test.ts ("withoutTexDashes reads the dashes TeX writes as hyphen pairs")
+    w = quality.without_tex_dashes
+    assert w("Karush--Kuhn--Tucker (KKT) point") == "Karush-Kuhn-Tucker (KKT) point"
+    assert w("a computable primal--dual residual and the Cramér--von Mises criterion") == "a computable primal-dual residual and the Cramér-von Mises criterion"
+    assert w("the G--Equivariant Gromov--Wasserstein distance on Lorenz--96 with C_2--actions") == "the G-Equivariant Gromov-Wasserstein distance on Lorenz-96 with C_2-actions"
+    assert w("both existing baselines---symmetric LFHT and closeness testing---require more samples") == "both existing baselines - symmetric LFHT and closeness testing - require more samples"
+    assert w("Employee voice -- the discretionary expression of ideas -- creates value") == "Employee voice - the discretionary expression of ideas - creates value"
+    assert w("access to the model--and no knowledge of secret keys or model weights--to produce text") == "access to the model - and no knowledge of secret keys or model weights - to produce text"
+    assert w("a high-stakes commercial setting--e.g., whether to describe it") == "a high-stakes commercial setting - e.g., whether to describe it"
+    assert w("total LDH and LDH5--the worse the parameters; graph symmetries --in terms of its automorphism group-- make it") == "total LDH and LDH5 - the worse the parameters; graph symmetries - in terms of its automorphism group - make it"
+    assert w("the Life Span Study (1950--2003) of encoders of 5.5M--1.01B parameters, 94--98% coverage, 4.91x--13.68x faster") == "the Life Span Study (1950 to 2003) of encoders of 5.5M to 1.01B parameters, 94 to 98% coverage, 4.91x to 13.68x faster"
+    for t in ("Simulation-Free Schrödinger Bridges", "a state-of-the-art encoder-decoder", ""):
+        assert w(t) == t
+    assert w(None) == ""
+    # applied to the three paper sources that go through delatex, title included, and to no other source
+    a = {"source": "arxiv", "title": "Hamilton--Jacobi--Bellman Equations", "summary": "We study primal--dual methods---and their limits.", "content": None}
+    got = quality.with_text_cleaned(a)
+    assert got["title"] == "Hamilton-Jacobi-Bellman Equations" and got["summary"] == "We study primal-dual methods - and their limits."
+    g = {"source": "gutenberg", "title": "Pride and Prejudice", "content": "Subjects: Courtship -- Fiction; England -- Fiction"}
+    assert quality.with_text_cleaned(g) is g

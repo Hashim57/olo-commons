@@ -642,6 +642,36 @@ def without_doubled_formulas(s):
     return " ".join(DOUBLED_FORMULA_RE.sub("", str(s or "")).split())
 
 
+# functions/olo-ingest/text.ts, withoutTexDashes (30 December 2026): the dashes TeX writes as hyphen pairs in an arXiv,
+# OpenAlex or DOAJ text. "---" is the em dash of prose, a spaced hyphen in plain text; "--" between two numbers is a range
+# ("1950--2003", "5.5M--1.01B": "to"); "--" between two words is the en dash of a pair of names or sides
+# ("Karush--Kuhn--Tucker", "primal--dual": a hyphen) unless a function word stands on either side or a space on one, where
+# the writer meant the em dash ("the model--and no knowledge", "symmetries --in terms of"). 448 of the 6,359 atoms of the
+# three sources on that day's live Commons; sql/047 rewrites the stored ones. delatex applies it as these sources are read.
+DASH_WORDS = frozenset("a an the and or but nor so yet to of in on at by for from with into onto as is are was were be been it its we our they their this that these those which who whose where when while if then than not no even such all each both only also via per one two over under about after before without within here there thus hence often rather especially including namely among between like unlike up out can may will do does did has have had should would could what how whether because since until though although despite instead indeed finally specifically e.g i.e".split())
+RANGE_DASH_RE = re.compile(r"(\d[A-Za-z%]{0,2})--(?=\d)")
+PAIR_DASH_RE = re.compile(r"([^\s-]+)--(?=([^\s-]+))")
+_LEFT_WORD_RE = re.compile(r"[^\W\d_](?:[^\W\d_]|\.)*$")
+_RIGHT_WORD_RE = re.compile(r"^[^\W\d_](?:[^\W\d_]|\.)*")
+TEX_DASH_SOURCES = ("arxiv", "openalex", "doaj")
+
+
+def without_tex_dashes(s):
+    """The text with TeX's hyphen-pair dashes read as plain text, whitespace collapsed; a text without one comes back unchanged."""
+    t = str(s or "")
+    if "--" not in t:
+        return t
+    t = RANGE_DASH_RE.sub(r"\1 to ", re.sub(r"\s*---+\s*", " - ", t))
+
+    def pair(m):
+        left, right = m.group(1), m.group(2)
+        l, r = _LEFT_WORD_RE.search(left), _RIGHT_WORD_RE.match(right)
+        prose = (l and l.group(0).rstrip(".").lower() in DASH_WORDS) or (r and r.group(0).rstrip(".").lower() in DASH_WORDS)
+        return left + (" - " if prose else "-")
+    t = PAIR_DASH_RE.sub(pair, t)
+    return re.sub(r" {2,}", " ", re.sub(r"\s*--+\s*", " - ", t)).strip()
+
+
 # functions/olo-ingest/text.ts, ESCAPED_NEWLINE_RE (18 December 2026): OpenAlex sends some publishers' abstracts with
 # their line breaks written out as backslash and n ("parts of \\nthe organisation"), 3 of the 1,258 openalex atoms;
 # a backslash-n that starts a LaTeX command (\\nabla, \\neq, \\nu) is not one.
@@ -689,7 +719,7 @@ def with_text_cleaned(a):
     """The atom with the ingester's clean() applied to its title, summary and content (without_invisibles, then
     whitespace collapsed), and the extract rule of its source (without_file_names for wikinews, with the dateline
     then stripped from a body the rule changed; without_doubled_formulas for doaj; without_escaped_newlines for
-    openalex; without_spaced_punctuation for the three wiki sources; then with_sentence_spaces on the summary and content of every source and without_abstract_label
+    openalex; without_tex_dashes on the title, summary and content of arxiv, openalex and doaj; without_spaced_punctuation for the three wiki sources; then with_sentence_spaces on the summary and content of every source and without_abstract_label
     on those of doaj and openalex); the same dict when nothing changes."""
     source = a.get("source") or a.get("source_slug")
     out = None
@@ -709,6 +739,8 @@ def with_text_cleaned(a):
             c = without_spaced_punctuation(c)
         elif source == "openalex":
             c = without_escaped_newlines(c)
+        if source in TEX_DASH_SOURCES:
+            c = without_tex_dashes(c)
         if f != "title":
             c = with_sentence_spaces(c)
         if source in ("doaj", "openalex") and f != "title":

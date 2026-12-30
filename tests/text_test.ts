@@ -1,6 +1,6 @@
 // deno test tests/
 import { assert, assertEquals } from './_assert.ts';
-import { clean, delatex, distinctWords, hasEmailAddress, isAccessNotice, isCatalogueRecord, isCourtRecord, isFileRecord, isHearingRecord, isItemRecord, isQuotedTitle, isSerialRecord, isVolumeList, isLibraryRecord, isLinkNotice, isRightsNotice, isShelfMark, isStub, joinParts, oncely, SCAN_NOTICE_RE, UPLOAD_CREDIT_RE, withoutCopyNotes, withoutFootnoteMarks, withoutInvisibles, withoutMaintenanceTags, withoutSpacedPunctuation, withoutBrokenWikiLinks, withoutAbstractLabel, withoutDoubledFormulas, withoutEscapedNewlines, withoutFileNames, withoutPhysicalDescription, withoutScanNotice, withoutUploadCredit, words, withSentenceSpaces } from '../functions/olo-ingest/text.ts';
+import { clean, delatex, distinctWords, hasEmailAddress, isAccessNotice, isCatalogueRecord, isCourtRecord, isFileRecord, isHearingRecord, isItemRecord, isQuotedTitle, isSerialRecord, isVolumeList, isLibraryRecord, isLinkNotice, isRightsNotice, isShelfMark, isStub, joinParts, oncely, SCAN_NOTICE_RE, UPLOAD_CREDIT_RE, withoutCopyNotes, withoutFootnoteMarks, withoutInvisibles, withoutMaintenanceTags, withoutSpacedPunctuation, withoutTexDashes, withoutBrokenWikiLinks, withoutAbstractLabel, withoutDoubledFormulas, withoutEscapedNewlines, withoutFileNames, withoutPhysicalDescription, withoutScanNotice, withoutUploadCredit, words, withSentenceSpaces } from '../functions/olo-ingest/text.ts';
 
 Deno.test('clean strips tags, decodes entities and collapses whitespace', () => {
   assertEquals(clean('<p>Tom &amp; Jerry</p>\n\n  <b>run</b>'), 'Tom & Jerry run');
@@ -96,7 +96,7 @@ Deno.test('delatex unwraps formatting commands and fractions', () => {
 Deno.test('delatex turns LaTeX accents into the accented letters', () => {
   // The two shapes arXiv stored on 11 December 2026: a punctuation accent on a bare letter, with and without braces.
   assertEquals(delatex('Simulation-Free Schr\\"odinger Bridges'), 'Simulation-Free Schrödinger Bridges');
-  assertEquals(delatex("Maros--M\\'esz\\'aros problems"), 'Maros--Mészáros problems');
+  assertEquals(delatex("Maros--M\\'esz\\'aros problems"), 'Maros-Mészáros problems');
   assertEquals(delatex("Poincar\\'{e} and Erd\\H{o}s and Schr\\\"{o}dinger"), 'Poincaré and Erdős and Schrödinger');
   assertEquals(delatex('Fran\\c{c}ois, \\v{S}koda, \\v s, \\u{a}, \\~n, \\`a, \\^o, \\=a, \\.z, \\k{e}, \\r{a}'), 'François, Škoda, š, ă, ñ, à, ô, ā, ż, ę, å');
   // The dotless i takes the accent; the letter commands spell their letters.
@@ -144,9 +144,27 @@ Deno.test('delatex reads a bare font command, a variant Greek letter, a braceles
   assertEquals(delatex('from $0, 1, \\tfrac12, \\tfrac13, \\ldots$ and $\\frac ab$'), 'from 0, 1, 1/2, 1/3, ... and a/b');
   assertEquals(delatex('proposed by~\\citep{guan2025monitoring}, see~\\eqref{eq:main} and Figure~1'), 'proposed by , see and Figure 1');
   assertEquals(delatex('in the $1.45--2.42$ range, with i.i.d.\\ weights'), 'in the 1.45 to 2.42 range, with i.i.d. weights');
-  // A hyphen pair between letters is left as written (an accent test above keeps "Maros--Mészáros"), and so is a
-  // tilde that means "about".
+  // A tilde that means "about" is left as written.
   assertEquals(delatex('about ~5 km from $x$'), 'about ~5 km from x');
+});
+
+Deno.test('withoutTexDashes reads the dashes TeX writes as hyphen pairs (arXiv, OpenAlex and DOAJ, 30 December 2026)', () => {
+  // the en dash of a pair of names or sides is a hyphen; the em dash of prose, written "---" or as a "--" with a
+  // function word beside it or a space on one side, is a spaced hyphen; a range of numbers reads "to"
+  assertEquals(withoutTexDashes('Karush--Kuhn--Tucker (KKT) point'), 'Karush-Kuhn-Tucker (KKT) point');
+  assertEquals(withoutTexDashes('a computable primal--dual residual and the Cramér--von Mises criterion'), 'a computable primal-dual residual and the Cramér-von Mises criterion');
+  assertEquals(withoutTexDashes('the G--Equivariant Gromov--Wasserstein distance on Lorenz--96 with C_2--actions'), 'the G-Equivariant Gromov-Wasserstein distance on Lorenz-96 with C_2-actions');
+  assertEquals(withoutTexDashes('both existing baselines---symmetric LFHT and closeness testing---require more samples'), 'both existing baselines - symmetric LFHT and closeness testing - require more samples');
+  assertEquals(withoutTexDashes('Employee voice -- the discretionary expression of ideas -- creates value'), 'Employee voice - the discretionary expression of ideas - creates value');
+  assertEquals(withoutTexDashes('access to the model--and no knowledge of secret keys or model weights--to produce text'), 'access to the model - and no knowledge of secret keys or model weights - to produce text');
+  assertEquals(withoutTexDashes('a high-stakes commercial setting--e.g., whether to describe it'), 'a high-stakes commercial setting - e.g., whether to describe it');
+  assertEquals(withoutTexDashes('total LDH and LDH5--the worse the parameters; graph symmetries --in terms of its automorphism group-- make it'), 'total LDH and LDH5 - the worse the parameters; graph symmetries - in terms of its automorphism group - make it');
+  assertEquals(withoutTexDashes('the Life Span Study (1950--2003) of encoders of 5.5M--1.01B parameters, 94--98% coverage, 4.91x--13.68x faster'), 'the Life Span Study (1950 to 2003) of encoders of 5.5M to 1.01B parameters, 94 to 98% coverage, 4.91x to 13.68x faster');
+  // no double hyphen, nothing changes; a single hyphen is never touched
+  for (const t of ['Simulation-Free Schrödinger Bridges', 'a state-of-the-art encoder-decoder', '']) assertEquals(withoutTexDashes(t), t);
+  assertEquals(withoutTexDashes(null), '');
+  // delatex applies it, also to a text with no other LaTeX in it
+  assertEquals(delatex('Hamilton--Jacobi--Bellman Equations for Controlled Stochastic Systems'), 'Hamilton-Jacobi-Bellman Equations for Controlled Stochastic Systems');
 });
 
 Deno.test('withoutEscapedNewlines turns a written-out line break into a space and leaves a LaTeX command alone', () => {
