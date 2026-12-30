@@ -347,7 +347,7 @@ Deno.test('arxiv: live LaTeX in titles and abstracts becomes readable text', asy
   // \ll spelt and spaced since 18 December 2026; it fused with its neighbours before ("n^-1/2ll pll1").
   assert(tail.content!.startsWith('Let T_n be the number of triangles in the Erdős-Rényi random graph G(n,p) with n^-1/2 << p << 1 and fix η in(0,1)'), tail.content!.slice(0, 120));
   assert(tail.content!.includes('η_*=0.009217...'));
-  assertEquals(kl.title, 'Kazhdan--Lusztig Polynomials for permutations with P_id,w(1)=3 and Irreducible Singular Locus');
+  assertEquals(kl.title, 'Kazhdan-Lusztig Polynomials for permutations with P_id,w(1)=3 and Irreducible Singular Locus');
   assert(kl.content!.includes('positions a<b<c<d'), '&lt; decoded after delatex');
   assert(!/[$\\]/.test(kl.title + kl.content), 'no dollar signs or backslashes left');
   assert(stack.content!.includes('length n + 1'));

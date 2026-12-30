@@ -1115,6 +1115,29 @@ const TIE = /(?<=[\p{L}\p{N}.,)\]])~(?=[\p{L}\p{N}(\\])/gu;
 const OPENING = new Set(['langle', 'lvert', 'lVert', 'lfloor', 'lceil', 'lbrace']);
 // Letters and digits, before or after which a bare command name would fuse into one word.
 const WORDY = /[\p{L}\p{N}]/u;
+// TeX writes its dashes as hyphens: "---" is the em dash of prose and "--" the en dash, which joins two names or two
+// sides ("Karush--Kuhn--Tucker", "primal--dual", "Myers--Briggs") or two ends of a range ("1950--2003", "5.5M--1.01B").
+// In plain text the en dash of a pair is a hyphen and the em dash a spaced hyphen. Writers also put "--" where they
+// mean the em dash ("the model--and no knowledge of secret keys or model weights--to produce text"); a function word
+// on either side of it tells that case from a pair, and a pair of content words that was meant as prose
+// ("policy--unifying") keeps a hyphen, which still reads. 1,225 places in 448 of the 6,359 arXiv, OpenAlex and DOAJ atoms of 30 December 2026.
+const DASH_WORDS = new Set(['a', 'an', 'the', 'and', 'or', 'but', 'nor', 'so', 'yet', 'to', 'of', 'in', 'on', 'at', 'by', 'for', 'from', 'with', 'into', 'onto', 'as', 'is', 'are', 'was', 'were', 'be', 'been', 'it', 'its', 'we', 'our', 'they', 'their', 'this', 'that', 'these', 'those', 'which', 'who', 'whose', 'where', 'when', 'while', 'if', 'then', 'than', 'not', 'no', 'even', 'such', 'all', 'each', 'both', 'only', 'also', 'via', 'per', 'one', 'two', 'over', 'under', 'about', 'after', 'before', 'without', 'within', 'here', 'there', 'thus', 'hence', 'often', 'rather', 'especially', 'including', 'namely', 'among', 'between', 'like', 'unlike', 'up', 'out', 'can', 'may', 'will', 'do', 'does', 'did', 'has', 'have', 'had', 'should', 'would', 'could', 'what', 'how', 'whether', 'because', 'since', 'until', 'though', 'although', 'despite', 'instead', 'indeed', 'finally', 'specifically', 'e.g', 'i.e']);
+const RANGE_DASH_RE = /(?<=\d[A-Za-z%]{0,2})--(?=\d)/g;
+const PAIR_DASH_RE = /([^\s-]+)--(?=([^\s-]+))/g;
+
+/** TeX's dashes read as plain text, whitespace collapsed; a text without a double hyphen comes back unchanged. */
+export function withoutTexDashes(s: unknown): string {
+  let t = String(s ?? '');
+  if (!t.includes('--')) return t;
+  t = t.replace(/\s*---+\s*/g, ' - ').replace(RANGE_DASH_RE, ' to ');
+  t = t.replace(PAIR_DASH_RE, (_, left: string, right: string) => {
+    const l = left.match(/\p{L}[\p{L}.]*$/u), r = right.match(/^\p{L}[\p{L}.]*/u);
+    const prose = (l && DASH_WORDS.has(l[0].replace(/\.$/, '').toLowerCase())) || (r && DASH_WORDS.has(r[0].replace(/\.$/, '').toLowerCase()));
+    return left + (prose ? ' - ' : '-');
+  });
+  // what is left has a space on at least one side ("mobility-- is", "symmetries --in"): the em dash of prose again
+  return t.replace(/\s*--+\s*/g, ' - ').replace(/ {2,}/g, ' ').trim();
+}
 
 /**
  * Turn the LaTeX found in arXiv titles and abstracts into readable plain text:
@@ -1124,14 +1147,14 @@ const WORDY = /[\p{L}\p{N}]/u;
  */
 export function delatex(s: unknown): string {
   let t = String(s ?? '');
-  if (!/[\\$^_{}]/.test(t)) return t;
+  if (!/[\\$^_{}]|--/.test(t)) return t;
   // display and inline maths delimiters: keep the contents
   t = t.replace(/\\\[|\\\]|\\\(|\\\)/g, ' ');
   // dollar signs come in pairs around maths; an odd one is probably currency, leave it. Inside maths a tilde is a
   // space ("0.2~\leqslant~d"), not the "about" of prose ("~5 km"), so it becomes one there and nowhere else.
   if (((t.match(/\$/g) || []).length % 2) === 0) t = t.replace(/\$\$?([^$]*)\$\$?/g, (_, inner) => inner.replace(/(^|[^\\])~/g, '$1 '));
-  // the tie between two words is a space; a double hyphen between two numbers is the range it typesets ("1.45--2.42")
-  t = t.replace(TIE, ' ').replace(/(?<=\d)--(?=\d)/g, ' to ');
+  // the tie between two words is a space; the dashes TeX writes as hyphen pairs are read above (withoutTexDashes)
+  t = withoutTexDashes(t.replace(TIE, ' '));
   // accents: \"o -> ö, \'{e} -> é, \c{c} -> ç, \v s -> š, \"\i -> ï
   t = t.replace(ACCENT_MARK, (_, mark, di, braced, dotless, bare) => accented(mark, di || dotless || braced || bare));
   t = t.replace(ACCENT_LETTER, (_, mark, di, braced, spaced) => accented(mark, di || braced || spaced));
