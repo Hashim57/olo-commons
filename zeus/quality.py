@@ -706,6 +706,49 @@ GLUED_HEADING_CAPS_RE = re.compile(rf"(^|[.!?)\]] ?)(Background|Introduction|Obj
 GLUED_SENTENCE_RE = re.compile(rf"""((?:^|[ (\["“])(?:[{_LOW}][{_LOW}{_UP}'’-]*[{_LOW}]{{2}}|[{_UP}][{_LOW}{_UP}'’-]{{4,}}[{_LOW}]{{2}}|[0-9]{{2,}})|[)\]%])([.?!])(?!(?:Com|Net|Org)(?![{_LOW}]))(?=[{_UP}][{_LOW}]+(?:[ ,:;'’/)-]|[.] |[.]?$)|[AIÀÉÓ] |[LDC]['’][{_UP}{_LOW}]|[{_UP}]{{4,}}[ :])""")
 PAPER_SOURCES = ("pubmed", "openalex", "doaj", "arxiv")  # the sources the rule was first calibrated on
 
+# The table of contents an uploader pastes into an Internet Archive description (withoutContentsList in text.ts): a run of
+# CONTENTS_RUN_MIN entries, each a heading (a capital and up to 80 characters without a digit, a stop, a comma, a semicolon
+# or a bracket, after an optional "Chapter 3" mark) followed, with or without dot leaders, by a page mark (one to three
+# digits, "1-1", a small roman numeral, or "A-1" as OCR reads it); or a "Contents" label followed within
+# CONTENTS_LABEL_WITHIN characters by such a run or by dot leaders, or by CONTENTS_LABEL_MIN_CHAPTERS chapter marks.
+# The list is cut to the end of the body. Only archive_org: on the whole live Commons of 31 December 2026 (32,512 atoms)
+# the pattern matched 16 archive_org descriptions, each read (8 keep a description, 8 become stubs), and one data_gov body that is the legend of a land-cover
+# raster ("Barren Land 41 Deciduous Forest 42"), which stays by leaving the other sources out.
+CONTENTS_HEAD = r"(?:(?:Chapter|CHAPTER|Part|PART|Section|SECTION|Appendix|APPENDIX|Table|TABLE)\s+[A-Z\d]{1,4}[.:]?\s+|(?<![\d-])\d{1,3}\.\s+)?[A-Z][^\d.,;:#()\[\]/\n]{1,80}?"
+CONTENTS_PAGE = r"(?:\d{1,3}(?:\s?-\d{1,3})?|[ivxl]{1,6}|[A-Z]-[l1])"
+CONTENTS_RUN_MIN = 5
+CONTENTS_RUN_RE = re.compile(r"(?:" + CONTENTS_HEAD + r"[\s.]{1,120}" + CONTENTS_PAGE + r"(?:\s+|$)){" + str(CONTENTS_RUN_MIN) + r",}")
+CONTENTS_HEADING_RE = re.compile(r"\b(?:Table of Contents|TABLE OF CONTENTS|Contents|CONTENTS)\b")
+CONTENTS_CHAPTER_RE = re.compile(r"\b(?:Chapter|CHAPTER|Part|PART)\s+(?:\d{1,3}|[IVXL]{1,6})\b")
+CONTENTS_LEADERS_RE = re.compile(r"(?:\.\s){4,}|\.{5,}")
+CONTENTS_LABEL_WITHIN = 300
+CONTENTS_LABEL_MIN_CHAPTERS = 3
+CONTENTS_SOURCES = ("archive_org",)
+
+
+def contents_list_start(body):
+    """Where the table of contents starts in a body, or -1 when it has none (contentsListStart in text.ts)."""
+    b = str(body or "")
+    run = CONTENTS_RUN_RE.search(b)
+    start = run.start() if run else -1
+    for m in CONTENTS_HEADING_RE.finditer(b):
+        if start >= 0 and m.start() > start:
+            break
+        near = b[m.start():m.start() + CONTENTS_LABEL_WITHIN]
+        chapters = len(CONTENTS_CHAPTER_RE.findall(b[m.start():]))
+        run_near = start >= 0 and start - m.start() <= CONTENTS_LABEL_WITHIN
+        if run_near or CONTENTS_LEADERS_RE.search(near) or chapters >= CONTENTS_LABEL_MIN_CHAPTERS:
+            start = m.start()
+            break
+    return start
+
+
+def without_contents_list(body):
+    """The body with its table of contents cut off; a body without one comes back unchanged."""
+    b = str(body or "")
+    start = contents_list_start(b)
+    return b if start < 0 else b[:start].rstrip()
+
 
 def with_sentence_spaces(s):
     """The abstract with a space where a section name or a sentence ran into the next one; a text without one comes back unchanged."""
@@ -719,10 +762,13 @@ def with_text_cleaned(a):
     """The atom with the ingester's clean() applied to its title, summary and content (without_invisibles, then
     whitespace collapsed), and the extract rule of its source (without_file_names for wikinews, with the dateline
     then stripped from a body the rule changed; without_doubled_formulas for doaj; without_escaped_newlines for
-    openalex; without_tex_dashes on the title, summary and content of arxiv, openalex and doaj; without_spaced_punctuation for the three wiki sources; then with_sentence_spaces on the summary and content of every source and without_abstract_label
+    openalex; without_tex_dashes on the title, summary and content of arxiv, openalex and doaj; without_spaced_punctuation for the three wiki sources; without_contents_list on the summary and content of archive_org; then with_sentence_spaces on the summary and content of every source and without_abstract_label
     on those of doaj and openalex); the same dict when nothing changes."""
     source = a.get("source") or a.get("source_slug")
     out = None
+    # the ingester cuts the contents list once, on the description, and takes the summary from what is left, so the
+    # summary (the first 600 characters of the same description) is cut where the content is
+    contents_start = contents_list_start(" ".join(without_invisibles(a.get("content") or "").split())) if source in CONTENTS_SOURCES and a.get("content") else -1
     for f in ("title", "summary", "content"):
         v = a.get(f)
         if v is None:
@@ -741,6 +787,8 @@ def with_text_cleaned(a):
             c = without_escaped_newlines(c)
         if source in TEX_DASH_SOURCES:
             c = without_tex_dashes(c)
+        if source in CONTENTS_SOURCES and f != "title":
+            c = c[:contents_start].rstrip() if contents_start >= 0 else without_contents_list(c)
         if f != "title":
             c = with_sentence_spaces(c)
         if source in ("doaj", "openalex") and f != "title":

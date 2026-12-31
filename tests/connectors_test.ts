@@ -623,3 +623,18 @@ Deno.test('searchUrl: words are encoded and collapsed; sources without search ge
   for (const slug of ['archive_org', 'gutenberg', 'data_gov', 'crossref_retractions', 'unknown']) assertEquals(searchUrl(slug, 'coral reef', 3), null, slug);
   assertEquals(searchUrl('openalex', '', 3), null);
 });
+
+Deno.test('archive_org: a table of contents pasted into the description is cut off, and the summary is taken from what is left', () => {
+  const docs = [
+    { identifier: 'Draftsman210473', title: 'Draftsman 2, NAVPERS 10473', licenseurl: 'http://creativecommons.org/publicdomain/mark/1.0/',
+      description: 'This manual was written for men in the Navy and Naval Reserve who are studying for advancement to Draftsman 2. The qualifications for advancement are listed in appendix II. How you fit in 1 Instruments and equipment 9 Pictorial drawings 30 Mathematics 56 Machine parts 99 Development of surfaces 138 Aeronautical drafting 199 Index 573' },
+    { identifier: 'FM30-102', title: 'FM 30-102 Opposing Forces: Europe', licenseurl: 'http://creativecommons.org/publicdomain/mark/1.0/',
+      description: 'FM 30-102 Opposing Forces: Europe . 1977-11-18 Introduction i Chapter 1 Personnel and Weapons 1-1 Chapter 2 Basic Tactical Doctrine 2-1 Chapter 3 The Motorized Rifle Company 3-1 Chapter 4 The Tank Company 4-1 Chapter 5 The Motorized Rifle Battalion 5-1 Digitized by Google Books.' },
+  ];
+  const out = archiveCandidates(docs);
+  assertEquals(out.length, 2, 'the 100-character floor is read on the description as given; the stub gate decides later');
+  assertEquals(out[0].content, 'This manual was written for men in the Navy and Naval Reserve who are studying for advancement to Draftsman 2. The qualifications for advancement are listed in appendix II.');
+  assertEquals(out[0].summary, out[0].content);
+  assertEquals(out[1].content, 'FM 30-102 Opposing Forces: Europe . 1977-11-18');
+  assert(isStub(out[1].title, out[1].summary, out[1].content), 'only the title and the date are left, so the ingest gate refuses it');
+});

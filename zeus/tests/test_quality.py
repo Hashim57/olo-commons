@@ -902,3 +902,66 @@ def test_without_tex_dashes_mirrors_the_ingester():
     assert got["title"] == "Hamilton-Jacobi-Bellman Equations" and got["summary"] == "We study primal-dual methods - and their limits."
     g = {"source": "gutenberg", "title": "Pride and Prejudice", "content": "Subjects: Courtship -- Fiction; England -- Fiction"}
     assert quality.with_text_cleaned(g) is g
+
+
+# The tables of contents pasted into Internet Archive descriptions on the live Commons of 31 December 2026 (16 archive_org
+# atoms; the same cases as tests/text_test.ts, so the two mirrors are checked against the same text).
+CONTENTS_LISTS = [
+    # title, body, what is left, the stub rule that then fires or None
+    ("Draftsman 2, NAVPERS 10473",
+     "This manual was written for men in the Navy and Naval Reserve who are studying for advancement to Draftsman 2. The qualifications for advancement are listed in appendix II. How you fit in 1 Instruments and equipment 9 Pictorial drawings 30 Mathematics 56 Machine parts 99 Development of surfaces 138 Heating, ventilating, and air conditioning 170 Aeronautical drafting 199 Electrical and electronic drawings 241 Appendix I. Answers to quizzes 530 II. Qualifications for advancement in rating 544 Index 573",
+     "This manual was written for men in the Navy and Naval Reserve who are studying for advancement to Draftsman 2. The qualifications for advancement are listed in appendix II.", None),
+    ("FM 30-102 Opposing Forces: Europe",
+     "FM 30-102 Opposing Forces: Europe . 1977-11-18 Introduction i Chapter 1 Personnel and Weapons 1-1 Chapter 2 Basic Tactical Doctrine 2-1 Chapter 3 The Motorized Rifle Company 3-1 Chapter 4 The Tank Company 4-1 Chapter 5 The Motorized Rifle Battalion 5-1 Appendix A Organization, Personnel Weapons and Equipment Charts A-l Appendix B Order of Battle Holdings B-l Digitized by Google Books.",
+     "FM 30-102 Opposing Forces: Europe . 1977-11-18", "label"),
+    ("FM 3-55.93 Long Range Unit Surveillance Operations",
+     "US Army Field Manual # FM 3-55.93 Long Range Unit Surveillance Operations 2009-06-23. Preface xiii Summary of Change xv Chapter 1 FULL-SPECTRUM OPERATIONS 1 -1 Section I. TYPES AND COMBINATIONS OF ARMY OPERATIONS 1-1 Four Types of Army Operations 1-1 Intelligence 1-2 Section II. INFANTRY RECONNAISSANCE AND SURVEILLANCE UNITS 1-2 Characteristics 1-2",
+     "US Army Field Manual # FM 3-55.93 Long Range Unit Surveillance Operations 2009-06-23.", "no_rest"),
+    ("Psychology of Intelligence Analysis",
+     "Center for the Study of Intelligence, Central Intelligence Agency 1999 Table of Contents Author's Preface Foreword by Douglas MacEachin Introduction by Jack Davis PART I--OUR MENTAL MACHINERY Chapter 1: Thinking About Thinking; Chapter 2: Perception: Why Can't We See What Is There to Be Seen?; Chapter 3: Memory: How Do We Remember What We Know? PART II--TOOLS FOR THINKING Chapter 4: Strategies for Analytical Judgment PART IV--CONCLUSIONS Chapter 14: Improving Intelligence Analysis",
+     "Center for the Study of Intelligence, Central Intelligence Agency 1999", None),
+    ("THE HISTORY OF THE MEDICAL DEPARTMENT OF THE UNITED STATES NAVY IN WORLD WAR II Volume 1",
+     "Navmed P-5031 Table of Contents FOREWORD PREFACE ILLUSTRATIONS TABLES .. .. .. . . ... . . . .. . CHAPTER I. Facilities of the Medical Department of the Navy . . . . . . 1 Continental and Extracontinental Hospitals . . . . . . . . . . . . . . . 1 Development of Mobile and Base Hospitals . . .. . . . . . . . . . . . . 17 Special Augmented Hospitals . . . . . . . . . . . . . . . . . . . 37 Medical Facilities; European, Atlantic and African Theaters . . . . 37 Submarine Medicine . .. . . . . . . . . . . . . . . . . . . 42",
+     "Navmed P-5031", "label"),
+    ("Electronics Technician 3 Navy Training Course (NAVPERS 10188-B)",
+     "CONTENTS 1. Advancement 1 2. Electronics Safety Precautions 9 3. Component and Equipment Nomenclature and Designations 17 4. Technical Publications and Records 33 5. Electronic Installations 43 6. Use of Test Equipment 98 7. Use of Test Equipment 128 Digitized by www.dtic.mil",
+     "", "empty"),
+    ("Fundamentals of Electronics, Volume 1b: Basic Electricity, Alternating Current",
+     "This book is part of a nine-volume set. The chapters in this second book about Alternating Current are: 8. Alternating Current...143 9. Inductance...163 10. Capacitance...195 11. Series Circuits and Resonance...221 12. Parallel Circuits and Resonance...269 13. AC Network Analysis...303 14. Measuring Devices...319",
+     "This book is part of a nine-volume set. The chapters in this second book about Alternating Current are:", None),
+]
+
+
+def test_contents_lists_are_cut_and_what_is_left_decides():
+    for title, body, left, rule in CONTENTS_LISTS:
+        assert quality.without_contents_list(body) == left, title
+        a = {"id": "a1", "source": "archive_org", "title": title, "summary": body[:600], "content": body}
+        c = quality.with_text_cleaned(a)
+        assert c["content"] == left, title
+        assert c["summary"] == left[:600], title
+        assert quality.stub_reason(c["title"], c["summary"], c["content"]) == rule, title
+    # the summary is cut where the content is, even when its 600 characters alone hold too few entries to be a run
+    title, body, left, rule = CONTENTS_LISTS[5]
+    a = {"id": "a2", "source": "archive_org", "title": title, "summary": body[:60], "content": body}
+    assert quality.with_text_cleaned(a)["summary"] == ""
+
+
+def test_contents_list_rule_keeps_dates_prose_and_other_sources():
+    # "2004-07." is a date, not the mark "07." of a seventh entry
+    body = "U.S. Army Training Circular # TC 9-64 Communications-Electronics Fundamentals: Wave Propagation, Transmission Lines, and Antennas. 2004-07. Preface ix Chapter 1 WAVE PROPAGATION 1-1 Learning Objectives 1-1 What is Propagation? 1-2 Principles of Wave Motion 1 -2 Sound Waves 1-15 Lightwaves 1-23 Summary 1-39"
+    assert quality.without_contents_list(body) == "U.S. Army Training Circular # TC 9-64 Communications-Electronics Fundamentals: Wave Propagation, Transmission Lines, and Antennas. 2004-07."
+    for prose in [
+        "Bar-Tender's Guide price $2.00 by Jerry Thomas 1866 La V\u00e9ritable Mani\u00e8re de faire le Punch 1867 Six Hundred Receipts by John Marquart 1868 The complete Practical Distiller 1869 Cooling Cups and Dainty Drinks by William Terrington 1870",
+        'This is an early version of "The Bartholomew Plan". It includes an errata slip pasted to the page before the Table of Contents, and the maps are bound at the back.',
+        "After the first round the top 5 was. 1 Stephen J. Gordon 2 Luke McShane 3 Nigel Short 4 Sarunas Sulskis 5 Simon K Williams",
+        "In Chapter 3 the author turns to the Tank Company, and Part 2 of the book, some 200 pages, is given over to the order of battle of each front in 1944.",
+    ]:
+        assert quality.contents_list_start(prose) == -1, prose
+        assert quality.without_contents_list(prose) == prose
+    # the legend of a land-cover raster reads as a run, and is kept because the rule runs on archive_org only
+    legend = "This level 1 layer contains seventeen classes: Value Land Cover 0 Unknown 11 Open Water 12 Perennial Snow 21 Developed 22 Barren Land 31 Deciduous Forest 41 Evergreen Forest 42 Mixed Forest 43 Herbaceous 71 Hay 81 Cultivated Crops 82 Woody Wetlands 90"
+    assert quality.contents_list_start(legend) >= 0
+    dg = {"id": "d1", "source": "data_gov", "title": "Bighorn Canyon", "summary": legend[:600], "content": legend}
+    assert quality.with_text_cleaned(dg) is dg
+    assert quality.without_contents_list("") == ""
+    assert quality.without_contents_list(None) == ""

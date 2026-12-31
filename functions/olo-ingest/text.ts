@@ -947,6 +947,85 @@ export function isSerialRecord(body: unknown): boolean {
 }
 
 /**
+ * The table of contents an uploader pastes into an Internet Archive item's
+ * description, cut off from where it starts to the end of the body; a body
+ * without one comes back unchanged. The list is the chapter headings of a
+ * book with the page each starts on ("Preface xiii Summary of Change xv
+ * Chapter 1 FULL-SPECTRUM OPERATIONS 1-1 Section I. TYPES AND COMBINATIONS
+ * OF ARMY OPERATIONS 1-1", "How you fit in 1 Instruments and equipment 9
+ * Pictorial drawings 30 Mathematics 56", "CHAPTER I. Facilities of the
+ * Medical Department of the Navy . . . . . . 1"), or a "Contents" label with
+ * the chapters named after it ("Table of Contents Author's Preface ... PART
+ * I--OUR MENTAL MACHINERY Chapter 1: Thinking About Thinking; Chapter 2:
+ * ..."). It names the parts of the book, which the scan's own pages do, and
+ * says nothing about the book a reader could check; served as a passage it
+ * puts "Pearl Harbor 63 The Solomons Campaign 66" beside a question about
+ * naval medicine. The rule: an entry is a heading (CONTENTS_HEAD_RE: a
+ * capital letter and up to 80 characters without a digit, a stop, a comma, a
+ * semicolon or a bracket, after an optional "Chapter 3", "Appendix A" or "4."
+ * mark)
+ * followed, with or without dot leaders, by a page mark (CONTENTS_PAGE_RE:
+ * one to three digits, "1-1", a small roman numeral or "A-1" as OCR reads
+ * it); CONTENTS_RUN_MIN entries in a row (CONTENTS_RUN_RE) are the list, and
+ * a "Contents" label (CONTENTS_HEADING_RE) followed by such a run within
+ * CONTENTS_LABEL_WITHIN characters, by the dot leaders of a contents page
+ * within the same distance (CONTENTS_LEADERS_RE: "TABLES .. .. .. . . ... . .
+ * . .. . CHAPTER I.", where a semicolon in a heading breaks the run), or by
+ * CONTENTS_LABEL_MIN_CHAPTERS chapter marks (CONTENTS_CHAPTER_RE), begins it. A page mark of four digits is
+ * never read, since "Jerry Thomas 1866 La Véritable Manière de faire le Punch
+ * 1867" is a list of books with their years, and a year is what a list of
+ * works carries. The cut runs to the end of the body: in every case read the
+ * list was the last thing in the description, followed at most by a scanner's
+ * credit. Only archive_org bodies go through it (archiveCandidates,
+ * sources.ts): read over the whole live Commons of 31 December 2026 (32,512
+ * atoms) the pattern matches 16 archive_org descriptions, each read (army
+ * field manuals and training circulars, navy training courses, a country
+ * study, two Borden Institute medical textbooks, a radiology textbook, a CIA
+ * monograph, a naval medical history), and one data_gov dataset whose body
+ * lists the classes of a land-cover raster with their codes ("Barren Land 41
+ * Deciduous Forest 42 Evergreen Forest 43"), which is a legend and is kept by
+ * leaving the other sources out. Of the 16, eight keep a description once the
+ * list is gone (a publisher's blurb, a paragraph on a manual series, "This
+ * manual was written for men in the Navy ...", a series name with its date),
+ * and eight were only their title, number and date before the list, or
+ * nothing at all, and fall to the stub rule (isStub); the TypeScript and the
+ * Python mirror (zeus/quality.py) agree on every one.
+ */
+export const CONTENTS_HEAD_RE_SRC = '(?:(?:Chapter|CHAPTER|Part|PART|Section|SECTION|Appendix|APPENDIX|Table|TABLE)\\s+[A-Z\\d]{1,4}[.:]?\\s+|(?<![\\d-])\\d{1,3}\\.\\s+)?[A-Z][^\\d.,;:#()\\[\\]/\\n]{1,80}?';
+export const CONTENTS_PAGE_RE_SRC = '(?:\\d{1,3}(?:\\s?-\\d{1,3})?|[ivxl]{1,6}|[A-Z]-[l1])';
+export const CONTENTS_RUN_MIN = 5;
+export const CONTENTS_RUN_RE = new RegExp(`(?:${CONTENTS_HEAD_RE_SRC}[\\s.]{1,120}${CONTENTS_PAGE_RE_SRC}(?:\\s+|$)){${CONTENTS_RUN_MIN},}`);
+export const CONTENTS_HEADING_RE = /\b(?:Table of Contents|TABLE OF CONTENTS|Contents|CONTENTS)\b/g;
+export const CONTENTS_CHAPTER_RE = /\b(?:Chapter|CHAPTER|Part|PART)\s+(?:\d{1,3}|[IVXL]{1,6})\b/g;
+export const CONTENTS_LEADERS_RE = /(?:\.\s){4,}|\.{5,}/;
+export const CONTENTS_LABEL_WITHIN = 300;
+export const CONTENTS_LABEL_MIN_CHAPTERS = 3;
+
+/** Where the table of contents starts in a body, or -1 when it has none. */
+export function contentsListStart(body: string): number {
+  const b = String(body ?? '');
+  const run = CONTENTS_RUN_RE.exec(b);
+  let start = run ? run.index : -1;
+  CONTENTS_HEADING_RE.lastIndex = 0;
+  for (let m = CONTENTS_HEADING_RE.exec(b); m; m = CONTENTS_HEADING_RE.exec(b)) {
+    if (start >= 0 && m.index > start) break;
+    const near = b.slice(m.index, m.index + CONTENTS_LABEL_WITHIN);
+    CONTENTS_CHAPTER_RE.lastIndex = 0;
+    const chapters = (b.slice(m.index).match(CONTENTS_CHAPTER_RE) || []).length;
+    const runNear = start >= 0 && start - m.index <= CONTENTS_LABEL_WITHIN;
+    if (runNear || CONTENTS_LEADERS_RE.test(near) || chapters >= CONTENTS_LABEL_MIN_CHAPTERS) { start = m.index; break; }
+  }
+  return start;
+}
+
+/** The body with its table of contents cut off; a body without one comes back unchanged. */
+export function withoutContentsList(body: unknown): string {
+  const b = String(body ?? '');
+  const start = contentsListStart(b);
+  return start < 0 ? b : b.slice(0, start).replace(/\s+$/, '');
+}
+
+/**
  * True when an atom would carry no knowledge: its body is a label, one word
  * or one line repeated, a notice that points elsewhere (isLinkNotice), a
  * catalogue record (isCatalogueRecord), a shelf mark (isShelfMark), a rights
