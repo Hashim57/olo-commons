@@ -1,6 +1,6 @@
 // deno test tests/
 import { assert, assertEquals } from './_assert.ts';
-import { clean, delatex, distinctWords, hasEmailAddress, isAccessNotice, isCatalogueRecord, isCourtRecord, isFileRecord, isHearingRecord, isItemRecord, isQuotedTitle, isSerialRecord, isVolumeList, isLibraryRecord, isLinkNotice, isRightsNotice, isShelfMark, isStub, joinParts, oncely, SCAN_NOTICE_RE, UPLOAD_CREDIT_RE, withoutCopyNotes, withoutFootnoteMarks, withoutInvisibles, withoutMaintenanceTags, withoutSpacedPunctuation, withoutTexDashes, withoutBrokenWikiLinks, withoutAbstractLabel, withoutDoubledFormulas, withoutEscapedNewlines, withoutFileNames, withoutPhysicalDescription, withoutScanNotice, withoutUploadCredit, words, withSentenceSpaces } from '../functions/olo-ingest/text.ts';
+import { clean, delatex, distinctWords, hasEmailAddress, isAccessNotice, isCatalogueRecord, isCourtRecord, isFileRecord, isHearingRecord, isItemRecord, isQuotedTitle, isSerialRecord, isVolumeList, contentsListStart, withoutContentsList, isLibraryRecord, isLinkNotice, isRightsNotice, isShelfMark, isStub, joinParts, oncely, SCAN_NOTICE_RE, UPLOAD_CREDIT_RE, withoutCopyNotes, withoutFootnoteMarks, withoutInvisibles, withoutMaintenanceTags, withoutSpacedPunctuation, withoutTexDashes, withoutBrokenWikiLinks, withoutAbstractLabel, withoutDoubledFormulas, withoutEscapedNewlines, withoutFileNames, withoutPhysicalDescription, withoutScanNotice, withoutUploadCredit, words, withSentenceSpaces } from '../functions/olo-ingest/text.ts';
 
 Deno.test('clean strips tags, decodes entities and collapses whitespace', () => {
   assertEquals(clean('<p>Tom &amp; Jerry</p>\n\n  <b>run</b>'), 'Tom & Jerry run');
@@ -1036,4 +1036,71 @@ Deno.test('isQuotedTitle: a description that ends in a quotation is kept', () =>
     ['', ''],
   ];
   for (const [title, body] of kept) assertEquals(isQuotedTitle(title, body), false, body);
+});
+
+/* ---------- withoutContentsList: a table of contents pasted into an Internet Archive description is cut off ---------- */
+
+Deno.test('withoutContentsList: the contents lists on the live Commons of 31 December 2026 are cut, and what is left decides', () => {
+  // read one by one: 16 archive_org atoms, each a chapter list with page numbers or a "Contents" label with its chapters
+  const cases: [string, string, string, boolean][] = [
+    // title, body, what is left, whether the atom is then a stub
+    ['Draftsman 2, NAVPERS 10473',
+      'This manual was written for men in the Navy and Naval Reserve who are studying for advancement to Draftsman 2. The qualifications for advancement are listed in appendix II. How you fit in 1 Instruments and equipment 9 Pictorial drawings 30 Mathematics 56 Machine parts 99 Development of surfaces 138 Heating, ventilating, and air conditioning 170 Aeronautical drafting 199 Electrical and electronic drawings 241 Appendix I. Answers to quizzes 530 II. Qualifications for advancement in rating 544 Index 573',
+      'This manual was written for men in the Navy and Naval Reserve who are studying for advancement to Draftsman 2. The qualifications for advancement are listed in appendix II.', false],
+    ['FM 30-102 Opposing Forces: Europe',
+      'FM 30-102 Opposing Forces: Europe . 1977-11-18 Introduction i Chapter 1 Personnel and Weapons 1-1 Chapter 2 Basic Tactical Doctrine 2-1 Chapter 3 The Motorized Rifle Company 3-1 Chapter 4 The Tank Company 4-1 Chapter 5 The Motorized Rifle Battalion 5-1 Appendix A Organization, Personnel Weapons and Equipment Charts A-l Appendix B Order of Battle Holdings B-l Digitized by Google Books.',
+      'FM 30-102 Opposing Forces: Europe . 1977-11-18', true],
+    ['FM 3-55.93 Long Range Unit Surveillance Operations',
+      'US Army Field Manual # FM 3-55.93 Long Range Unit Surveillance Operations 2009-06-23. Preface xiii Summary of Change xv Chapter 1 FULL-SPECTRUM OPERATIONS 1 -1 Section I. TYPES AND COMBINATIONS OF ARMY OPERATIONS 1-1 Four Types of Army Operations 1-1 Intelligence 1-2 Section II. INFANTRY RECONNAISSANCE AND SURVEILLANCE UNITS 1-2 Characteristics 1-2',
+      'US Army Field Manual # FM 3-55.93 Long Range Unit Surveillance Operations 2009-06-23.', true],
+    ['PAM 550-81 North Korea A Country Study, 5th Edition',
+      'DA PAM 550-81 North Korea: A Country Study . 2008 ISBN 978-0-8444-1188-0 Contents Foreword iii Acknowledgments v Preface xiii Table A. Chronology of Important Events xv Table B. Metric Conversion Coefficients and Factors xix Country Profile xxi Introduction xxix Chapter 1. Historical Setting 1 Bruce Cumings THE ORIGINS OF THE KOREAN NATION 4 THE THREE KINGDOMS PERIOD 6 Paekche 6 Koguryo 7 Silla 9',
+      'DA PAM 550-81 North Korea: A Country Study . 2008 ISBN 978-0-8444-1188-0', false],
+    ['Psychology of Intelligence Analysis',
+      "Center for the Study of Intelligence, Central Intelligence Agency 1999 Table of Contents Author's Preface Foreword by Douglas MacEachin Introduction by Jack Davis PART I--OUR MENTAL MACHINERY Chapter 1: Thinking About Thinking; Chapter 2: Perception: Why Can't We See What Is There to Be Seen?; Chapter 3: Memory: How Do We Remember What We Know? PART II--TOOLS FOR THINKING Chapter 4: Strategies for Analytical Judgment PART IV--CONCLUSIONS Chapter 14: Improving Intelligence Analysis",
+      'Center for the Study of Intelligence, Central Intelligence Agency 1999', false],
+    ['THE HISTORY OF THE MEDICAL DEPARTMENT OF THE UNITED STATES NAVY IN WORLD WAR II Volume 1',
+      'Navmed P-5031 Table of Contents FOREWORD PREFACE ILLUSTRATIONS TABLES .. .. .. . . ... . . . .. . CHAPTER I. Facilities of the Medical Department of the Navy . . . . . . 1 Continental and Extracontinental Hospitals . . . . . . . . . . . . . . . 1 Development of Mobile and Base Hospitals . . .. . . . . . . . . . . . . 17 Special Augmented Hospitals . . . . . . . . . . . . . . . . . . . 37 Medical Facilities; European, Atlantic and African Theaters . . . . 37 Submarine Medicine . .. . . . . . . . . . . . . . . . . . . 42',
+      'Navmed P-5031', true],
+    ['Electronics Technician 3 Navy Training Course (NAVPERS 10188-B)',
+      'CONTENTS 1. Advancement 1 2. Electronics Safety Precautions 9 3. Component and Equipment Nomenclature and Designations 17 4. Technical Publications and Records 33 5. Electronic Installations 43 6. Use of Test Equipment 98 7. Use of Test Equipment 128 Digitized by www.dtic.mil',
+      '', true],
+    ['Fundamentals of Electronics, Volume 1b: Basic Electricity, Alternating Current',
+      'This book is part of a nine-volume set. The chapters in this second book about Alternating Current are: 8. Alternating Current...143 9. Inductance...163 10. Capacitance...195 11. Series Circuits and Resonance...221 12. Parallel Circuits and Resonance...269 13. AC Network Analysis...303 14. Measuring Devices...319',
+      'This book is part of a nine-volume set. The chapters in this second book about Alternating Current are:', false],
+    ['Antennas and radio propagation',
+      'TM 11-666 Antennas And Radio Propagation 1953-02-09 ELECTRONIC FUNDAMENTALS SERIES The manuals on electronic fundamentals form a progressive series of educational texts which present the theory and application of electronics for the military services. See SR 310-20-4 for published, available manuals in this series. CONTENTS CHAPTER 1. INTRODUCTION Section I. The electromagnetic wave II. Wave propagation III. Summary and review questions CHAPTER 2. MODES OF PROPAGATION Section I. Ground-wave propagation II. The ionosphere CHAPTER 3. HALF-WAVE AND QUARTER-WAVE ANTENNAS INDEX Digitized by NJ7P',
+      'TM 11-666 Antennas And Radio Propagation 1953-02-09 ELECTRONIC FUNDAMENTALS SERIES The manuals on electronic fundamentals form a progressive series of educational texts which present the theory and application of electronics for the military services. See SR 310-20-4 for published, available manuals in this series.', false],
+  ];
+  for (const [title, body, left, stub] of cases) {
+    assertEquals(withoutContentsList(body), left, title);
+    const summary = left.slice(0, 600);
+    assertEquals(isStub(title, summary, left), stub, title);
+  }
+  // the publisher's blurb before a numbered chapter list is kept, the list from its "Table of Contents" label on goes
+  const blurb = 'Chapman and Nakielny\u2019s Aids to Radiological Differential Diagnosis has become a classic resource for trainees and practitioners worldwide. Key Features Lists of differential diagnoses. Notes on radiological apperances.';
+  assertEquals(withoutContentsList(blurb + ' Table of Contents Part 1: 1 Bones. 2 Spine. 3 Joints. 4 Respiratory tract. 5Cardiovascular system. 6 Abdomen and gastrointestinal tract. 7 Gallbladder, liver, spleen and pancreas. 8 Adrenals, urinary tract and testes. 9 Soft tissues. 10 Breast disease and mammography. 11 Face and neck. 12 Skull and brain. 13 Gynaecology and obstetrics. 14 Paediatrics. 15 Evaluating statistics. Part 2: Alphabetical list of conditions.'), blurb);
+});
+
+Deno.test('withoutContentsList: a date before a numbered entry stays whole, and prose with numbers, years or a "Contents" word is kept', () => {
+  // "2004-07." is a date, not the mark "07." of a seventh entry
+  assertEquals(withoutContentsList('U.S. Army Training Circular # TC 9-64 Communications-Electronics Fundamentals: Wave Propagation, Transmission Lines, and Antennas. 2004-07. Preface ix Chapter 1 WAVE PROPAGATION 1-1 Learning Objectives 1-1 What is Propagation? 1-2 Principles of Wave Motion 1 -2 Sound Waves 1-15 Lightwaves 1-23 Summary 1-39'),
+    'U.S. Army Training Circular # TC 9-64 Communications-Electronics Fundamentals: Wave Propagation, Transmission Lines, and Antennas. 2004-07.');
+  for (const prose of [
+    // a list of books with their years (archive_org, kept)
+    "Bar-Tender's Guide price $2.00 by Jerry Thomas 1866 La V\u00e9ritable Mani\u00e8re de faire le Punch 1867 Six Hundred Receipts by John Marquart 1868 The complete Practical Distiller 1869 Cooling Cups and Dainty Drinks by William Terrington 1870",
+    // the word in prose, with nothing listed after it
+    'This is an early version of "The Bartholomew Plan". It includes an errata slip pasted to the page before the Table of Contents, and the maps are bound at the back.',
+    // a ranking of five players (wikinews) and a legend of land-cover classes (data_gov) would be read as a run by the
+    // pattern alone; they are kept because only archive_org bodies go through the rule, and four entries are too few
+    'After the first round the top 5 was. 1 Stephen J. Gordon 2 Luke McShane 3 Nigel Short 4 Sarunas Sulskis 5 Simon K Williams',
+    // a Wikidata line with numbers and a sentence of prose with a chapter named
+    'Verkhny Vylyb. human settlement in Udorsky District, Komi Republic, Russia. Instance of hamlet; country Russia; located in Glotovo; population 59 in 2010 and 38 in 2021; coordinates 63.4894 N, 49.4553 E.',
+    'In Chapter 3 the author turns to the Tank Company, and Part 2 of the book, some 200 pages, is given over to the order of battle of each front in 1944.',
+  ]) {
+    assertEquals(withoutContentsList(prose), prose, prose);
+    assertEquals(contentsListStart(prose), -1, prose);
+  }
+  assertEquals(withoutContentsList(''), '');
+  assertEquals(withoutContentsList(null), '');
 });

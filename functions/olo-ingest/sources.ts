@@ -2,7 +2,7 @@
 // search URLs the gap filler uses. No I/O here, so `deno test tests/` covers
 // them without the network. index.ts does the fetching.
 
-import { clean, delatex, joinParts, isAccessNotice, withoutAbstractLabel, withoutBrokenWikiLinks, withoutEscapedNewlines, withoutFileNames, withoutFootnoteMarks, withoutMaintenanceTags, withoutSpacedPunctuation, withSentenceSpaces } from './text.ts';
+import { clean, delatex, joinParts, isAccessNotice, withoutAbstractLabel, withoutBrokenWikiLinks, withoutContentsList, withoutEscapedNewlines, withoutFileNames, withoutFootnoteMarks, withoutMaintenanceTags, withoutSpacedPunctuation, withSentenceSpaces } from './text.ts';
 import { openLicence } from './licence.ts';
 
 export type Candidate = {
@@ -379,7 +379,12 @@ export function archiveSearchUrl(page: number, rows = ARCHIVE_ROWS): string {
  * Items of the Indian High Court judgments mirror (COURT_MIRROR_RE) are not
  * either: they are scanned court orders naming private people (text.ts,
  * isCourtRecord, which also refuses the ones whose identifier is different),
- * uploaded under CC BY 4.0, so the licence gate lets them through.
+ * uploaded under CC BY 4.0, so the licence gate lets them through. A table
+ * of contents pasted into the description is cut off (withoutContentsList,
+ * 31 December 2026), so what is stored is what the description says about
+ * the book, and an item whose description was only its contents page falls
+ * to the stub rule; the 100-character floor is read on the description as
+ * the Archive gives it.
  */
 export const COURT_MIRROR_RE = /^india\.highcourt\.judgement\./;
 
@@ -391,7 +396,8 @@ export function archiveCandidates(docs: any[]): Candidate[] {
     if (COURT_MIRROR_RE.test(d.identifier)) continue;
     const licence = openLicence(d.licenseurl);
     if (!licence) continue;
-    out.push({ external_id: d.identifier, url: `https://archive.org/details/${d.identifier}`, title: clean(d.title).slice(0, 200), summary: desc(d).slice(0, 600), content: desc(d), authors: d.creator ? [].concat(d.creator).map(clean) : undefined, published_at: /^\d{4}-\d{2}-\d{2}/.test(String(d.date || '')) ? String(d.date).slice(0, 10) : undefined, licence });
+    const body = withoutContentsList(desc(d));
+    out.push({ external_id: d.identifier, url: `https://archive.org/details/${d.identifier}`, title: clean(d.title).slice(0, 200), summary: body.slice(0, 600), content: body, authors: d.creator ? [].concat(d.creator).map(clean) : undefined, published_at: /^\d{4}-\d{2}-\d{2}/.test(String(d.date || '')) ? String(d.date).slice(0, 10) : undefined, licence });
   }
   return out;
 }
