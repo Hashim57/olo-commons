@@ -1,0 +1,309 @@
+{
+  "week_start": "2026-12-26",
+  "week_end": "2027-01-01",
+  "latest": "v63",
+  "reference": "v61",
+  "versions_this_week": [
+    "v62",
+    "v63"
+  ],
+  "latest_scores": {
+    "version": "v63",
+    "commons_eval": 0.91,
+    "vitaminc_dev": 0.753,
+    "vitaminc_n": 300,
+    "eval3": 0.96,
+    "eval3_n": 200,
+    "eval3_patterns": {
+      "before_after": 1.0,
+      "modal_shift": 0.867,
+      "near_miss_names": 1.0,
+      "paraphrase_decade": 0.75,
+      "relation_flip": 1.0,
+      "two_passage": 0.949
+    },
+    "eval3_wrong": {
+      "before_after": {},
+      "modal_shift": {
+        "supported": 2
+      },
+      "near_miss_names": {},
+      "paraphrase_decade": {
+        "contradicted": 4
+      },
+      "relation_flip": {},
+      "two_passage": {
+        "not_covered": 2
+      }
+    },
+    "aggrefact": 0.637,
+    "aggrefact_n": 600,
+    "aggrefact_error": null,
+    "minutes": 60.0,
+    "steps": 858,
+    "planned_steps": 988,
+    "train_examples": 15814,
+    "priority_rows": 8310,
+    "learning": {
+      "probe_n": 800,
+      "probe_accuracy": 0.927,
+      "mistakes": 58,
+      "mistakes_by_kind_of_error": {
+        "contradicted->not_covered": 23,
+        "contradicted->supported": 8,
+        "not_covered->contradicted": 7,
+        "not_covered->supported": 4,
+        "supported->contradicted": 8,
+        "supported->not_covered": 8
+      },
+      "pool_rows_trained": 1619,
+      "pool_rows_in_probe": 31,
+      "note": "a sample of this version's own training rows, never a held-out row; the wrong ones are trained again by the next version"
+    }
+  },
+  "reference_scores": {
+    "version": "v61",
+    "commons_eval": 0.895,
+    "vitaminc_dev": 0.647,
+    "vitaminc_n": 300,
+    "eval3": 0.965,
+    "eval3_n": 200,
+    "eval3_patterns": {
+      "before_after": 1.0,
+      "modal_shift": 0.933,
+      "near_miss_names": 1.0,
+      "paraphrase_decade": 0.812,
+      "relation_flip": 0.979,
+      "two_passage": 0.949
+    },
+    "eval3_wrong": {
+      "before_after": {},
+      "modal_shift": {
+        "supported": 1
+      },
+      "near_miss_names": {},
+      "paraphrase_decade": {
+        "contradicted": 3
+      },
+      "relation_flip": {
+        "supported": 1
+      },
+      "two_passage": {
+        "not_covered": 2
+      }
+    },
+    "aggrefact": 0.657,
+    "aggrefact_n": 600,
+    "aggrefact_error": null,
+    "minutes": 60.0,
+    "steps": 854,
+    "planned_steps": 979,
+    "train_examples": 15666,
+    "priority_rows": 8186,
+    "learning": {
+      "probe_n": 800,
+      "probe_accuracy": 0.92,
+      "mistakes": 64,
+      "mistakes_by_kind_of_error": {
+        "contradicted->not_covered": 30,
+        "contradicted->supported": 6,
+        "not_covered->contradicted": 4,
+        "not_covered->supported": 3,
+        "supported->contradicted": 1,
+        "supported->invalid": 1,
+        "supported->not_covered": 19
+      },
+      "pool_rows_trained": 1538,
+      "pool_rows_in_probe": 24,
+      "note": "a sample of this version's own training rows, never a held-out row; the wrong ones are trained again by the next version"
+    }
+  },
+  "headline": {
+    "vitaminc_dev": {
+      "now": 0.753,
+      "week_ago": 0.647,
+      "change": "+10.6 pts"
+    },
+    "eval3": {
+      "now": 0.96,
+      "week_ago": 0.965,
+      "change": "-0.5 pts"
+    },
+    "aggrefact": {
+      "now": 0.637,
+      "week_ago": 0.657,
+      "change": "-2.0 pts"
+    }
+  },
+  "commits": [
+    [
+      "2026-12-31",
+      "zeus: 9 gold examples and the STATUS log for the 2026-12-31 daily run"
+    ],
+    [
+      "2026-12-31",
+      "A table of contents pasted into an Internet Archive description is cut off"
+    ],
+    [
+      "2026-12-30",
+      "zeus: 9 gold examples and the STATUS log for the 2026-12-30 daily run"
+    ],
+    [
+      "2026-12-30",
+      "The dashes TeX writes as hyphen pairs are read as plain text in paper abstracts"
+    ],
+    [
+      "2026-12-29",
+      "zeus: 9 gold examples and the STATUS log for the 2026-12-29 daily run"
+    ],
+    [
+      "2026-12-29",
+      "A cataloguer's citations of parts of a book, pagination notes and collation formulas are notes, not a description"
+    ],
+    [
+      "2026-12-28",
+      "zeus: STATUS notes that the Monday training firing had not arrived by 10:58 UTC"
+    ],
+    [
+      "2026-12-28",
+      "zeus: 9 gold examples and the STATUS log for the 2026-12-28 daily run"
+    ],
+    [
+      "2026-12-28",
+      "Library catalogue records of serials are refused at ingest and removed by sql/045"
+    ],
+    [
+      "2026-12-27",
+      "zeus: 8 gold examples and the STATUS log for the 2026-12-27 daily run"
+    ],
+    [
+      "2026-12-27",
+      "Wikipedia and Wikinews extracts lose the space left in front of a punctuation mark"
+    ],
+    [
+      "2026-12-27",
+      "A lost paragraph break is mended in every source, not only paper abstracts"
+    ],
+    [
+      "2026-12-26",
+      "zeus: STATUS log for the 2026-12-26 daily run"
+    ],
+    [
+      "2026-12-26",
+      "Archive records that are only their own title in quotation marks are refused"
+    ]
+  ],
+  "base": "mistralai/Mistral-7B-Instruct-v0.2",
+  "olo_answers": {
+    "runs_this_week": [],
+    "latest": {
+      "date": "2026-11-18",
+      "label": "2026-11-18 14:17 and 14:33",
+      "questions": "70 of 70 (two halves of 35)",
+      "asked": 70,
+      "of": 70,
+      "answered_by": "written, checked by Zeus v22; after PR #89; 24 of the second half's 35 answers written by the Cloudflare fallback",
+      "retrieval": 1.0,
+      "citation": 0.979,
+      "verification": 0.867,
+      "verification_note": "0.867",
+      "facts": 0.871,
+      "abstained": 1
+    },
+    "reference": {
+      "date": "2026-11-18",
+      "label": "2026-11-18 14:17 and 14:33",
+      "questions": "70 of 70 (two halves of 35)",
+      "asked": 70,
+      "of": 70,
+      "answered_by": "written, checked by Zeus v22; after PR #89; 24 of the second half's 35 answers written by the Cloudflare fallback",
+      "retrieval": 1.0,
+      "citation": 0.979,
+      "verification": 0.867,
+      "verification_note": "0.867",
+      "facts": 0.871,
+      "abstained": 1
+    },
+    "set": "tests/answers/questions-v1.jsonl",
+    "change": {
+      "retrieval": "+0.0 pts",
+      "citation": "+0.0 pts",
+      "verification": "+0.0 pts",
+      "facts": "+0.0 pts"
+    }
+  },
+  "answer_tally": {
+    "measured": false,
+    "reason": "no anon key in OLO_ANON_KEY or SUPABASE_ANON_KEY"
+  },
+  "review_queue": {
+    "measured": false,
+    "reason": "no anon key in OLO_ANON_KEY or SUPABASE_ANON_KEY"
+  },
+  "history_tail": [
+    {
+      "version": "v56",
+      "date": "2026-12-19",
+      "vitaminc_dev": 0.68,
+      "eval3": 0.97,
+      "aggrefact": 0.604,
+      "minutes": 60.1
+    },
+    {
+      "version": "v57",
+      "date": "2026-12-20",
+      "vitaminc_dev": 0.67,
+      "eval3": 0.955,
+      "aggrefact": 0.625,
+      "minutes": 60.1
+    },
+    {
+      "version": "v58",
+      "date": "2026-12-21",
+      "vitaminc_dev": 0.667,
+      "eval3": 0.93,
+      "aggrefact": 0.616,
+      "minutes": 60.0
+    },
+    {
+      "version": "v59",
+      "date": "2026-12-22",
+      "vitaminc_dev": 0.657,
+      "eval3": 0.955,
+      "aggrefact": 0.6579999999999999,
+      "minutes": 60.1
+    },
+    {
+      "version": "v60",
+      "date": "2026-12-23",
+      "vitaminc_dev": 0.64,
+      "eval3": 0.945,
+      "aggrefact": 0.631,
+      "minutes": 60.0
+    },
+    {
+      "version": "v61",
+      "date": "2026-12-25",
+      "vitaminc_dev": 0.647,
+      "eval3": 0.965,
+      "aggrefact": 0.657,
+      "minutes": 60.0
+    },
+    {
+      "version": "v62",
+      "date": "2026-12-28",
+      "vitaminc_dev": 0.663,
+      "eval3": 0.955,
+      "aggrefact": 0.631,
+      "minutes": 60.0
+    },
+    {
+      "version": "v63",
+      "date": "2026-12-30",
+      "vitaminc_dev": 0.753,
+      "eval3": 0.96,
+      "aggrefact": 0.637,
+      "minutes": 60.0
+    }
+  ]
+}
