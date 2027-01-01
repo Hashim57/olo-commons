@@ -624,6 +624,23 @@ Deno.test('searchUrl: words are encoded and collapsed; sources without search ge
   assertEquals(searchUrl('openalex', '', 3), null);
 });
 
+Deno.test('archive_org: the credit to whoever scanned the item is cut from the stored description, and the summary is taken from what is left', () => {
+  const extract = '"Literally translated, the phrase Viet Cong (VC) means Vietnamese Communist, and those who are Viet Cong employ the whole Communist arsenal of deceit and violence."';
+  const docs = [
+    { identifier: 'PAM360-518', title: 'PAM 360-518 Know Your Enemy - The Viet Cong', licenseurl: 'http://creativecommons.org/publicdomain/mark/1.0/',
+      description: 'PAM 360-518 Know Your Enemy - The Viet Cong 1966-03-08 ' + extract + ' Digitized by the Combined Arms Research Library Digital Library, US Army Combined Arms Center. http://cgsc.cdmhost.com/cdm/' },
+    { identifier: 'ccr-vol-30', title: 'California Code of Regulations, (Vol. 30), Title 22, Social Security (Part 3)', licenseurl: 'http://creativecommons.org/publicdomain/zero/1.0/',
+      description: 'California Code of Regulations, (Vol. 30), Title 22, Social Security (Part 3) Uploaded by Public.Resource.Org. Please see our page on the California Building Standards Commission for more information on these documents.' },
+  ];
+  const out = archiveCandidates(docs);
+  assertEquals(out.length, 2);
+  assertEquals(out[0].content, 'PAM 360-518 Know Your Enemy - The Viet Cong 1966-03-08 ' + extract);
+  assertEquals(out[0].summary, out[0].content);
+  assert(!isStub(out[0].title, out[0].summary, out[0].content), 'the extract is a description');
+  assertEquals(out[1].content, 'California Code of Regulations, (Vol. 30), Title 22, Social Security (Part 3) Uploaded by Public.Resource.Org.', 'the pointer sentence goes; the credit after the title is mid-sentence and is read by the stub gate');
+  assert(isStub(out[1].title, out[1].summary, out[1].content), 'only the title and the uploader are left, so the ingest gate refuses it');
+});
+
 Deno.test('archive_org: a table of contents pasted into the description is cut off, and the summary is taken from what is left', () => {
   const docs = [
     { identifier: 'Draftsman210473', title: 'Draftsman 2, NAVPERS 10473', licenseurl: 'http://creativecommons.org/publicdomain/mark/1.0/',

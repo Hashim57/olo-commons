@@ -527,8 +527,30 @@ export function withoutPhysicalDescription(body: string): string {
  * for each volume of the California Code of Regulations stored since 27
  * November, served as verified), 2 the Google credit alone, 2 an uploader's
  * name and a file name.
+ *
+ * Since 1 January 2027 the rule also reads the credit the military libraries
+ * write after a quoted extract of the manual, with the library's address
+ * after it and no stop before the address: '... nonnuclear warfare."
+ * Digitized by the Combined Arms Research Library Digital Library, US Army
+ * Combined Arms Center. http://cgsc.cdmhost.com/cdm/', '... accessory
+ * equipment." Digitized by AHEC (U.S. Army Heritage Collections)
+ * http://www.carlisle.army.mil/ahec/', "Digitized by http://www.afhso.af.mil/",
+ * "Digitized from the microfilm by http://www.fultonhistory.com.",
+ * "Originally digitized by unwcc.org". The sentence end before the credit may
+ * be followed by a closing quotation mark; "originally" may come before the
+ * verb and "from the microfilm" after it; a single capital letter's stop
+ * ("U.S.") does not end the credit; and the credit ends at a sentence end, at
+ * the end of the body, or at an address, which goes with it. Over the whole
+ * live Commons of 1 January 2027 (32,965 atoms) the wider rule cuts a credit
+ * from 57 archive_org bodies (35 of them it did not read before, each read:
+ * army, air force and navy manuals, war crimes records, a flight nurses'
+ * history and two newspaper runs) and from no
+ * atom of any other source. The stored archive_org description goes through
+ * it since the same day (archiveCandidates, sources.ts), so the credit is
+ * not served as part of the passage; before that the rule was read in the
+ * stub measure only.
  */
-export const UPLOAD_CREDIT_RE = /(?:^|(?<=[.!?]\s))(?:(?:this |the )?(?:best |digital )?(?:book|item|text|volume|novel|file|copy|scan|pdf)s?\s+(?:was\s+|is\s+|has been\s+|were\s+|are\s+)?)?(?:created and uploaded|digiti[sz]ed|scanned|uploaded|contributed|archived)\s+by\s+(?:[^.!?]|[.!?](?!\s|$))*(?:[.!?](?=\s|$)|$)|(?:^|(?<=[.!?]\s))please (?:see|visit) (?:our|the|this) (?:page|website|site|homepage)\b[^.!?]*(?:[.!?](?=\s|$)|$)/gi;
+export const UPLOAD_CREDIT_RE = /(?:^|(?<=[.!?]\s)|(?<=[.!?]["\u201d']\s))(?:(?:this |the )?(?:best |digital )?(?:book|item|text|volume|novel|file|copy|scan|pdf)s?\s+(?:was\s+|is\s+|has been\s+|were\s+|are\s+)?)?(?:originally\s+)?(?:created and uploaded|digiti[sz]ed(?: from (?:the )?(?:original|microfilm|microfiche|print)s?(?: copy| edition)?)?|scanned|uploaded|contributed|archived)\s+by\s+(?:[^.!?\s]|\s(?!https?:\/\/)|(?<=\b[A-Z])\.|[.!?](?!\s|$))*(?:[.!?](?=\s|$)|(?=\s*https?:\/\/)|$)(?:\s*https?:\/\/[^\s]+)?|(?:^|(?<=[.!?]\s))please (?:see|visit) (?:our|the|this) (?:page|website|site|homepage)\b[^.!?]*(?:[.!?](?=\s|$)|$)/gi;
 
 /** A body with its upload credits and "please see our page" pointers taken out; a body without one comes back unchanged. */
 export function withoutUploadCredit(body: string): string {
