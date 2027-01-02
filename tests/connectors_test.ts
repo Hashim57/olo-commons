@@ -4,7 +4,7 @@
 // reconstructed from each API's documentation where the live API could not be
 // reached; tests/fixtures/ingest/README.md says which is which.
 import { assert, assertEquals } from './_assert.ts';
-import { ARCHIVE_DEEP_PAGING_LIMIT, ARCHIVE_EXCLUDED_COLLECTIONS, ARCHIVE_PAGES, ARCHIVE_QUERY, ARCHIVE_ROWS, archiveCandidates, archivePage, archiveSearchUrl, arxivCandidates, arxivFeedCandidates, arxivFeedUrl, ARXIV_OAI_DAYS, ARXIV_OAI_SETS, arxivOaiCandidates, arxivOaiFrom, arxivOaiSet, arxivOaiUrl, bareDoi, gutenbergCandidates, gutenbergRdfCandidate, gutenbergRdfDiscover, openalexAbstract, openalexCandidates, pubmedCandidates, pubmedSearchIds, searchUrl, wikiCandidate, wikidataCandidates, wikidataClaimsUrl, wikidataEntitiesUrl, wikidataFacts, wikidataLabels, wikidataLabelsUrl, wikidataRandomUrl, wikidataSearchIds, wikidataValueIds, WIKIDATA_BATCH, WIKIDATA_FACT_MAX, WIKIDATA_FACT_VALUES, WIKINEWS_NOT_AN_ARTICLE_RE, wikinewsCandidates, wikinewsDate, wikiSearchTitles } from '../functions/olo-ingest/sources.ts';
+import { ARCHIVE_DEEP_PAGING_LIMIT, ARCHIVE_EXCLUDED_COLLECTIONS, ARCHIVE_PAGES, ARCHIVE_QUERY, ARCHIVE_ROWS, archiveCandidates, archivePage, archiveSearchUrl, arxivCandidates, arxivFeedCandidates, arxivFeedUrl, ARXIV_OAI_DAYS, ARXIV_OAI_SETS, arxivOaiCandidates, arxivOaiFrom, arxivOaiSet, arxivOaiUrl, bareDoi, gutenbergCandidates, gutenbergRdfCandidate, gutenbergRdfDiscover, openalexAbstract, openalexCandidates, pubmedAbstract, pubmedCandidates, pubmedSearchIds, searchUrl, wikiCandidate, wikidataCandidates, wikidataClaimsUrl, wikidataEntitiesUrl, wikidataFacts, wikidataLabels, wikidataLabelsUrl, wikidataRandomUrl, wikidataSearchIds, wikidataValueIds, WIKIDATA_BATCH, WIKIDATA_FACT_MAX, WIKIDATA_FACT_VALUES, WIKINEWS_NOT_AN_ARTICLE_RE, wikinewsCandidates, wikinewsDate, wikiSearchTitles } from '../functions/olo-ingest/sources.ts';
 import { dataGovCandidates } from '../functions/olo-ingest/datagov.ts';
 import { isCatalogueRecord, isStub } from '../functions/olo-ingest/text.ts';
 
@@ -484,6 +484,23 @@ Deno.test('pubmed: no own DOI means none (not a reference DOI); an author withou
   assertEquals(c.title, 'Handwashing and diarrhoeal disease in day-care centres: a cluster randomised trial.');
   assert(c.content!.includes('0.60 to 0.94; p<0.05'), c.content);
   assertEquals(c.published_at, '1998-01-01');
+});
+
+Deno.test('pubmed: a translation or a plain-language summary after the abstract is not part of it; a record with only the publisher\'s abstract keeps one', () => {
+  const abs = 'Pertussis, caused by Bordetella pertussis, remains a global public health problem despite the development and availability of vaccination programs widely implemented in childhood populations. In recent decades, a shift in the epidemiological pattern of the disease has been observed.';
+  const spa = 'La tos ferina, causada por Bordetella pertussis, sigue siendo un problema de salud p\u00fablica mundial a pesar del desarrollo y la disponibilidad de programas de vacunaci\u00f3n ampliamente implementados en la poblaci\u00f3n infantil.';
+  const record = (body: string) => `<PubmedArticleSet><PubmedArticle><MedlineCitation><PMID Version="1">43147844</PMID><Article><ArticleTitle>[Whooping cough: the importance of adults and prevention].</ArticleTitle>${body}<Language>spa</Language></Article></MedlineCitation></PubmedArticle></PubmedArticleSet>`;
+  // the publisher's Spanish translation stood after </Abstract> (PMID 43147844, stored 1 January 2027 with both)
+  const translated = record(`<Abstract><AbstractText>${abs}</AbstractText></Abstract><OtherAbstract Type="Publisher" Language="spa"><AbstractText>${spa}</AbstractText></OtherAbstract>`);
+  assertEquals(pubmedCandidates(translated)[0].content, abs);
+  assertEquals(pubmedCandidates(translated)[0].summary, abs);
+  // a plain-language summary in English is the same findings told again
+  const plain = record(`<Abstract><AbstractText Label="BACKGROUND">${abs}</AbstractText><AbstractText Label="METHODS">We searched three databases for trials of adult vaccination.</AbstractText></Abstract><OtherAbstract Type="plain-language-summary" Language="eng"><AbstractText>Whooping cough is still common, and adults now catch it more often than they used to.</AbstractText></OtherAbstract>`);
+  assertEquals(pubmedCandidates(plain)[0].content, abs + ' We searched three databases for trials of adult vaccination.', 'the labelled parts of the one <Abstract> are joined');
+  // a record PubMed has not translated has no <Abstract>, only the publisher's: that one is the abstract, once
+  const publisherOnly = record(`<OtherAbstract Type="Publisher" Language="por"><AbstractText Label="OBJETIVO:">${spa}</AbstractText></OtherAbstract><OtherAbstract Type="Publisher" Language="spa"><AbstractText Label="OBJETIVO">${spa} Segunda.</AbstractText></OtherAbstract>`);
+  assertEquals(pubmedCandidates(publisherOnly)[0].content, spa);
+  assertEquals(pubmedAbstract('<Article><ArticleTitle>Letter</ArticleTitle></Article>'), '');
 });
 
 Deno.test('pubmed: live esearch JSON gives the id list', async () => {
