@@ -965,3 +965,52 @@ def test_contents_list_rule_keeps_dates_prose_and_other_sources():
     assert quality.with_text_cleaned(dg) is dg
     assert quality.without_contents_list("") == ""
     assert quality.without_contents_list(None) == ""
+
+
+def test_contents_list_ruled_with_dashes_is_cut_and_a_model_number_is_not_a_leader():
+    # a navy awards manual stored 2 January 2027: dash and underscore leaders broken by OCR after a "CONTENTS" label
+    intro = "NAVPERS 15,790 The primary purpose of decorations, medals, commendations and citations, either individual or by units, is to recognize and reward acts or services of distinction which were above and beyond that normally expected and which distinguished the individual or unit among those performing similar acts or services."
+    lst = " CONTENTS Section Page 1. General Instructions Concerning Decorations, Medals, Badges, Ribbons and Devices----------- --------------------------- 1 (1) The primary purpose of decorations, medals, commendations and citations --------------------- 1 (2) Recommendations----- --- --- ---------------------- ----------- 1 (3) Time Limits ------------ --- ------- - - -------------- - --------- 1 (4) Delegation of Authority ___ _ ----- ---------------------------- 1 (5) Posthumous Awards-------- -------- - ------------- ----------- 1 (6) Presentation of Decorations----------------------------------- 1 (7) Replacement of Medals---------- - - -------- ------- - - - - - ------- 1 2. Precedence of Decorations. Medals, Badges and Ribbons_______ _____ _____ 2 3. Table of Regulations Concerning Decorations and Ribbons- ~----- -------- 3 4. Medal of Honor----- - ----------------- ---5 5. Medal of Honor ( 1917-18)--------- - ---------------------------- 5 6. Medal of Honor Roll__________________ ___ ____ ___ 6 7. Brevet Medal __ _______ ____ 6"
+    assert quality.without_contents_list(intro + lst) == intro
+    assert quality.contents_list_start(intro + lst) == len(intro) + 1
+    a = {"id": "a3", "source": "archive_org", "title": "Decorations, Medals, Ribbons, Badges", "summary": (intro + lst)[:600], "content": intro + lst}
+    cleaned = quality.with_text_cleaned(a)
+    assert cleaned["content"] == intro and cleaned["summary"] == intro
+    # a truck manual's list of models (archive_org, kept): each hyphen is a model number's, not a leader
+    models = "The following models of vehicles are covered by this manual: Weapon carrier WC-51 Weapon carrier with winch WC-52 Carryall WC-53 Ambulance WC-54 Command WC-56 Command with winch WC-57 Radio WC-58 Telephone installation WC-59"
+    assert quality.contents_list_start(models) == -1
+    assert quality.without_contents_list(models) == models
+
+
+def test_upload_credits_with_an_address_are_cut_from_archive_bodies_and_the_summary_follows():
+    # archive_org atoms on the live Commons of 1 January 2027: the credit follows a quoted extract, with the library's
+    # address after it and no stop before the address (UPLOAD_CREDIT_RE in text.ts, widened that day)
+    extract = '"This manual provides guidance for developing the rifle marksmanship proficiency of the individual soldier and is applicable to both nuclear and nonnuclear warfare."'
+    kept = "FM 23-71 Rifle Marksmanship 1964-07-31 " + extract
+    for credit in [
+        " Digitized by the Combined Arms Research Library Digital Library, US Army Combined Arms Center http://cgsc.cdmhost.com/cdm/",
+        " Digitized by the Combined Arms Research Library Digital Library, US Army Combined Arms Center. http://cgsc.cdmhost.com/cdm/",
+        " Digitized by AHEC (U.S. Army Heritage Collections) http://www.carlisle.army.mil/ahec/",
+        " Digitized by http://www.afhso.af.mil/",
+        " Originally digitized by unwcc.org",
+        " Digitized by Google Books Cover title",
+    ]:
+        assert quality.without_upload_credit(kept + credit) == kept, credit
+    assert quality.without_upload_credit("Published in Fulton, New York. Digitized from the microfilm by http://www.fultonhistory.com.") == "Published in Fulton, New York."
+    # the stored description loses the credit and the summary is the first 600 characters of what is left, trimmed
+    long = "In the winter of 1943 the school moved to Bowman Field, where " * 12 + extract
+    a = {"id": "a1", "source": "archive_org", "title": "FM 23-71 Rifle Marksmanship", "summary": long[:600], "content": long + " Digitized by AHEC (U.S. Army Heritage Collections) http://www.carlisle.army.mil/ahec/"}
+    c = quality.with_text_cleaned(a)
+    assert c["content"] == long
+    assert c["summary"] == long[:600].strip()
+    # a credit mentioned in prose is left alone, and the rule runs on archive_org only
+    for prose, source in [
+        ("The images have been digitized by the library's Digital Imaging Unit with assistance from outside contractors, according to a press release issued by the library.", "wikinews"),
+        ("Both websites run on videos uploaded by their users, and do not condone the uploading of copyrighted material.", "wikinews"),
+        ("After the author's death in 1925, the 1913 edition entered the public domain and was digitized by volunteers, becoming freely available online.", "gutenberg"),
+    ]:
+        assert quality.without_upload_credit(prose) == prose, prose
+        o = {"id": "o1", "source": source, "title": "T", "summary": prose, "content": prose}
+        assert quality.with_text_cleaned(o) is o
+    w = {"id": "w1", "source": "wikinews", "title": "T", "summary": kept, "content": kept + " Digitized by Google Books."}
+    assert quality.with_text_cleaned(w) is w

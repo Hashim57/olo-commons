@@ -2,7 +2,7 @@
 // search URLs the gap filler uses. No I/O here, so `deno test tests/` covers
 // them without the network. index.ts does the fetching.
 
-import { clean, delatex, joinParts, isAccessNotice, withoutAbstractLabel, withoutBrokenWikiLinks, withoutContentsList, withoutEscapedNewlines, withoutFileNames, withoutFootnoteMarks, withoutMaintenanceTags, withoutSpacedPunctuation, withSentenceSpaces } from './text.ts';
+import { clean, delatex, joinParts, isAccessNotice, withoutAbstractLabel, withoutBrokenWikiLinks, withoutContentsList, withoutEscapedNewlines, withoutUploadCredit, withoutFileNames, withoutFootnoteMarks, withoutMaintenanceTags, withoutSpacedPunctuation, withSentenceSpaces } from './text.ts';
 import { openLicence } from './licence.ts';
 
 export type Candidate = {
@@ -381,10 +381,13 @@ export function archiveSearchUrl(page: number, rows = ARCHIVE_ROWS): string {
  * isCourtRecord, which also refuses the ones whose identifier is different),
  * uploaded under CC BY 4.0, so the licence gate lets them through. A table
  * of contents pasted into the description is cut off (withoutContentsList,
- * 31 December 2026), so what is stored is what the description says about
- * the book, and an item whose description was only its contents page falls
- * to the stub rule; the 100-character floor is read on the description as
- * the Archive gives it.
+ * 31 December 2026), and so is the credit to whoever scanned the item
+ * (withoutUploadCredit, 1 January 2027: 'Digitized by AHEC (U.S. Army
+ * Heritage Collections) http://www.carlisle.army.mil/ahec/'), so what is
+ * stored is what the description says about the book, and an item whose
+ * description was only its contents page or its credit falls to the stub
+ * rule; the 100-character floor is read on the description as the Archive
+ * gives it.
  */
 export const COURT_MIRROR_RE = /^india\.highcourt\.judgement\./;
 
@@ -396,7 +399,7 @@ export function archiveCandidates(docs: any[]): Candidate[] {
     if (COURT_MIRROR_RE.test(d.identifier)) continue;
     const licence = openLicence(d.licenseurl);
     if (!licence) continue;
-    const body = withoutContentsList(desc(d));
+    const body = withoutUploadCredit(withoutContentsList(desc(d)));
     out.push({ external_id: d.identifier, url: `https://archive.org/details/${d.identifier}`, title: clean(d.title).slice(0, 200), summary: body.slice(0, 600), content: body, authors: d.creator ? [].concat(d.creator).map(clean) : undefined, published_at: /^\d{4}-\d{2}-\d{2}/.test(String(d.date || '')) ? String(d.date).slice(0, 10) : undefined, licence });
   }
   return out;
@@ -638,12 +641,32 @@ export async function gutenbergRdfDiscover(ids: number[], read: (url: string) =>
   return null;
 }
 
+/**
+ * The abstract of a PubMed record: the text of its <Abstract> element, or, when the record has none, of its first
+ * <OtherAbstract> (the publisher's abstract in the article's own language, for a paper PubMed has not translated).
+ * Never both. Why: a record can carry, after <Abstract>, an <OtherAbstract Type="Publisher" Language="spa"> with the
+ * publisher's translation, or an <OtherAbstract Type="plain-language-summary"> with the same findings told again
+ * in plain words; reading every <AbstractText> wherever it stood joined them to the abstract, so 151 of the 2,971
+ * PubMed atoms on the live Commons of 2 January 2027 (106 translations in German, Spanish, Portuguese, Chinese,
+ * French, Russian, Polish and Welsh, 59 plain-language summaries) carried a second abstract after the first, and
+ * three records that have only the publisher's abstract carried it twice over in two languages. The abstract is
+ * the passage; a translation or a retelling of it is not a second passage. Structured abstracts keep every
+ * <AbstractText Label="METHODS"> part of the one element they are in.
+ */
+export function pubmedAbstract(article: string): string {
+  const a = String(article || '');
+  const texts = (block: string) => Array.from(block.matchAll(/<AbstractText[^>]*>([\s\S]*?)<\/AbstractText>/g)).map(x => x[1]).join(' ');
+  const own = (a.match(/<Abstract>([\s\S]*?)<\/Abstract>/) || [])[1];
+  const other = (a.match(/<OtherAbstract\b[^>]*>([\s\S]*?)<\/OtherAbstract>/) || [])[1];
+  return withSentenceSpaces(clean(texts(own || other || '')));
+}
+
 /** PubMed efetch XML -> candidates (abstract of at least 150 characters). */
 export function pubmedCandidates(xml: string): Candidate[] {
   const out: Candidate[] = [];
   for (const m of String(xml || '').matchAll(/<PubmedArticle>([\s\S]*?)<\/PubmedArticle>/g)) {
     const a = m[1]; const pmid = (a.match(/<PMID[^>]*>(\d+)<\/PMID>/) || [])[1]; const title = clean((a.match(/<ArticleTitle>([\s\S]*?)<\/ArticleTitle>/) || [])[1]);
-    const abs = withSentenceSpaces(clean(Array.from(a.matchAll(/<AbstractText[^>]*>([\s\S]*?)<\/AbstractText>/g)).map(x => x[1]).join(' '))); const year = (a.match(/<PubDate>[\s\S]*?<Year>(\d{4})<\/Year>/) || [])[1];
+    const abs = pubmedAbstract(a); const year = (a.match(/<PubDate>[\s\S]*?<Year>(\d{4})<\/Year>/) || [])[1];
     // One <Author> element at a time, so an author without a ForeName (or a CollectiveName) is not paired with the next author's ForeName.
     const authors = Array.from(a.matchAll(/<Author\b[^>]*>([\s\S]*?)<\/Author>/g)).map(x => {
       const last = (x[1].match(/<LastName>(.*?)<\/LastName>/) || [])[1]; const fore = (x[1].match(/<ForeName>(.*?)<\/ForeName>/) || [])[1];

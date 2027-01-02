@@ -527,8 +527,30 @@ export function withoutPhysicalDescription(body: string): string {
  * for each volume of the California Code of Regulations stored since 27
  * November, served as verified), 2 the Google credit alone, 2 an uploader's
  * name and a file name.
+ *
+ * Since 1 January 2027 the rule also reads the credit the military libraries
+ * write after a quoted extract of the manual, with the library's address
+ * after it and no stop before the address: '... nonnuclear warfare."
+ * Digitized by the Combined Arms Research Library Digital Library, US Army
+ * Combined Arms Center. http://cgsc.cdmhost.com/cdm/', '... accessory
+ * equipment." Digitized by AHEC (U.S. Army Heritage Collections)
+ * http://www.carlisle.army.mil/ahec/', "Digitized by http://www.afhso.af.mil/",
+ * "Digitized from the microfilm by http://www.fultonhistory.com.",
+ * "Originally digitized by unwcc.org". The sentence end before the credit may
+ * be followed by a closing quotation mark; "originally" may come before the
+ * verb and "from the microfilm" after it; a single capital letter's stop
+ * ("U.S.") does not end the credit; and the credit ends at a sentence end, at
+ * the end of the body, or at an address, which goes with it. Over the whole
+ * live Commons of 1 January 2027 (32,965 atoms) the wider rule cuts a credit
+ * from 57 archive_org bodies (35 of them it did not read before, each read:
+ * army, air force and navy manuals, war crimes records, a flight nurses'
+ * history and two newspaper runs) and from no
+ * atom of any other source. The stored archive_org description goes through
+ * it since the same day (archiveCandidates, sources.ts), so the credit is
+ * not served as part of the passage; before that the rule was read in the
+ * stub measure only.
  */
-export const UPLOAD_CREDIT_RE = /(?:^|(?<=[.!?]\s))(?:(?:this |the )?(?:best |digital )?(?:book|item|text|volume|novel|file|copy|scan|pdf)s?\s+(?:was\s+|is\s+|has been\s+|were\s+|are\s+)?)?(?:created and uploaded|digiti[sz]ed|scanned|uploaded|contributed|archived)\s+by\s+(?:[^.!?]|[.!?](?!\s|$))*(?:[.!?](?=\s|$)|$)|(?:^|(?<=[.!?]\s))please (?:see|visit) (?:our|the|this) (?:page|website|site|homepage)\b[^.!?]*(?:[.!?](?=\s|$)|$)/gi;
+export const UPLOAD_CREDIT_RE = /(?:^|(?<=[.!?]\s)|(?<=[.!?]["\u201d']\s))(?:(?:this |the )?(?:best |digital )?(?:book|item|text|volume|novel|file|copy|scan|pdf)s?\s+(?:was\s+|is\s+|has been\s+|were\s+|are\s+)?)?(?:originally\s+)?(?:created and uploaded|digiti[sz]ed(?: from (?:the )?(?:original|microfilm|microfiche|print)s?(?: copy| edition)?)?|scanned|uploaded|contributed|archived)\s+by\s+(?:[^.!?\s]|\s(?!https?:\/\/)|(?<=\b[A-Z])\.|[.!?](?!\s|$))*(?:[.!?](?=\s|$)|(?=\s*https?:\/\/)|$)(?:\s*https?:\/\/[^\s]+)?|(?:^|(?<=[.!?]\s))please (?:see|visit) (?:our|the|this) (?:page|website|site|homepage)\b[^.!?]*(?:[.!?](?=\s|$)|$)/gi;
 
 /** A body with its upload credits and "please see our page" pointers taken out; a body without one comes back unchanged. */
 export function withoutUploadCredit(body: string): string {
@@ -964,13 +986,18 @@ export function isSerialRecord(body: unknown): boolean {
  * capital letter and up to 80 characters without a digit, a stop, a comma, a
  * semicolon or a bracket, after an optional "Chapter 3", "Appendix A" or "4."
  * mark)
- * followed, with or without dot leaders, by a page mark (CONTENTS_PAGE_RE:
- * one to three digits, "1-1", a small roman numeral or "A-1" as OCR reads
- * it); CONTENTS_RUN_MIN entries in a row (CONTENTS_RUN_RE) are the list, and
- * a "Contents" label (CONTENTS_HEADING_RE) followed by such a run within
- * CONTENTS_LABEL_WITHIN characters, by the dot leaders of a contents page
- * within the same distance (CONTENTS_LEADERS_RE: "TABLES .. .. .. . . ... . .
- * . .. . CHAPTER I.", where a semicolon in a heading breaks the run), or by
+ * followed, with or without leaders (dots, or the dashes and underscores a
+ * typewritten contents page is ruled with and OCR breaks into pieces:
+ * "Recommendations----- --- --- ------ 1", "Brevet Medal __ _______ ____ 6",
+ * read 2 January 2027 in a navy awards manual), by a page mark
+ * (CONTENTS_PAGE_RE: one to three digits, "1-1", a small roman numeral or
+ * "A-1" as OCR reads it); CONTENTS_RUN_MIN entries in a row (CONTENTS_RUN_RE)
+ * are the list, and a "Contents" label (CONTENTS_HEADING_RE) followed by such
+ * a run within CONTENTS_LABEL_WITHIN characters, by the leaders of a contents
+ * page within the same distance (CONTENTS_LEADERS_RE: "TABLES .. .. .. . . ...
+ * . . . .. . CHAPTER I.", where a semicolon in a heading breaks the run, or
+ * "Section Page 1. General Instructions Concerning Decorations, Medals,
+ * Badges, Ribbons and Devices----------- ------", where the commas do), or by
  * CONTENTS_LABEL_MIN_CHAPTERS chapter marks (CONTENTS_CHAPTER_RE), begins it. A page mark of four digits is
  * never read, since "Jerry Thomas 1866 La Véritable Manière de faire le Punch
  * 1867" is a list of books with their years, and a year is what a list of
@@ -994,10 +1021,12 @@ export function isSerialRecord(body: unknown): boolean {
 export const CONTENTS_HEAD_RE_SRC = '(?:(?:Chapter|CHAPTER|Part|PART|Section|SECTION|Appendix|APPENDIX|Table|TABLE)\\s+[A-Z\\d]{1,4}[.:]?\\s+|(?<![\\d-])\\d{1,3}\\.\\s+)?[A-Z][^\\d.,;:#()\\[\\]/\\n]{1,80}?';
 export const CONTENTS_PAGE_RE_SRC = '(?:\\d{1,3}(?:\\s?-\\d{1,3})?|[ivxl]{1,6}|[A-Z]-[l1])';
 export const CONTENTS_RUN_MIN = 5;
-export const CONTENTS_RUN_RE = new RegExp(`(?:${CONTENTS_HEAD_RE_SRC}[\\s.]{1,120}${CONTENTS_PAGE_RE_SRC}(?:\\s+|$)){${CONTENTS_RUN_MIN},}`);
+/** The leaders between a heading and its page mark: spaces and dots, or at least three dashes, underscores or tildes with the spaces OCR leaves between them (a single hyphen is a model number's, "Weapon carrier WC-51"). */
+export const CONTENTS_LEADERS_SRC = '(?:[\\s.]{1,120}|[\\s.]{0,3}(?:[-_~][\\s.]{0,3}){3,80})';
+export const CONTENTS_RUN_RE = new RegExp(`(?:${CONTENTS_HEAD_RE_SRC}${CONTENTS_LEADERS_SRC}${CONTENTS_PAGE_RE_SRC}(?:\\s+|$)){${CONTENTS_RUN_MIN},}`);
 export const CONTENTS_HEADING_RE = /\b(?:Table of Contents|TABLE OF CONTENTS|Contents|CONTENTS)\b/g;
 export const CONTENTS_CHAPTER_RE = /\b(?:Chapter|CHAPTER|Part|PART)\s+(?:\d{1,3}|[IVXL]{1,6})\b/g;
-export const CONTENTS_LEADERS_RE = /(?:\.\s){4,}|\.{5,}/;
+export const CONTENTS_LEADERS_RE = /(?:\.\s){4,}|\.{5,}|(?:[-_~]\s?){6,}/;
 export const CONTENTS_LABEL_WITHIN = 300;
 export const CONTENTS_LABEL_MIN_CHAPTERS = 3;
 

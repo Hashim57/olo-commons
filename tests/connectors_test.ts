@@ -4,7 +4,7 @@
 // reconstructed from each API's documentation where the live API could not be
 // reached; tests/fixtures/ingest/README.md says which is which.
 import { assert, assertEquals } from './_assert.ts';
-import { ARCHIVE_DEEP_PAGING_LIMIT, ARCHIVE_EXCLUDED_COLLECTIONS, ARCHIVE_PAGES, ARCHIVE_QUERY, ARCHIVE_ROWS, archiveCandidates, archivePage, archiveSearchUrl, arxivCandidates, arxivFeedCandidates, arxivFeedUrl, ARXIV_OAI_DAYS, ARXIV_OAI_SETS, arxivOaiCandidates, arxivOaiFrom, arxivOaiSet, arxivOaiUrl, bareDoi, gutenbergCandidates, gutenbergRdfCandidate, gutenbergRdfDiscover, openalexAbstract, openalexCandidates, pubmedCandidates, pubmedSearchIds, searchUrl, wikiCandidate, wikidataCandidates, wikidataClaimsUrl, wikidataEntitiesUrl, wikidataFacts, wikidataLabels, wikidataLabelsUrl, wikidataRandomUrl, wikidataSearchIds, wikidataValueIds, WIKIDATA_BATCH, WIKIDATA_FACT_MAX, WIKIDATA_FACT_VALUES, WIKINEWS_NOT_AN_ARTICLE_RE, wikinewsCandidates, wikinewsDate, wikiSearchTitles } from '../functions/olo-ingest/sources.ts';
+import { ARCHIVE_DEEP_PAGING_LIMIT, ARCHIVE_EXCLUDED_COLLECTIONS, ARCHIVE_PAGES, ARCHIVE_QUERY, ARCHIVE_ROWS, archiveCandidates, archivePage, archiveSearchUrl, arxivCandidates, arxivFeedCandidates, arxivFeedUrl, ARXIV_OAI_DAYS, ARXIV_OAI_SETS, arxivOaiCandidates, arxivOaiFrom, arxivOaiSet, arxivOaiUrl, bareDoi, gutenbergCandidates, gutenbergRdfCandidate, gutenbergRdfDiscover, openalexAbstract, openalexCandidates, pubmedAbstract, pubmedCandidates, pubmedSearchIds, searchUrl, wikiCandidate, wikidataCandidates, wikidataClaimsUrl, wikidataEntitiesUrl, wikidataFacts, wikidataLabels, wikidataLabelsUrl, wikidataRandomUrl, wikidataSearchIds, wikidataValueIds, WIKIDATA_BATCH, WIKIDATA_FACT_MAX, WIKIDATA_FACT_VALUES, WIKINEWS_NOT_AN_ARTICLE_RE, wikinewsCandidates, wikinewsDate, wikiSearchTitles } from '../functions/olo-ingest/sources.ts';
 import { dataGovCandidates } from '../functions/olo-ingest/datagov.ts';
 import { isCatalogueRecord, isStub } from '../functions/olo-ingest/text.ts';
 
@@ -486,6 +486,23 @@ Deno.test('pubmed: no own DOI means none (not a reference DOI); an author withou
   assertEquals(c.published_at, '1998-01-01');
 });
 
+Deno.test('pubmed: a translation or a plain-language summary after the abstract is not part of it; a record with only the publisher\'s abstract keeps one', () => {
+  const abs = 'Pertussis, caused by Bordetella pertussis, remains a global public health problem despite the development and availability of vaccination programs widely implemented in childhood populations. In recent decades, a shift in the epidemiological pattern of the disease has been observed.';
+  const spa = 'La tos ferina, causada por Bordetella pertussis, sigue siendo un problema de salud p\u00fablica mundial a pesar del desarrollo y la disponibilidad de programas de vacunaci\u00f3n ampliamente implementados en la poblaci\u00f3n infantil.';
+  const record = (body: string) => `<PubmedArticleSet><PubmedArticle><MedlineCitation><PMID Version="1">43147844</PMID><Article><ArticleTitle>[Whooping cough: the importance of adults and prevention].</ArticleTitle>${body}<Language>spa</Language></Article></MedlineCitation></PubmedArticle></PubmedArticleSet>`;
+  // the publisher's Spanish translation stood after </Abstract> (PMID 43147844, stored 1 January 2027 with both)
+  const translated = record(`<Abstract><AbstractText>${abs}</AbstractText></Abstract><OtherAbstract Type="Publisher" Language="spa"><AbstractText>${spa}</AbstractText></OtherAbstract>`);
+  assertEquals(pubmedCandidates(translated)[0].content, abs);
+  assertEquals(pubmedCandidates(translated)[0].summary, abs);
+  // a plain-language summary in English is the same findings told again
+  const plain = record(`<Abstract><AbstractText Label="BACKGROUND">${abs}</AbstractText><AbstractText Label="METHODS">We searched three databases for trials of adult vaccination.</AbstractText></Abstract><OtherAbstract Type="plain-language-summary" Language="eng"><AbstractText>Whooping cough is still common, and adults now catch it more often than they used to.</AbstractText></OtherAbstract>`);
+  assertEquals(pubmedCandidates(plain)[0].content, abs + ' We searched three databases for trials of adult vaccination.', 'the labelled parts of the one <Abstract> are joined');
+  // a record PubMed has not translated has no <Abstract>, only the publisher's: that one is the abstract, once
+  const publisherOnly = record(`<OtherAbstract Type="Publisher" Language="por"><AbstractText Label="OBJETIVO:">${spa}</AbstractText></OtherAbstract><OtherAbstract Type="Publisher" Language="spa"><AbstractText Label="OBJETIVO">${spa} Segunda.</AbstractText></OtherAbstract>`);
+  assertEquals(pubmedCandidates(publisherOnly)[0].content, spa);
+  assertEquals(pubmedAbstract('<Article><ArticleTitle>Letter</ArticleTitle></Article>'), '');
+});
+
 Deno.test('pubmed: live esearch JSON gives the id list', async () => {
   assertEquals(pubmedSearchIds(await json('pubmed.esearch.json')), ['42927558', '42926947', '42923753']);
 });
@@ -622,6 +639,23 @@ Deno.test('searchUrl: words are encoded and collapsed; sources without search ge
   assertEquals(searchUrl('pubmed', 'covid#19', 1), 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&term=covid%2319&retmax=1&sort=relevance&retmode=json');
   for (const slug of ['archive_org', 'gutenberg', 'data_gov', 'crossref_retractions', 'unknown']) assertEquals(searchUrl(slug, 'coral reef', 3), null, slug);
   assertEquals(searchUrl('openalex', '', 3), null);
+});
+
+Deno.test('archive_org: the credit to whoever scanned the item is cut from the stored description, and the summary is taken from what is left', () => {
+  const extract = '"Literally translated, the phrase Viet Cong (VC) means Vietnamese Communist, and those who are Viet Cong employ the whole Communist arsenal of deceit and violence."';
+  const docs = [
+    { identifier: 'PAM360-518', title: 'PAM 360-518 Know Your Enemy - The Viet Cong', licenseurl: 'http://creativecommons.org/publicdomain/mark/1.0/',
+      description: 'PAM 360-518 Know Your Enemy - The Viet Cong 1966-03-08 ' + extract + ' Digitized by the Combined Arms Research Library Digital Library, US Army Combined Arms Center. http://cgsc.cdmhost.com/cdm/' },
+    { identifier: 'ccr-vol-30', title: 'California Code of Regulations, (Vol. 30), Title 22, Social Security (Part 3)', licenseurl: 'http://creativecommons.org/publicdomain/zero/1.0/',
+      description: 'California Code of Regulations, (Vol. 30), Title 22, Social Security (Part 3) Uploaded by Public.Resource.Org. Please see our page on the California Building Standards Commission for more information on these documents.' },
+  ];
+  const out = archiveCandidates(docs);
+  assertEquals(out.length, 2);
+  assertEquals(out[0].content, 'PAM 360-518 Know Your Enemy - The Viet Cong 1966-03-08 ' + extract);
+  assertEquals(out[0].summary, out[0].content);
+  assert(!isStub(out[0].title, out[0].summary, out[0].content), 'the extract is a description');
+  assertEquals(out[1].content, 'California Code of Regulations, (Vol. 30), Title 22, Social Security (Part 3) Uploaded by Public.Resource.Org.', 'the pointer sentence goes; the credit after the title is mid-sentence and is read by the stub gate');
+  assert(isStub(out[1].title, out[1].summary, out[1].content), 'only the title and the uploader are left, so the ingest gate refuses it');
 });
 
 Deno.test('archive_org: a table of contents pasted into the description is cut off, and the summary is taken from what is left', () => {

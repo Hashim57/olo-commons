@@ -347,7 +347,13 @@ def is_serial_record(body):
 # the California Building Standards Commission for more information on these documents.", "Book digitized by Google from the
 # library of Harvard University and uploaded to the Internet Archive by user tpb." It must start the body or follow a sentence
 # end, so a scan mentioned in passing is left alone; a dot inside a name ("Public.Resource.Org") does not end the sentence.
-UPLOAD_CREDIT_RE = re.compile(r"(?:^|(?<=[.!?]\s))(?:(?:this |the )?(?:best |digital )?(?:book|item|text|volume|novel|file|copy|scan|pdf)s?\s+(?:was\s+|is\s+|has been\s+|were\s+|are\s+)?)?(?:created and uploaded|digiti[sz]ed|scanned|uploaded|contributed|archived)\s+by\s+(?:[^.!?]|[.!?](?!\s|$))*(?:[.!?](?=\s|$)|$)|(?:^|(?<=[.!?]\s))please (?:see|visit) (?:our|the|this) (?:page|website|site|homepage)\b[^.!?]*(?:[.!?](?=\s|$)|$)", re.I)
+# Since 1 January 2027 the sentence end before the credit may be followed by a closing quotation mark, "originally" may come
+# before the verb and "from the microfilm" after it, a single capital letter's stop ("U.S.") does not end the credit, and
+# the credit ends at a sentence end, the end of the body or an address, which goes with it: '... warfare." Digitized by
+# the Combined Arms Research Library Digital Library, US Army Combined Arms Center. http://cgsc.cdmhost.com/cdm/',
+# "Digitized from the microfilm by http://www.fultonhistory.com." (57 archive_org bodies on the live Commons of that day,
+# no atom of any other source). The ingester cuts it from the stored archive_org description since the same day.
+UPLOAD_CREDIT_RE = re.compile(r"(?:^|(?<=[.!?]\s)|(?<=[.!?][\"\u201d']\s))(?:(?:this |the )?(?:best |digital )?(?:book|item|text|volume|novel|file|copy|scan|pdf)s?\s+(?:was\s+|is\s+|has been\s+|were\s+|are\s+)?)?(?:originally\s+)?(?:created and uploaded|digiti[sz]ed(?: from (?:the )?(?:original|microfilm|microfiche|print)s?(?: copy| edition)?)?|scanned|uploaded|contributed|archived)\s+by\s+(?:[^.!?\s]|\s(?!https?://)|(?<=\b[A-Z])\.|[.!?](?!\s|$))*(?:[.!?](?=\s|$)|(?=\s*https?://)|$)(?:\s*https?://[^\s]+)?|(?:^|(?<=[.!?]\s))please (?:see|visit) (?:our|the|this) (?:page|website|site|homepage)\b[^.!?]*(?:[.!?](?=\s|$)|$)", re.I)
 
 
 def without_upload_credit(body):
@@ -708,19 +714,21 @@ PAPER_SOURCES = ("pubmed", "openalex", "doaj", "arxiv")  # the sources the rule 
 
 # The table of contents an uploader pastes into an Internet Archive description (withoutContentsList in text.ts): a run of
 # CONTENTS_RUN_MIN entries, each a heading (a capital and up to 80 characters without a digit, a stop, a comma, a semicolon
-# or a bracket, after an optional "Chapter 3" mark) followed, with or without dot leaders, by a page mark (one to three
-# digits, "1-1", a small roman numeral, or "A-1" as OCR reads it); or a "Contents" label followed within
-# CONTENTS_LABEL_WITHIN characters by such a run or by dot leaders, or by CONTENTS_LABEL_MIN_CHAPTERS chapter marks.
+# or a bracket, after an optional "Chapter 3" mark) followed, with or without leaders (dots, or the dashes and underscores
+# of a typewritten contents page as OCR breaks them: "Recommendations----- --- --- ------ 1", read 2 January 2027), by a
+# page mark (one to three digits, "1-1", a small roman numeral, or "A-1" as OCR reads it); or a "Contents" label followed
+# within CONTENTS_LABEL_WITHIN characters by such a run or by such leaders, or by CONTENTS_LABEL_MIN_CHAPTERS chapter marks.
 # The list is cut to the end of the body. Only archive_org: on the whole live Commons of 31 December 2026 (32,512 atoms)
 # the pattern matched 16 archive_org descriptions, each read (8 keep a description, 8 become stubs), and one data_gov body that is the legend of a land-cover
 # raster ("Barren Land 41 Deciduous Forest 42"), which stays by leaving the other sources out.
 CONTENTS_HEAD = r"(?:(?:Chapter|CHAPTER|Part|PART|Section|SECTION|Appendix|APPENDIX|Table|TABLE)\s+[A-Z\d]{1,4}[.:]?\s+|(?<![\d-])\d{1,3}\.\s+)?[A-Z][^\d.,;:#()\[\]/\n]{1,80}?"
 CONTENTS_PAGE = r"(?:\d{1,3}(?:\s?-\d{1,3})?|[ivxl]{1,6}|[A-Z]-[l1])"
 CONTENTS_RUN_MIN = 5
-CONTENTS_RUN_RE = re.compile(r"(?:" + CONTENTS_HEAD + r"[\s.]{1,120}" + CONTENTS_PAGE + r"(?:\s+|$)){" + str(CONTENTS_RUN_MIN) + r",}")
+CONTENTS_LEADERS = r"(?:[\s.]{1,120}|[\s.]{0,3}(?:[-_~][\s.]{0,3}){3,80})"  # spaces and dots, or three dashes or more as OCR breaks them; a single hyphen is a model number's
+CONTENTS_RUN_RE = re.compile(r"(?:" + CONTENTS_HEAD + CONTENTS_LEADERS + CONTENTS_PAGE + r"(?:\s+|$)){" + str(CONTENTS_RUN_MIN) + r",}")
 CONTENTS_HEADING_RE = re.compile(r"\b(?:Table of Contents|TABLE OF CONTENTS|Contents|CONTENTS)\b")
 CONTENTS_CHAPTER_RE = re.compile(r"\b(?:Chapter|CHAPTER|Part|PART)\s+(?:\d{1,3}|[IVXL]{1,6})\b")
-CONTENTS_LEADERS_RE = re.compile(r"(?:\.\s){4,}|\.{5,}")
+CONTENTS_LEADERS_RE = re.compile(r"(?:\.\s){4,}|\.{5,}|(?:[-_~]\s?){6,}")
 CONTENTS_LABEL_WITHIN = 300
 CONTENTS_LABEL_MIN_CHAPTERS = 3
 CONTENTS_SOURCES = ("archive_org",)
@@ -762,14 +770,15 @@ def with_text_cleaned(a):
     """The atom with the ingester's clean() applied to its title, summary and content (without_invisibles, then
     whitespace collapsed), and the extract rule of its source (without_file_names for wikinews, with the dateline
     then stripped from a body the rule changed; without_doubled_formulas for doaj; without_escaped_newlines for
-    openalex; without_tex_dashes on the title, summary and content of arxiv, openalex and doaj; without_spaced_punctuation for the three wiki sources; without_contents_list on the summary and content of archive_org; then with_sentence_spaces on the summary and content of every source and without_abstract_label
+    openalex; without_tex_dashes on the title, summary and content of arxiv, openalex and doaj; without_spaced_punctuation for the three wiki sources; without_contents_list and then without_upload_credit on the summary and content of archive_org, the summary taken from the cut content when it was the content's first 600 characters, as the ingester takes it; then with_sentence_spaces on the summary and content of every source and without_abstract_label
     on those of doaj and openalex); the same dict when nothing changes."""
     source = a.get("source") or a.get("source_slug")
     out = None
     # the ingester cuts the contents list once, on the description, and takes the summary from what is left, so the
     # summary (the first 600 characters of the same description) is cut where the content is
     contents_start = contents_list_start(" ".join(without_invisibles(a.get("content") or "").split())) if source in CONTENTS_SOURCES and a.get("content") else -1
-    for f in ("title", "summary", "content"):
+    archive_body = None
+    for f in ("title", "content", "summary"):
         v = a.get(f)
         if v is None:
             continue
@@ -788,7 +797,12 @@ def with_text_cleaned(a):
         if source in TEX_DASH_SOURCES:
             c = without_tex_dashes(c)
         if source in CONTENTS_SOURCES and f != "title":
-            c = c[:contents_start].rstrip() if contents_start >= 0 else without_contents_list(c)
+            if f == "summary" and archive_body is not None and v == (a.get("content") or "")[:600]:
+                c = archive_body[:600].strip()
+            else:
+                c = without_upload_credit(c[:contents_start].rstrip() if contents_start >= 0 else without_contents_list(c))
+                if f == "content":
+                    archive_body = c
         if f != "title":
             c = with_sentence_spaces(c)
         if source in ("doaj", "openalex") and f != "title":

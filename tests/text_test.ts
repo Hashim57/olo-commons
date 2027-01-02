@@ -265,6 +265,31 @@ Deno.test('withoutUploadCredit leaves a description that mentions a scan or a co
   assertEquals(withoutUploadCredit(''), '');
 });
 
+Deno.test('withoutUploadCredit: a credit after a quoted extract, with the library address after it, goes with the address', () => {
+  // archive_org atoms on the live Commons of 1 January 2027, read through the public REST API that day (57 bodies carried one; these are the shapes).
+  const carl = 'FM 23-71 Rifle Marksmanship 1964-07-31 "This manual provides guidance for developing the rifle marksmanship proficiency of the individual soldier and is applicable to both nuclear and nonnuclear warfare." Digitized by the Combined Arms Research Library Digital Library, US Army Combined Arms Center http://cgsc.cdmhost.com/cdm/';
+  assertEquals(withoutUploadCredit(carl), carl.slice(0, carl.indexOf(' Digitized')), 'a closing quotation mark after the sentence end, no stop before the address');
+  const carl2 = carl.replace('Center http', 'Center. http');
+  assertEquals(withoutUploadCredit(carl2), carl.slice(0, carl.indexOf(' Digitized')), 'the address after the stop goes with the credit');
+  const ahec = 'TM 9-1305-200 Small-Arms Ammunition 1961 "The information is required for the identification, operation, use, and care of the howitzer, carriage, ammunition, and accessory equipment." Digitized by AHEC (U.S. Army Heritage Collections) http://www.carlisle.army.mil/ahec/';
+  assertEquals(withoutUploadCredit(ahec), ahec.slice(0, ahec.indexOf(' Digitized')), 'a single capital letter\'s stop ("U.S.") does not end the credit');
+  const notes = ahec + ' Supersedes FM 5-15, 26 F \'65 Superseded by FM 5-15, 27 Je \'72 Paperbound';
+  assertEquals(withoutUploadCredit(notes), ahec.slice(0, ahec.indexOf(' Digitized')) + ' Supersedes FM 5-15, 26 F \'65 Superseded by FM 5-15, 27 Je \'72 Paperbound', 'what follows the address is kept');
+  assertEquals(withoutUploadCredit('TM 1-205 Air Navigation 1940-09-24 "This manual covers aeronautics for the flying personnel connected with aviation." Digitized by http://www.afhso.af.mil/'), 'TM 1-205 Air Navigation 1940-09-24 "This manual covers aeronautics for the flying personnel connected with aviation."', 'the credited party is an address');
+  assertEquals(withoutUploadCredit('Many issues are present, although there may be some that are missing. Published in Fulton, New York. Digitized from the microfilm by http://www.fultonhistory.com.'), 'Many issues are present, although there may be some that are missing. Published in Fulton, New York.');
+  assertEquals(withoutUploadCredit('Records of United States military commissions for investigating and prosecuting Axis war crimes. Reel 93 is missing. Originally digitized by unwcc.org'), 'Records of United States military commissions for investigating and prosecuting Axis war crimes. Reel 93 is missing.');
+  assertEquals(withoutUploadCredit('Washington: Government Printing Office, 1947. Digitized by Google Books Cover title'), 'Washington: Government Printing Office, 1947.', 'a catalogue note with no stop between runs into the credit and goes with it');
+  // a credit mentioned in prose, or a scan that is the subject of the sentence, is left alone (wikinews, gutenberg and arxiv atoms of the same day)
+  for (const prose of [
+    "The images have been digitized by the library's Digital Imaging Unit with assistance from outside contractors, according to a press release issued by the library.",
+    'After the author\'s death in 1925, the 1913 edition entered the public domain and was digitized by volunteers, becoming freely available online.',
+    'Both websites run on videos uploaded by their users, and do not condone the uploading of copyrighted material.',
+    'See http://example.org/manual for the full text. The appendix was added in 1950.',
+  ]) {
+    assertEquals(withoutUploadCredit(prose), prose, prose);
+  }
+});
+
 Deno.test('isStub: real atoms of every source pass, Wikidata one-liners included', () => {
   assert(!isStub('Ehnen', 'Ehnen: town.', 'Ehnen. town. Described in 10 Wikimedia projects.'));
   assert(!isStub('Magnus Wikman', 'Magnus Wikman: association football player.', 'Magnus Wikman. association football player. Described in 5 Wikimedia projects.'));
@@ -1103,4 +1128,17 @@ Deno.test('withoutContentsList: a date before a numbered entry stays whole, and 
   }
   assertEquals(withoutContentsList(''), '');
   assertEquals(withoutContentsList(null), '');
+});
+
+Deno.test('withoutContentsList: a contents page ruled with dashes and underscores is cut, and a single hyphen in a model number is not a leader', () => {
+  // a navy awards manual stored 2 January 2027: the list follows a "CONTENTS" label, its leaders are dashes and
+  // underscores broken by OCR, and the rule of 31 December, which knew dot leaders only, began the cut 1,100 characters late
+  const intro = 'NAVPERS 15,790 The primary purpose of decorations, medals, commendations and citations, either individual or by units, is to recognize and reward acts or services of distinction which were above and beyond that normally expected and which distinguished the individual or unit among those performing similar acts or services.';
+  const list = ' CONTENTS Section Page 1. General Instructions Concerning Decorations, Medals, Badges, Ribbons and Devices----------- --------------------------- 1 (1) The primary purpose of decorations, medals, commendations and citations --------------------- 1 (2) Recommendations----- --- --- ---------------------- ----------- 1 (3) Time Limits ------------ --- ------- - - -------------- - --------- 1 (4) Delegation of Authority ___ _ ----- ---------------------------- 1 (5) Posthumous Awards-------- -------- - ------------- ----------- 1 (6) Presentation of Decorations----------------------------------- 1 (7) Replacement of Medals---------- - - -------- ------- - - - - - ------- 1 2. Precedence of Decorations. Medals, Badges and Ribbons_______ _____ _____ 2 3. Table of Regulations Concerning Decorations and Ribbons- ~----- -------- 3 4. Medal of Honor----- - ----------------- ---5 5. Medal of Honor ( 1917-18)--------- - ---------------------------- 5 6. Medal of Honor Roll__________________ ___ ____ ___ 6 7. Brevet Medal __ _______ ____ 6';
+  assertEquals(withoutContentsList(intro + list), intro);
+  assertEquals(contentsListStart(intro + list), intro.length + 1);
+  // a truck manual's list of models (archive_org, kept): each hyphen is a model number's, not a leader
+  const models = 'The following models of vehicles are covered by this manual: Weapon carrier WC-51 Weapon carrier with winch WC-52 Carryall WC-53 Ambulance WC-54 Command WC-56 Command with winch WC-57 Radio WC-58 Telephone installation WC-59';
+  assertEquals(withoutContentsList(models), models);
+  assertEquals(contentsListStart(models), -1);
 });
