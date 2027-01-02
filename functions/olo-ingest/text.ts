@@ -986,13 +986,18 @@ export function isSerialRecord(body: unknown): boolean {
  * capital letter and up to 80 characters without a digit, a stop, a comma, a
  * semicolon or a bracket, after an optional "Chapter 3", "Appendix A" or "4."
  * mark)
- * followed, with or without dot leaders, by a page mark (CONTENTS_PAGE_RE:
- * one to three digits, "1-1", a small roman numeral or "A-1" as OCR reads
- * it); CONTENTS_RUN_MIN entries in a row (CONTENTS_RUN_RE) are the list, and
- * a "Contents" label (CONTENTS_HEADING_RE) followed by such a run within
- * CONTENTS_LABEL_WITHIN characters, by the dot leaders of a contents page
- * within the same distance (CONTENTS_LEADERS_RE: "TABLES .. .. .. . . ... . .
- * . .. . CHAPTER I.", where a semicolon in a heading breaks the run), or by
+ * followed, with or without leaders (dots, or the dashes and underscores a
+ * typewritten contents page is ruled with and OCR breaks into pieces:
+ * "Recommendations----- --- --- ------ 1", "Brevet Medal __ _______ ____ 6",
+ * read 2 January 2027 in a navy awards manual), by a page mark
+ * (CONTENTS_PAGE_RE: one to three digits, "1-1", a small roman numeral or
+ * "A-1" as OCR reads it); CONTENTS_RUN_MIN entries in a row (CONTENTS_RUN_RE)
+ * are the list, and a "Contents" label (CONTENTS_HEADING_RE) followed by such
+ * a run within CONTENTS_LABEL_WITHIN characters, by the leaders of a contents
+ * page within the same distance (CONTENTS_LEADERS_RE: "TABLES .. .. .. . . ...
+ * . . . .. . CHAPTER I.", where a semicolon in a heading breaks the run, or
+ * "Section Page 1. General Instructions Concerning Decorations, Medals,
+ * Badges, Ribbons and Devices----------- ------", where the commas do), or by
  * CONTENTS_LABEL_MIN_CHAPTERS chapter marks (CONTENTS_CHAPTER_RE), begins it. A page mark of four digits is
  * never read, since "Jerry Thomas 1866 La Véritable Manière de faire le Punch
  * 1867" is a list of books with their years, and a year is what a list of
@@ -1016,10 +1021,12 @@ export function isSerialRecord(body: unknown): boolean {
 export const CONTENTS_HEAD_RE_SRC = '(?:(?:Chapter|CHAPTER|Part|PART|Section|SECTION|Appendix|APPENDIX|Table|TABLE)\\s+[A-Z\\d]{1,4}[.:]?\\s+|(?<![\\d-])\\d{1,3}\\.\\s+)?[A-Z][^\\d.,;:#()\\[\\]/\\n]{1,80}?';
 export const CONTENTS_PAGE_RE_SRC = '(?:\\d{1,3}(?:\\s?-\\d{1,3})?|[ivxl]{1,6}|[A-Z]-[l1])';
 export const CONTENTS_RUN_MIN = 5;
-export const CONTENTS_RUN_RE = new RegExp(`(?:${CONTENTS_HEAD_RE_SRC}[\\s.]{1,120}${CONTENTS_PAGE_RE_SRC}(?:\\s+|$)){${CONTENTS_RUN_MIN},}`);
+/** The leaders between a heading and its page mark: spaces and dots, or at least three dashes, underscores or tildes with the spaces OCR leaves between them (a single hyphen is a model number's, "Weapon carrier WC-51"). */
+export const CONTENTS_LEADERS_SRC = '(?:[\\s.]{1,120}|[\\s.]{0,3}(?:[-_~][\\s.]{0,3}){3,80})';
+export const CONTENTS_RUN_RE = new RegExp(`(?:${CONTENTS_HEAD_RE_SRC}${CONTENTS_LEADERS_SRC}${CONTENTS_PAGE_RE_SRC}(?:\\s+|$)){${CONTENTS_RUN_MIN},}`);
 export const CONTENTS_HEADING_RE = /\b(?:Table of Contents|TABLE OF CONTENTS|Contents|CONTENTS)\b/g;
 export const CONTENTS_CHAPTER_RE = /\b(?:Chapter|CHAPTER|Part|PART)\s+(?:\d{1,3}|[IVXL]{1,6})\b/g;
-export const CONTENTS_LEADERS_RE = /(?:\.\s){4,}|\.{5,}/;
+export const CONTENTS_LEADERS_RE = /(?:\.\s){4,}|\.{5,}|(?:[-_~]\s?){6,}/;
 export const CONTENTS_LABEL_WITHIN = 300;
 export const CONTENTS_LABEL_MIN_CHAPTERS = 3;
 

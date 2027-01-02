@@ -1129,3 +1129,16 @@ Deno.test('withoutContentsList: a date before a numbered entry stays whole, and 
   assertEquals(withoutContentsList(''), '');
   assertEquals(withoutContentsList(null), '');
 });
+
+Deno.test('withoutContentsList: a contents page ruled with dashes and underscores is cut, and a single hyphen in a model number is not a leader', () => {
+  // a navy awards manual stored 2 January 2027: the list follows a "CONTENTS" label, its leaders are dashes and
+  // underscores broken by OCR, and the rule of 31 December, which knew dot leaders only, began the cut 1,100 characters late
+  const intro = 'NAVPERS 15,790 The primary purpose of decorations, medals, commendations and citations, either individual or by units, is to recognize and reward acts or services of distinction which were above and beyond that normally expected and which distinguished the individual or unit among those performing similar acts or services.';
+  const list = ' CONTENTS Section Page 1. General Instructions Concerning Decorations, Medals, Badges, Ribbons and Devices----------- --------------------------- 1 (1) The primary purpose of decorations, medals, commendations and citations --------------------- 1 (2) Recommendations----- --- --- ---------------------- ----------- 1 (3) Time Limits ------------ --- ------- - - -------------- - --------- 1 (4) Delegation of Authority ___ _ ----- ---------------------------- 1 (5) Posthumous Awards-------- -------- - ------------- ----------- 1 (6) Presentation of Decorations----------------------------------- 1 (7) Replacement of Medals---------- - - -------- ------- - - - - - ------- 1 2. Precedence of Decorations. Medals, Badges and Ribbons_______ _____ _____ 2 3. Table of Regulations Concerning Decorations and Ribbons- ~----- -------- 3 4. Medal of Honor----- - ----------------- ---5 5. Medal of Honor ( 1917-18)--------- - ---------------------------- 5 6. Medal of Honor Roll__________________ ___ ____ ___ 6 7. Brevet Medal __ _______ ____ 6';
+  assertEquals(withoutContentsList(intro + list), intro);
+  assertEquals(contentsListStart(intro + list), intro.length + 1);
+  // a truck manual's list of models (archive_org, kept): each hyphen is a model number's, not a leader
+  const models = 'The following models of vehicles are covered by this manual: Weapon carrier WC-51 Weapon carrier with winch WC-52 Carryall WC-53 Ambulance WC-54 Command WC-56 Command with winch WC-57 Radio WC-58 Telephone installation WC-59';
+  assertEquals(withoutContentsList(models), models);
+  assertEquals(contentsListStart(models), -1);
+});

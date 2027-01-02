@@ -967,6 +967,21 @@ def test_contents_list_rule_keeps_dates_prose_and_other_sources():
     assert quality.without_contents_list(None) == ""
 
 
+def test_contents_list_ruled_with_dashes_is_cut_and_a_model_number_is_not_a_leader():
+    # a navy awards manual stored 2 January 2027: dash and underscore leaders broken by OCR after a "CONTENTS" label
+    intro = "NAVPERS 15,790 The primary purpose of decorations, medals, commendations and citations, either individual or by units, is to recognize and reward acts or services of distinction which were above and beyond that normally expected and which distinguished the individual or unit among those performing similar acts or services."
+    lst = " CONTENTS Section Page 1. General Instructions Concerning Decorations, Medals, Badges, Ribbons and Devices----------- --------------------------- 1 (1) The primary purpose of decorations, medals, commendations and citations --------------------- 1 (2) Recommendations----- --- --- ---------------------- ----------- 1 (3) Time Limits ------------ --- ------- - - -------------- - --------- 1 (4) Delegation of Authority ___ _ ----- ---------------------------- 1 (5) Posthumous Awards-------- -------- - ------------- ----------- 1 (6) Presentation of Decorations----------------------------------- 1 (7) Replacement of Medals---------- - - -------- ------- - - - - - ------- 1 2. Precedence of Decorations. Medals, Badges and Ribbons_______ _____ _____ 2 3. Table of Regulations Concerning Decorations and Ribbons- ~----- -------- 3 4. Medal of Honor----- - ----------------- ---5 5. Medal of Honor ( 1917-18)--------- - ---------------------------- 5 6. Medal of Honor Roll__________________ ___ ____ ___ 6 7. Brevet Medal __ _______ ____ 6"
+    assert quality.without_contents_list(intro + lst) == intro
+    assert quality.contents_list_start(intro + lst) == len(intro) + 1
+    a = {"id": "a3", "source": "archive_org", "title": "Decorations, Medals, Ribbons, Badges", "summary": (intro + lst)[:600], "content": intro + lst}
+    cleaned = quality.with_text_cleaned(a)
+    assert cleaned["content"] == intro and cleaned["summary"] == intro
+    # a truck manual's list of models (archive_org, kept): each hyphen is a model number's, not a leader
+    models = "The following models of vehicles are covered by this manual: Weapon carrier WC-51 Weapon carrier with winch WC-52 Carryall WC-53 Ambulance WC-54 Command WC-56 Command with winch WC-57 Radio WC-58 Telephone installation WC-59"
+    assert quality.contents_list_start(models) == -1
+    assert quality.without_contents_list(models) == models
+
+
 def test_upload_credits_with_an_address_are_cut_from_archive_bodies_and_the_summary_follows():
     # archive_org atoms on the live Commons of 1 January 2027: the credit follows a quoted extract, with the library's
     # address after it and no stop before the address (UPLOAD_CREDIT_RE in text.ts, widened that day)
